@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Estudio de Setups AV Taller</title>
+  <meta name="description" content="Configurador 3D de setups de simracing, gamer y oficina de AV Taller.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=Poppins:wght@500;600;700&display=swap">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><b>AV TALLER</b><span>Estudio de setups</span></div>
+    <div class="profiles" role="group" aria-label="Perfil">
+      <button class="seg" data-p="sim" id="p-sim">Simracing</button>
+      <button class="seg" data-p="gamer" id="p-gamer">Gamer</button>
+      <button class="seg" data-p="office" id="p-office">Oficina</button>
+    </div>
+  </header>
+  <div class="work">
+    <aside class="pane left">
+      <div class="blk">
+        <div class="lbl">Espacio (m)</div>
+        <div class="dims">
+          <div class="field"><label for="rw">Ancho</label><input id="rw" type="number" step="0.1" min="2" max="8" value="3.6"></div>
+          <div class="field"><label for="rl">Largo</label><input id="rl" type="number" step="0.1" min="2" max="8" value="4.2"></div>
+          <div class="field"><label for="rh">Alto</label><input id="rh" type="number" step="0.05" min="2.2" max="4" value="2.5"></div>
+        </div>
+        <div class="note" id="areaNote"></div>
+      </div>
+      <div class="blk">
+        <div class="lbl">Estilo</div>
+        <div class="styles" id="styles"></div>
+      </div>
+      <div class="blk">
+        <div class="lbl" id="sceneLbl">En el espacio</div>
+        <div class="scene-list" id="sceneList"></div>
+      </div>
+      <p class="foot">Prototipo. Precios en USD: referencia Amazon EE. UU. 2026; los marcados ≈ son estimados y los de AV Taller están por costear. Datos técnicos de ejemplo.</p>
+    </aside>
+
+    <main class="stage">
+      <div id="view"></div>
+      <div class="hint">Arrastra para girar la vista. Toca un objeto para seleccionarlo y arrástralo para moverlo. R rota, Supr quita.</div>
+      <div class="selcard" id="selcard" hidden></div>
+      <div class="kpis" id="kpis"></div>
+    </main>
+
+    <aside class="pane right">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="t-cat" aria-selected="true" data-t="cat">Catálogo</button>
+        <button class="tab" role="tab" id="t-val" aria-selected="false" data-t="val">Validación <span class="badge" id="valBadge">0</span></button>
+        <button class="tab" role="tab" id="t-bud" aria-selected="false" data-t="bud">Presupuesto</button>
+      </div>
+      <section class="tp" id="pn-cat">
+        <input id="q" type="search" placeholder="Buscar producto o marca" aria-label="Buscar en el catálogo">
+        <div class="fams" id="fams"></div>
+        <div class="cat" id="cat"></div>
+      </section>
+      <section class="tp" id="pn-val" hidden>
+        <div class="sum" id="valSum"></div>
+        <div class="rules" id="rules"></div>
+        <p class="foot">Valores de referencia de diseño. Validar con RETIE, norma de iluminación de puestos de trabajo y cálculo térmico antes de usarlos con clientes.</p>
+      </section>
+      <section class="tp" id="pn-bud" hidden>
+        <div class="money">
+          <div class="field"><label for="cur">Moneda</label>
+            <select id="cur" class="select">
+              <option value="USD">USD</option><option value="COP">COP</option></select></div>
+          <div class="field"><label for="trm">TRM (ajústala)</label><input id="trm" type="number" step="10" value="4000"></div>
+          <button class="btn" id="copyBud">Copiar lista</button>
+        </div>
+        <div>
+          <div class="lbl">Total del setup</div>
+          <div class="big" id="bigTotal"></div>
+        </div>
+        <div class="blk">
+          <div class="lbl" id="shareLbl"></div>
+          <div class="share"><i id="shareBar"></i></div>
+        </div>
+        <table class="bud" id="bud"></table>
+        <p class="foot" id="copyMsg"></p>
+      </section>
+    </aside>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

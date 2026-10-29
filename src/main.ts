@@ -1,0 +1,125 @@
+import './styles.css';
+import { addItem, loadPreset, newState, removeItem, rotateItem } from './core/layout';
+import { analyze } from './core/rules';
+import { n1 } from './core/format';
+import type { AppState, Profile } from './core/types';
+import { Viewer } from './scene/viewer';
+import {
+  $, budgetText, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
+  renderSelection, renderStyles, renderValidation, type UiActions,
+} from './ui/panels';
+
+const store = {
+  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
+};
+
+const s: AppState = newState();
+
+const actions: UiActions = {
+  add(id) { addItem(s, id); refresh(); },
+  remove(uid) { removeItem(s, uid); refresh(); },
+  select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); },
+  rotate(uid) { const it = s.items.find((i) => i.uid === uid); if (it) { rotateItem(s, it); refresh(); } },
+  setStyle(key) { s.style = key; refresh(); },
+  setFam(f) { s.fam = f; renderFams(s, actions); renderCatalog(s, actions); },
+  setTab(t) {
+    s.tab = t;
+    (['cat', 'val', 'bud'] as const).forEach((k) => {
+      $('t-' + k).setAttribute('aria-selected', String(k === t));
+      $('pn-' + k).hidden = k !== t;
+    });
+    store.set('avt-tab', t);
+  },
+};
+
+const viewer = new Viewer($('view'), s, {
+  select(uid) {
+    s.sel = uid;
+    viewer.updateSelection();
+    renderSelection(s, actions);
+    renderSceneList(s, actions);
+  },
+  moved() { refresh(); },
+});
+
+function themeBg() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#ece9df';
+  viewer.setBackground(v);
+}
+
+function syncRoomInputs() {
+  ($('rw') as HTMLInputElement).value = String(s.room.w);
+  ($('rl') as HTMLInputElement).value = String(s.room.l);
+  ($('rh') as HTMLInputElement).value = String(s.room.h);
+}
+
+function refresh() {
+  document.querySelectorAll<HTMLButtonElement>('.seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === s.profile)));
+  $('areaNote').textContent = `Área ${n1(s.room.w * s.room.l)} m² · volumen ${n1(s.room.w * s.room.l * s.room.h)} m³`;
+  viewer.build();
+  const { rules, m } = analyze(s);
+  renderStyles(s, actions);
+  renderSceneList(s, actions);
+  renderSelection(s, actions);
+  renderValidation(rules);
+  renderBudget(s);
+  renderKpis(s, rules, m, actions);
+}
+
+function preset(p: Profile) {
+  loadPreset(s, p);
+  syncRoomInputs();
+  refresh();
+  viewer.frame();
+  store.set('avt-profile', p);
+}
+
+// Eventos de la interfaz
+document.querySelectorAll<HTMLButtonElement>('.seg').forEach((b) => (b.onclick = () => preset(b.dataset.p as Profile)));
+(['rw', 'rl', 'rh'] as const).forEach((id) => $(id).addEventListener('change', () => {
+  const v = (k: string) => { const i = $(k) as HTMLInputElement; return Math.max(+i.min, Math.min(+i.max, parseFloat(i.value) || 0)); };
+  s.room = { w: v('rw'), l: v('rl'), h: v('rh') };
+  syncRoomInputs();
+  refresh();
+  viewer.frame();
+}));
+document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => (b.onclick = () => actions.setTab(b.dataset.t as AppState['tab'])));
+$('q').addEventListener('input', (e) => { s.q = (e.target as HTMLInputElement).value; renderCatalog(s, actions); });
+$('cur').addEventListener('change', (e) => { s.cur = (e.target as HTMLSelectElement).value as AppState['cur']; refresh(); renderCatalog(s, actions); });
+$('trm').addEventListener('change', (e) => { s.trm = Math.max(1, parseFloat((e.target as HTMLInputElement).value) || 4000); refresh(); renderCatalog(s, actions); });
+$('copyBud').addEventListener('click', () => {
+  const txt = budgetText(s);
+  const msg = $('copyMsg');
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); msg.textContent = 'Lista copiada.'; } catch { msg.textContent = 'Selecciona y copia la lista manualmente.'; }
+    ta.remove();
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => (msg.textContent = 'Lista copiada.'), fallback);
+  else fallback();
+});
+document.addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test((document.activeElement as HTMLElement | null)?.tagName ?? '')) return;
+  if (s.sel == null) return;
+  if (e.key === 'r' || e.key === 'R') actions.rotate(s.sel);
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actions.remove(s.sel); }
+});
+
+new MutationObserver(themeBg).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeBg);
+
+// Arranque
+themeBg();
+renderFams(s, actions);
+renderCatalog(s, actions);
+const p0 = store.get('avt-profile') as Profile | null;
+preset(p0 && ['sim', 'gamer', 'office'].includes(p0) ? p0 : 'sim');
+const t0 = store.get('avt-tab') as AppState['tab'] | null;
+if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
+viewer.resize();

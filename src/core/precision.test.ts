@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addItem, collides, inside, newState, setPosition, setRotation, wallGaps } from './layout';
+import { addItem, collides, distTo, inside, newState, setPosition, setRotation, walkable, walkStart, walkStep, wallGaps, WALK_R } from './layout';
 import { corners, overlap, toLocal, toWorld } from './geometry';
 import { computeRig, panelSize, panelSpan, ANTHRO } from './rig';
 import { reverbBands } from './acoustics';
@@ -115,3 +115,33 @@ describe('acústica y luz', () => {
     expect(center).toBeGreaterThan(corner);
   });
 });
+
+describe('recorrido en primera persona', () => {
+  it('no se camina a través de muros ni muebles, pero sí sobre el tapete', () => {
+    const s = newState();
+    const desk = addItem(s, 'desk-avt');
+    const rug = addItem(s, 'rug');
+    expect(walkable(s, s.room.w / 2 - WALK_R / 2, 0)).toBe(false);
+    expect(walkable(s, desk.x, desk.z)).toBe(false);
+    expect(walkable(s, rug.x, rug.z + 0.6)).toBe(true);
+  });
+  it('choca contra el escritorio y se desliza a lo largo de él', () => {
+    const s = newState();
+    const desk = addItem(s, 'desk-avt');
+    const D = product('desk-avt').dims!;
+    const x0 = desk.x + 0.1;
+    const z0 = desk.z + D[1] / 2 + WALK_R + 0.05;
+    // Empuje en diagonal hacia el escritorio: no lo atraviesa pero avanza en x.
+    const p = walkStep(s, x0, z0, 0.1, -0.2);
+    expect(p.z).toBeCloseTo(z0, 9);
+    expect(p.x).toBeCloseTo(x0 + 0.1, 9);
+    expect(distTo(desk, p.x, p.z)).toBeGreaterThanOrEqual(WALK_R - 1e-9);
+  });
+  it('el punto de partida siempre es caminable', () => {
+    const s = newState();
+    ['desk-avt', 'lib-avt', 'rug', 'ch-aeron', 'kallax'].forEach((id) => addItem(s, id));
+    const p = walkStart(s);
+    expect(walkable(s, p.x, p.z)).toBe(true);
+  });
+});
+

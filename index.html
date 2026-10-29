@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Estudio de Setups AV Taller</title>
   <meta name="description" content="Configurador 3D de setups de simracing, gamer, oficina y estudio de AV Taller.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,7 +24,8 @@
     </div>
   </header>
   <div class="work">
-    <aside class="pane left">
+    <aside class="pane left" aria-label="Espacio y estilo">
+      <div class="grab" data-close><i></i><b>Espacio y estilo</b><button class="x" data-close aria-label="Cerrar">×</button></div>
       <div class="blk">
         <div class="lbl">Espacio (m)</div>
         <div class="dims">
@@ -65,16 +69,22 @@
     <main class="stage">
       <div id="view"></div>
       <div class="views" role="group" aria-label="Vista">
-        <button class="vw" data-v="iso" id="v-iso" aria-pressed="true">3D</button>
-        <button class="vw" data-v="plan" id="v-plan" aria-pressed="false">Planta</button>
-        <button class="vw" data-v="eye" id="v-eye" aria-pressed="false">Vista del usuario</button>
+        <button class="vw" data-v="iso" id="v-iso" aria-pressed="true"><span class="lg">3D</span><span class="sm">3D</span></button>
+        <button class="vw" data-v="plan" id="v-plan" aria-pressed="false"><span class="lg">Planta</span><span class="sm">Planta</span></button>
+        <button class="vw" data-v="eye" id="v-eye" aria-pressed="false"><span class="lg">Vista del usuario</span><span class="sm">Ojo</span></button>
+        <button class="vw" data-v="walk" id="v-walk" aria-pressed="false"><span class="lg">Recorrer</span><span class="sm">Caminar</span></button>
       </div>
+      <div class="joy" id="joy" hidden aria-label="Joystick para caminar"><i></i></div>
+      <div class="walkhint" id="walkHint" hidden>Arrastra para mirar · joystick o W A S D para caminar · toca un objeto para seleccionarlo</div>
+      <div class="actbar" id="actbar" hidden></div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
       <div class="hint">Arrastra para girar. Toca un objeto para seleccionarlo y arrástralo para moverlo. R gira 90°, Mayús+R 15°, Supr quita.</div>
       <div class="selcard" id="selcard" hidden></div>
       <div class="kpis" id="kpis"></div>
     </main>
 
-    <aside class="pane right">
+    <aside class="pane right" aria-label="Catálogo, validación y presupuesto">
+      <div class="grab" data-close><i></i><b id="sheetTitle">Catálogo</b><button class="x" data-close aria-label="Cerrar">×</button></div>
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" id="t-cat" aria-selected="true" data-t="cat">Catálogo</button>
         <button class="tab" role="tab" id="t-val" aria-selected="false" data-t="val">Validación <span class="badge" id="valBadge">0</span></button>
@@ -110,6 +120,25 @@
         <p class="foot" id="copyMsg"></p>
       </section>
     </aside>
+  </div>
+  <nav class="dock" id="dock" aria-label="Herramientas">
+    <button data-sheet="cat"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Catálogo</span></button>
+    <button data-sheet="space"><svg viewBox="0 0 24 24"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg><span>Espacio</span></button>
+    <button data-sheet="val"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Validar</span><em class="badge" id="dockBadge"></em></button>
+    <button data-sheet="bud"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span id="dockTotal">Presupuesto</span></button>
+  </nav>
+  <div class="coach" id="coach" hidden>
+    <div class="coach-card">
+      <h2>Arma tu setup</h2>
+      <ul>
+        <li><b>Un dedo</b> gira la vista; <b>dos dedos</b> acercan y desplazan.</li>
+        <li><b>Toca</b> un objeto para seleccionarlo; <b>arrástralo</b> después para moverlo.</li>
+        <li>Usa las <b>flechas</b> para ajustes finos de 5 cm y <b>↻</b> para girar.</li>
+        <li>Abajo están el catálogo, el espacio, la validación y el presupuesto.</li>
+        <li><b>Recorrer</b> te deja caminar por el cuarto con el joystick.</li>
+      </ul>
+      <button class="btn primary" id="coachOk">Empezar</button>
+    </div>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

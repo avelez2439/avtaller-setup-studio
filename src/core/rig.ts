@@ -12,6 +12,8 @@ export const ANTHRO = {
   popliteal: 0.25,
   /** Ojo sobre el asiento, sentado erguido. */
   eyeSeated: 0.45,
+  /** Ojo de pie sobre el piso (recorrido en primera persona). */
+  eyeStanding: 0.936,
   /** Ojo sobre el asiento en butaca de carreras reclinada. */
   eyeReclined: 0.4,
   /** Codo sobre el asiento. */

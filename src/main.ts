@@ -1,13 +1,13 @@
 import './styles.css';
-import { addItem, footprint, loadPreset, newState, removeItem, rotateItem, setPosition, setRotation } from './core/layout';
+import { addItem, clampIn, collides, footprint, loadPreset, newState, removeItem, rotateItem, setPosition, setRotation } from './core/layout';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
 import { product } from './data/catalog';
 import type { AppState, Profile } from './core/types';
-import { Viewer, type ViewMode } from './scene/viewer';
+import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import {
-  $, budgetText, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
+  $, budgetText, renderActbar, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
   renderSelection, renderStyles, renderValidation, type UiActions,
 } from './ui/panels';
 
@@ -17,15 +17,72 @@ const store = {
 };
 
 const s: AppState = newState();
-const narrow = matchMedia('(max-width: 900px)').matches;
-if (narrow) s.quality = 'rapida';
+const mq = matchMedia('(max-width: 900px)');
+const narrow = mq.matches;
+/** En celular la interfaz es de juego: 3D a pantalla completa, barra inferior y hojas deslizables. */
+const mobile = () => mq.matches;
+if (narrow) { s.quality = 'rapida'; s.dims = false; }
+
+type Sheet = 'cat' | 'space' | 'val' | 'bud';
+const SHEET_TITLES: Record<Sheet, string> = { cat: 'Catálogo', space: 'Espacio y estilo', val: 'Validación', bud: 'Presupuesto' };
+function openSheet(k: Sheet | null) {
+  const cur = document.body.dataset.sheet;
+  if (k && cur === k) k = null;
+  if (k) {
+    document.body.dataset.sheet = k;
+    if (k !== 'space') actions.setTab(k);
+    $('sheetTitle').textContent = SHEET_TITLES[k];
+  } else delete document.body.dataset.sheet;
+  document.querySelectorAll<HTMLButtonElement>('#dock [data-sheet]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sheet === k)));
+}
+
+let toastT = 0;
+function toast(msg: string) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = window.setTimeout(() => t.classList.remove('on'), 1800);
+}
 const st0 = Number(store.get('avt-stature'));
 if (st0 >= 140 && st0 <= 210) s.stature = st0;
 
 const actions: UiActions = {
-  add(id) { addItem(s, id); refresh(); },
-  remove(uid) { removeItem(s, uid); refresh(); },
-  select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); },
+  add(id) {
+    addItem(s, id);
+    refresh();
+    if (mobile()) { openSheet(null); toast('Agregado: ' + product(id).name); buzz(15); }
+  },
+  remove(uid) { removeItem(s, uid); document.body.classList.remove('details'); refresh(); buzz(20); },
+  select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions); },
+  turn(uid, d) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    setRotation(s, it, it.rot + d);
+    refresh();
+    buzz(8);
+  },
+  nudge(uid, r, u) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    const d = product(it.id);
+    const step = s.snap ? 0.05 : 0.01;
+    const ax = viewer.screenAxes();
+    const dx = (ax.right.x * r + ax.up.x * u) * step;
+    const dz = (ax.right.z * r + ax.up.z * u) * step;
+    if (d.mount === 'floor') {
+      it.x += dx;
+      it.z += dz;
+      clampIn(s, it);
+    } else if (d.mount === 'wall') {
+      const along = it.wall === 'back' ? s.room.w : s.room.l;
+      const half = along / 2 - (it.len ?? 0.5) / 2 - 0.05;
+      it.w = Math.max(-half, Math.min(half, (it.w ?? 0) + (it.wall === 'back' ? dx : -dz)));
+    }
+    refresh();
+    buzz(collides(s, it) ? 35 : 5);
+  },
+  details() { document.body.classList.toggle('details'); },
   rotate(uid) { const it = s.items.find((i) => i.uid === uid); if (it) { rotateItem(s, it); refresh(); } },
   place(uid, fromLeft, fromBack, rot) {
     const it = s.items.find((i) => i.uid === uid);
@@ -45,6 +102,10 @@ const actions: UiActions = {
   setFam(f) { s.fam = f; renderFams(s, actions); renderCatalog(s, actions); },
   setTab(t) {
     s.tab = t;
+    if (document.body.dataset.sheet && document.body.dataset.sheet !== 'space') {
+      document.body.dataset.sheet = t;
+      $('sheetTitle').textContent = SHEET_TITLES[t];
+    }
     (['cat', 'val', 'bud'] as const).forEach((k) => {
       $('t-' + k).setAttribute('aria-selected', String(k === t));
       $('pn-' + k).hidden = k !== t;
@@ -54,7 +115,11 @@ const actions: UiActions = {
 };
 
 const viewer = new Viewer($('view'), s, {
-  select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); },
+  select(uid) {
+    s.sel = uid;
+    if (uid == null) document.body.classList.remove('details');
+    viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
+  },
   moved() { refresh(); },
 });
 
@@ -75,7 +140,14 @@ function syncInputs() {
 
 function setViewButtons(v: ViewMode) {
   document.querySelectorAll<HTMLButtonElement>('.vw').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  const walk = v === 'walk';
+  document.body.classList.toggle('walking', walk);
+  $('joy').hidden = !walk;
+  $('walkHint').hidden = !walk;
+  clearTimeout(hintT);
+  if (walk) hintT = window.setTimeout(() => ($('walkHint').hidden = true), 5000);
 }
+let hintT = 0;
 
 function refresh() {
   document.querySelectorAll<HTMLButtonElement>('.seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === s.profile)));
@@ -93,6 +165,7 @@ function refresh() {
   renderValidation(rules);
   renderBudget(s);
   renderKpis(s, rules, m, actions);
+  renderActbar(s, actions);
 }
 
 function preset(p: Profile) {
@@ -102,6 +175,10 @@ function preset(p: Profile) {
   viewer.setView('iso');
   setViewButtons('iso');
   store.set('avt-profile', p);
+  // Centra el perfil activo en la fila deslizable (sin desplazar la página).
+  const row = document.querySelector<HTMLElement>('.profiles');
+  const btn = document.querySelector<HTMLElement>(`.seg[data-p="${p}"]`);
+  if (row && btn && row.scrollWidth > row.clientWidth) row.scrollLeft = btn.offsetLeft - row.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
 }
 
 // Eventos
@@ -129,6 +206,54 @@ document.querySelectorAll<HTMLButtonElement>('.vw').forEach((b) => (b.onclick = 
   setViewButtons(viewer.view);
 }));
 document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => (b.onclick = () => actions.setTab(b.dataset.t as AppState['tab'])));
+
+// Celular: barra inferior, hojas deslizables y joystick
+document.querySelectorAll<HTMLButtonElement>('#dock [data-sheet]').forEach((b) => (b.onclick = () => { openSheet(b.dataset.sheet as Sheet); buzz(6); }));
+document.querySelectorAll<HTMLElement>('[data-close]').forEach((el) => {
+  if (el.tagName === 'BUTTON') { el.onclick = (e) => { e.stopPropagation(); openSheet(null); }; return; }
+  // Deslizar la manija hacia abajo cierra la hoja.
+  let y0: number | null = null;
+  el.addEventListener('pointerdown', (e) => { y0 = e.clientY; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', (e) => {
+    if (y0 == null) return;
+    const dy = Math.max(0, e.clientY - y0);
+    (el.parentElement as HTMLElement).style.transform = `translateY(${dy}px)`;
+  });
+  const end = (e: PointerEvent) => {
+    if (y0 == null) return;
+    const dy = e.clientY - y0;
+    y0 = null;
+    (el.parentElement as HTMLElement).style.transform = '';
+    if (dy > 70 || Math.abs(dy) < 4) openSheet(null);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+});
+{
+  const joy = $('joy');
+  const knob = joy.firstElementChild as HTMLElement;
+  let id: number | null = null;
+  const set = (e: PointerEvent) => {
+    const r = joy.getBoundingClientRect();
+    const R = r.width / 2;
+    let x = e.clientX - (r.left + R);
+    let y = e.clientY - (r.top + R);
+    const m = Math.hypot(x, y);
+    if (m > R) { x *= R / m; y *= R / m; }
+    knob.style.transform = `translate(${x}px, ${y}px)`;
+    viewer.move = { x: x / R, y: -y / R };
+  };
+  const stop = () => { id = null; knob.style.transform = ''; viewer.move = { x: 0, y: 0 }; };
+  joy.addEventListener('pointerdown', (e) => { id = e.pointerId; joy.setPointerCapture(id); set(e); buzz(5); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+  joy.addEventListener('pointerup', stop);
+  joy.addEventListener('pointercancel', stop);
+}
+if (narrow && !store.get('avt-coach')) {
+  $('coach').hidden = false;
+  $('coachOk').onclick = () => { $('coach').hidden = true; store.set('avt-coach', '1'); };
+}
+mq.addEventListener('change', () => { openSheet(null); viewer.resize(); });
 $('q').addEventListener('input', (e) => { s.q = (e.target as HTMLInputElement).value; renderCatalog(s, actions); });
 $('cur').addEventListener('change', (e) => { s.cur = (e.target as HTMLSelectElement).value as AppState['cur']; refresh(); renderCatalog(s, actions); });
 $('trm').addEventListener('change', (e) => { s.trm = Math.max(1, parseFloat((e.target as HTMLInputElement).value) || 4000); refresh(); renderCatalog(s, actions); });

@@ -22,7 +22,9 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Materiales procedurales a escala real con color, relieve y rugosidad: duela de roble con tablas de largo variable y microbisel, espiga húngara, microcemento, travertino, pintura a la cal, piedra almohadillada, ladrillo con despuntes, pañete, concreto, madera con veta y poro, tela, cuero, fieltro y aluminio cepillado.
 - Acabados elegibles por separado: piso y muro de fondo (incluye muro completo de listones de roble sobre fieltro); cambian también la acústica y la luz reflejada.
 - Modelos detallados: cockpit en perfil de aluminio 40×80 con ranuras, butaca envolvente, base directa, volante y pedalera; sillas con respaldo curvo y malla; pantallas curvas 1000R; escritorios elevables con columnas telescópicas; bibliotecas con libros; muros de listones y espuma con instancias; teclados con teclas instanciadas, mouse ergonómico, tapetes de fieltro, corcho o cuero, repisas de monitores, lámparas de escritorio con foco real, barras Hue que bañan el muro, cargador, organizador y planta.
-- Tres vistas: 3D, planta y **vista del usuario** (desde la posición real de sus ojos).
+- Cuatro vistas: 3D, planta, **vista del usuario** (desde sus ojos) y **recorrido en primera persona**: se camina por el cuarto con joystick en el celular o W A S D en el computador, sin atravesar muros ni muebles.
+- **Celular como juego**: 3D a pantalla completa, barra inferior (Catálogo, Espacio, Validar, Presupuesto) con hojas deslizables, barra de acciones del objeto seleccionado (girar 15°, mover con flechas de 5 cm que repiten al mantener, ficha, quitar), vibración al tocar, aviso al agregar y guía de gestos la primera vez.
+- Un dedo gira la vista; dos dedos acercan. En pantalla táctil, el primer toque selecciona y el arrastre posterior mueve: así no se corren muebles por accidente.
 - Modo de calidad rápida para celulares.
 
 **Precisión**

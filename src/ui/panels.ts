@@ -19,6 +19,12 @@ export interface UiActions {
   setFinish(part: 'floor' | 'accent', value: string): void;
   setFam(f: AppState['fam']): void;
   setTab(t: AppState['tab']): void;
+  /** Gira el objeto los grados indicados (los de pared cambian de muro). */
+  turn(uid: number, deg: number): void;
+  /** Mueve el objeto en la dirección de pantalla indicada (−1, 0, 1), un paso de imán. */
+  nudge(uid: number, right: number, up: number): void;
+  /** Muestra u oculta la ficha completa del objeto seleccionado (celular). */
+  details(): void;
 }
 
 const tierCls = (t: Tier) => (t === 'AV Taller' ? 'tier avt' : 'tier');
@@ -116,6 +122,9 @@ export function renderValidation(rules: Rule[]) {
   const b = $('valBadge');
   b.textContent = c.bad ? String(c.bad) : c.warn ? String(c.warn) : '✓';
   b.className = 'badge' + (c.bad ? ' bad' : c.warn ? ' warn' : '');
+  const db = $('dockBadge');
+  db.textContent = c.bad ? String(c.bad) : c.warn ? String(c.warn) : '';
+  db.className = 'badge' + (c.bad ? ' bad' : c.warn ? ' warn' : '');
   $('valSum').innerHTML = `<span class="pill"><i class="dot ok"></i>${c.ok} correctas</span>
     <span class="pill"><i class="dot warn"></i>${c.warn} advertencias</span>
     <span class="pill"><i class="dot bad"></i>${c.bad} bloqueos</span>${c.info ? `<span class="pill"><i class="dot info"></i>${c.info} sugerencias</span>` : ''}`;
@@ -128,6 +137,7 @@ export function renderValidation(rules: Rule[]) {
 export function renderBudget(s: AppState) {
   const { lines, total, avtShare } = budget(s);
   $('bigTotal').textContent = money(s, total);
+  $('dockTotal').textContent = money(s, total);
   $('shareLbl').textContent = `Producto AV Taller: ${Math.round(avtShare * 100)} % del total`;
   $('shareBar').style.width = avtShare * 100 + '%';
   let h = '';
@@ -166,3 +176,70 @@ export function renderKpis(s: AppState, rules: Rule[], m: Metrics, a: UiActions)
   el.innerHTML = k.join('');
   el.querySelectorAll<HTMLElement>('.kpi').forEach((e) => (e.onclick = () => a.setTab(e.dataset.t as AppState['tab'])));
 }
+
+const ICON = {
+  ccw: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>',
+  cw: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>',
+  move: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  wall: '<svg viewBox="0 0 24 24"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 13h8M8 17h8"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+};
+
+let moving = false;
+let actKey = '';
+
+/**
+ * Barra de acciones del objeto seleccionado (celular): girar, mover con flechas, ficha y quitar.
+ * Solo se redibuja si cambia la selección: así una flecha mantenida no pierde su botón.
+ */
+export function renderActbar(s: AppState, a: UiActions, force = false) {
+  const el = $('actbar');
+  const it = s.items.find((i) => i.uid === s.sel);
+  const key = `${s.sel}|${moving}|${s.cur}|${s.trm}|${it?.wall ?? ''}`;
+  if (key === actKey && !force) return;
+  actKey = key;
+  if (!it) { el.hidden = true; return; }
+  const d = product(it.id);
+  const floor = d.mount === 'floor';
+  const wall = d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding';
+  el.hidden = false;
+  el.innerHTML = `<div class="ab-head"><b>${esc(d.name)}</b><span>${esc(d.brand)} · ${priceText(s, d)}</span></div>
+    ${moving && (floor || wall) ? `<div class="pad">
+      <button data-n="0,1" aria-label="Mover arriba">${ICON.up}</button>
+      <button data-n="-1,0" aria-label="Mover a la izquierda" class="l">${ICON.up}</button>
+      <button data-n="1,0" aria-label="Mover a la derecha" class="r">${ICON.up}</button>
+      <button data-n="0,-1" aria-label="Mover abajo" class="d">${ICON.up}</button></div>` : ''}
+    <div class="ab-row">
+      ${floor ? `<button data-a="ccw" aria-label="Girar 15° a la izquierda">${ICON.ccw}<span>15°</span></button>
+      <button data-a="cw" aria-label="Girar 15° a la derecha">${ICON.cw}<span>15°</span></button>` : ''}
+      ${wall ? `<button data-a="wall">${ICON.wall}<span>Muro</span></button>` : ''}
+      ${floor || wall ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}
+      <button data-a="info">${ICON.info}<span>Ficha</span></button>
+      <button data-a="del" class="danger">${ICON.del}<span>Quitar</span></button>
+    </div>`;
+  el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.a;
+    if (k === 'ccw') a.turn(it.uid, 15);
+    else if (k === 'cw') a.turn(it.uid, -15);
+    else if (k === 'wall') a.rotate(it.uid);
+    else if (k === 'move') { moving = !moving; renderActbar(s, a); }
+    else if (k === 'info') a.details();
+    else if (k === 'del') a.remove(it.uid);
+  }));
+  // Las flechas repiten mientras se mantienen presionadas.
+  el.querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) => {
+    const [r, u] = (b.dataset.n as string).split(',').map(Number);
+    let timer = 0;
+    const stop = () => { clearInterval(timer); timer = 0; };
+    b.onpointerdown = (e) => {
+      e.preventDefault();
+      a.nudge(it.uid, r, u);
+      stop();
+      timer = window.setInterval(() => a.nudge(it.uid, r, u), 140);
+    };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+  });
+}
+

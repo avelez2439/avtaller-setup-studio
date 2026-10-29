@@ -1,6 +1,6 @@
 import { product } from '../data/catalog';
 import { PRESETS } from '../data/styles';
-import { aabbHalf, corners, norm360, overlap, type V2 } from './geometry';
+import { aabbHalf, corners, norm360, overlap, toLocal, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
 
 export function dimsOf(it: Placed): [number, number, number] {
@@ -171,3 +171,52 @@ export function loadPreset(s: AppState, p: Profile): void {
 export function newState(): AppState {
   return { profile: 'sim', style: 'motor', room: { w: 3.6, l: 4.2, h: 2.5 }, items: [], sel: null, uid: 1, fam: 'all', q: '', cur: 'USD', trm: 4000, tab: 'cat', stature: 175, snap: true, dims: true, quality: 'alta' };
 }
+
+/** Radio del cuerpo para el recorrido en primera persona (m). */
+export const WALK_R = 0.2;
+
+/**
+ * ¿Puede pararse una persona en (x, z)? Debe quedar dentro del cuarto y sin pisar
+ * muebles; tapetes y sillas no bloquean el paso.
+ */
+export function walkable(s: AppState, x: number, z: number, r = WALK_R): boolean {
+  const R = s.room;
+  if (Math.abs(x) > R.w / 2 - r || Math.abs(z) > R.l / 2 - r) return false;
+  const me = corners({ x, z, rot: 0 }, r, r);
+  return !s.items.some((it) => solid(it) && overlap(me, outline(it), 0));
+}
+
+/**
+ * Avanza desde (x, z) hacia (x + dx, z + dz) sin atravesar muebles ni muros:
+ * si el paso completo choca, intenta deslizarse a lo largo de cada eje.
+ */
+export function walkStep(s: AppState, x: number, z: number, dx: number, dz: number): V2 {
+  if (walkable(s, x + dx, z + dz)) return { x: x + dx, z: z + dz };
+  if (dx && walkable(s, x + dx, z)) return { x: x + dx, z };
+  if (dz && walkable(s, x, z + dz)) return { x, z: z + dz };
+  return { x, z };
+}
+
+/** Punto de partida del recorrido: esquina del frente del cuarto, o el lugar libre más cercano. */
+export function walkStart(s: AppState): V2 {
+  const R = s.room;
+  const z0 = R.l / 2 - 0.45;
+  const x0 = R.w / 4;
+  if (walkable(s, x0, z0)) return { x: x0, z: z0 };
+  for (let r = 0; r < Math.max(R.w, R.l); r += 0.1) {
+    for (let a = 0; a < 16; a++) {
+      const x = Math.cos((a / 16) * Math.PI * 2) * r;
+      const z = z0 + Math.sin((a / 16) * Math.PI * 2) * r;
+      if (walkable(s, x, z)) return { x, z };
+    }
+  }
+  return { x: 0, z: 0 };
+}
+
+/** Distancia (m) del punto (x, z) al objeto, medida en sus coordenadas locales (0 si está encima). */
+export function distTo(it: Placed, x: number, z: number): number {
+  const d = dimsOf(it);
+  const l = toLocal(it, x, z);
+  return Math.hypot(Math.max(0, Math.abs(l.x) - d[0] / 2), Math.max(0, Math.abs(l.z) - d[1] / 2));
+}
+

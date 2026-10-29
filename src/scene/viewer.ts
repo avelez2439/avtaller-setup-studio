@@ -10,7 +10,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { product } from '../data/catalog';
 import { styleOf } from '../data/styles';
-import { clampIn, footprint } from '../core/layout';
+import { clampIn, footprint, walkStart, walkStep } from '../core/layout';
+import { ANTHRO } from '../core/rig';
 import { snapTo, toWorld } from '../core/geometry';
 import type { Rig } from '../core/rig';
 import type { AppState, Placed } from '../core/types';
@@ -20,7 +21,10 @@ import { buildCeilingItem, buildRig, buildWallItem, PHOT } from './fixtures';
 import { buildDims } from './dims';
 import { box, plain } from './materials';
 
-export type ViewMode = 'iso' | 'plan' | 'eye';
+export type ViewMode = 'iso' | 'plan' | 'eye' | 'walk';
+
+/** Vibración corta en celulares (si el navegador la permite). */
+export const buzz = (ms = 10) => { try { navigator.vibrate?.(ms); } catch { /* sin vibración */ } };
 
 export interface ViewerEvents {
   select(uid: number | null): void;
@@ -51,6 +55,11 @@ export class Viewer {
   private dirty = true;
   private rig: Rig | null = null;
   view: ViewMode = 'iso';
+  /** Recorrido: posición, giro (yaw) e inclinación (pitch) de la cabeza; entrada del joystick y del teclado. */
+  private walk = { x: 0, z: 0, yaw: 0, pitch: -0.08, look: null as null | { id: number; x: number; y: number; moved: boolean } };
+  move = { x: 0, y: 0 };
+  private keys = new Set<string>();
+  private last = performance.now();
 
   constructor(private el: HTMLElement, private s: AppState, private ev: ViewerEvents) {
     RectAreaLightUniformsLib.init();
@@ -95,7 +104,11 @@ export class Viewer {
     new ResizeObserver(() => this.resize()).observe(el);
     this.bindPointer();
     const loop = () => {
-      if (this.controls.update()) this.dirty = true;
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - this.last) / 1000);
+      this.last = now;
+      if (this.view === 'walk') this.stepWalk(dt);
+      else if (this.controls.update()) this.dirty = true;
       if (this.dirty) {
         this.dirty = false;
         this.selHelper?.update();
@@ -128,11 +141,23 @@ export class Viewer {
     this.dirty = true;
   }
 
-  /** Vistas: isométrica, planta o desde el ojo del usuario. */
+  /** Vistas: isométrica, planta, desde el ojo del usuario o recorrido en primera persona. */
   setView(v: ViewMode) {
     this.view = v;
     const R = this.s.room;
     const c = this.controls;
+    c.enabled = v !== 'walk';
+    if (v === 'walk') {
+      const p = walkStart(this.s);
+      // Mirando hacia el escritorio o cockpit, si lo hay.
+      const h = this.rig?.host;
+      const yaw = h ? Math.atan2(-(h.x - p.x), -(h.z - p.z)) : 0;
+      Object.assign(this.walk, { x: p.x, z: p.z, yaw, pitch: -0.18, look: null });
+      this.camera.fov = 68;
+      this.camera.updateProjectionMatrix();
+      this.placeWalkCam();
+      return;
+    }
     c.minAzimuthAngle = -Infinity;
     c.maxAzimuthAngle = Infinity;
     c.minPolarAngle = 0;
@@ -140,7 +165,8 @@ export class Viewer {
     c.enablePan = true;
     if (v === 'plan') {
       this.camera.fov = 38;
-      const dist = Math.max(R.w, R.l) / (2 * Math.tan((19 * Math.PI) / 180)) + 0.6;
+      const t = Math.tan((19 * Math.PI) / 180);
+      const dist = Math.max(R.l / (2 * t), R.w / (2 * t * Math.min(1, this.camera.aspect))) + 0.6;
       this.camera.position.set(0, dist, 0.001);
       c.target.set(0, 0, 0);
       c.maxPolarAngle = 0.0001;
@@ -159,8 +185,11 @@ export class Viewer {
       this.view = 'iso';
       this.camera.fov = 38;
       const r = Math.max(R.w, R.l);
-      this.camera.position.set(R.w * 0.95 + r * 0.35, R.h * 1.45 + 0.6, R.l * 0.95 + r * 0.55);
+      // En pantallas verticales (celular) la cámara se aleja para que el cuarto quepa a lo ancho.
+      const k = Math.max(1, 1.15 / Math.max(0.3, this.camera.aspect));
       c.target.set(-0.1, 0.75, -0.1);
+      const p = new THREE.Vector3(R.w * 0.95 + r * 0.35, R.h * 1.45 + 0.6, R.l * 0.95 + r * 0.55).sub(c.target).multiplyScalar(k).add(c.target);
+      this.camera.position.copy(p);
       c.minAzimuthAngle = -0.25;
       c.maxAzimuthAngle = 1.82;
     }
@@ -170,6 +199,48 @@ export class Viewer {
   }
 
   frame() { this.setView(this.view === 'eye' && !this.rig ? 'iso' : this.view); }
+
+  private placeWalkCam() {
+    const w = this.walk;
+    const eyeY = Math.min(this.s.room.h - 0.15, ANTHRO.eyeStanding * this.s.stature / 100);
+    this.camera.position.set(w.x, eyeY, w.z);
+    this.camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
+    this.dirty = true;
+  }
+
+  /** Avanza el recorrido: joystick (move.y adelante, move.x lateral) o WASD / flechas. */
+  private stepWalk(dt: number) {
+    let fx = this.move.x;
+    let fy = this.move.y;
+    const k = this.keys;
+    if (k.has('w') || k.has('arrowup')) fy += 1;
+    if (k.has('s') || k.has('arrowdown')) fy -= 1;
+    if (k.has('d') || k.has('arrowright')) fx += 1;
+    if (k.has('a') || k.has('arrowleft')) fx -= 1;
+    const mag = Math.hypot(fx, fy);
+    if (mag < 0.05) return;
+    if (mag > 1) { fx /= mag; fy /= mag; }
+    const speed = 1.3 * dt;
+    const w = this.walk;
+    // Adelante es −z girado por yaw; derecha es +x girado por yaw.
+    const dx = (Math.cos(w.yaw) * fx - Math.sin(w.yaw) * fy) * speed;
+    const dz = (-Math.sin(w.yaw) * fx - Math.cos(w.yaw) * fy) * speed;
+    const p = walkStep(this.s, w.x, w.z, dx, dz);
+    w.x = p.x;
+    w.z = p.z;
+    this.placeWalkCam();
+  }
+
+  /** Ejes de la cámara proyectados al piso y llevados al eje cardinal más cercano (para mover con flechas). */
+  screenAxes(): { right: { x: number; z: number }; up: { x: number; z: number } } {
+    const f = new THREE.Vector3();
+    this.camera.getWorldDirection(f);
+    if (Math.abs(f.x) < 1e-6 && Math.abs(f.z) < 1e-6) f.set(0, 0, -1);
+    const card = (x: number, z: number) => (Math.abs(x) >= Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) });
+    // En planta la "arriba" de la pantalla es −z.
+    const up = this.view === 'plan' ? { x: 0, z: -1 } : card(f.x, f.z);
+    return { up, right: { x: -up.z, z: up.x } };
+  }
 
   build(rig: Rig | null) {
     const s = this.s;
@@ -207,6 +278,7 @@ export class Viewer {
     this.updateDims();
     this.updateSelection();
     if (this.view === 'eye') this.setView(rig ? 'eye' : 'iso');
+    if (this.view === 'walk') this.placeWalkCam();
     this.dirty = true;
   }
 
@@ -214,7 +286,7 @@ export class Viewer {
     this.scene.remove(this.dimsG);
     // Las etiquetas CSS2D quedan en el DOM si no se retiran explícitamente.
     this.dimsG.traverse((o) => { if ((o as { element?: HTMLElement }).element) (o as unknown as { element: HTMLElement }).element.remove(); });
-    this.dimsG = this.s.dims && this.view !== 'eye' ? buildDims(this.s, this.rig) : new THREE.Group();
+    this.dimsG = this.s.dims && this.view !== 'eye' && this.view !== 'walk' ? buildDims(this.s, this.rig) : new THREE.Group();
     this.scene.add(this.dimsG);
     this.dirty = true;
   }
@@ -267,6 +339,11 @@ export class Viewer {
   private bindPointer() {
     const cv = this.renderer.domElement;
     cv.addEventListener('pointerdown', (e) => {
+      if (this.view === 'walk') {
+        // Mirar alrededor arrastrando; un toque sin arrastre selecciona.
+        if (!this.walk.look) { this.walk.look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); }
+        return;
+      }
       if (this.view === 'eye') return;
       this.setPtr(e);
       this.downAt = [e.clientX, e.clientY];
@@ -274,7 +351,10 @@ export class Viewer {
       if (uid == null) return;
       const it = this.s.items.find((i) => i.uid === uid);
       if (!it) return;
-      this.ev.select(uid);
+      // En pantalla táctil, el primer toque solo selecciona: así un dedo sobre un mueble sigue girando la vista.
+      const wasSel = this.s.sel === uid;
+      if (!wasSel) { this.ev.select(uid); buzz(); }
+      if (e.pointerType === 'touch' && !wasSel) return;
       const d = product(it.id);
       const draggable = d.mount === 'floor' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
       if (!draggable) return;
@@ -285,6 +365,19 @@ export class Viewer {
       cv.setPointerCapture(e.pointerId);
     });
     cv.addEventListener('pointermove', (e) => {
+      const lk = this.walk.look;
+      if (this.view === 'walk' && lk && lk.id === e.pointerId) {
+        const dx = e.clientX - lk.x;
+        const dy = e.clientY - lk.y;
+        if (Math.abs(dx) + Math.abs(dy) > 3) lk.moved = true;
+        lk.x = e.clientX;
+        lk.y = e.clientY;
+        const k = (Math.PI / this.renderer.domElement.clientHeight) * 0.9;
+        this.walk.yaw -= dx * k;
+        this.walk.pitch = Math.max(-1.2, Math.min(1.0, this.walk.pitch - dy * k));
+        this.placeWalkCam();
+        return;
+      }
       if (!this.drag) return;
       this.setPtr(e);
       const p = new THREE.Vector3();
@@ -321,6 +414,17 @@ export class Viewer {
       return true;
     };
     cv.addEventListener('pointerup', (e) => {
+      const lk = this.walk.look;
+      if (this.view === 'walk' && lk && lk.id === e.pointerId) {
+        this.walk.look = null;
+        if (!lk.moved) {
+          this.setPtr(e);
+          const uid = this.pick();
+          this.ev.select(uid);
+          if (uid != null) buzz();
+        }
+        return;
+      }
       const wasDrag = end();
       if (!wasDrag && this.downAt && Math.hypot(e.clientX - this.downAt[0], e.clientY - this.downAt[1]) < 4) {
         this.setPtr(e);
@@ -328,6 +432,14 @@ export class Viewer {
       }
       this.downAt = null;
     });
-    cv.addEventListener('pointercancel', () => end());
+    cv.addEventListener('pointercancel', () => { this.walk.look = null; end(); });
+    const typing = () => /INPUT|SELECT|TEXTAREA/.test((document.activeElement as HTMLElement | null)?.tagName ?? '');
+    addEventListener('keydown', (e) => {
+      if (this.view !== 'walk' || typing()) return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { this.keys.add(k); e.preventDefault(); }
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.keys.clear());
   }
 }

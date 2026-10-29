@@ -1,6 +1,7 @@
 import { product } from '../data/catalog';
 import { deg } from './geometry';
 import { hostOf } from './layout';
+import { freeSpot, rectsOverlap, stackMats, surfaceAt, type Rect } from './coexist';
 import type { AppState, Placed, Product } from './types';
 
 /**
@@ -61,6 +62,8 @@ export interface Acc {
   h: number;
   /** Movido a mano por el usuario (no por la regla ergonómica). */
   manual?: boolean;
+  /** Se corrió de su lugar ergonómico porque ahí había otra cosa. */
+  bumped?: boolean;
   tone?: string;
 }
 
@@ -113,6 +116,8 @@ export interface Rig {
   elbowY: number;
   /** Altura de la fila guía del teclado (m), si hay teclado. */
   kbHomeY?: number;
+  /** Accesorios ubicados a mano que quedaron encima de otra cosa (pares de nombres). */
+  clashes: [string, string][];
 }
 
 const dimsOr = (d: Product, def: [number, number, number]): [number, number, number] => d.dims ?? def;
@@ -153,9 +158,9 @@ export function computeRig(s: AppState): Rig | null {
   const chair = s.items.map((i) => product(i.id)).find((d) => d.kind === 'chair');
   const first = (k: Product['kind']) => att.find((i) => product(i.id).kind === k);
   const kbIt = isDesk ? first('keyboard') : undefined;
-  const matIt = isDesk ? first('deskmat') : undefined;
   const riserIt = isDesk ? first('riser') : undefined;
-  const matT = matIt ? dimsOr(product(matIt.id), [0.9, 0.4, 0.003])[2] : 0;
+  // Tapetes apilados bajo el teclado: suma de sus espesores.
+  const matT = isDesk ? att.filter((i) => product(i.id).kind === 'deskmat').reduce((t, i) => t + dimsOr(product(i.id), [0.9, 0.4, 0.003])[2], 0) : 0;
   /** Altura de la fila guía sobre el tablero: el codo debe quedar a esta altura. */
   const kbHome = kbIt ? matT + dimsOr(product(kbIt.id), [0.43, 0.13, 0.02])[2] * ERGO.kbHome : 0;
   const riserH = riserIt ? dimsOr(product(riserIt.id), [1, 0.23, 0.11])[2] : 0;
@@ -248,6 +253,7 @@ export function computeRig(s: AppState): Rig | null {
   }
 
   const acc = isDesk ? layoutDesk(att, D, top, matT, riserH, panels, speakers) : [];
+  const clashes = isDesk ? settleDesk(acc, D, top, riserH, panels, speakers, hasArm) : [];
   const kbAcc = acc.find((a) => a.d.kind === 'keyboard');
 
   return {
@@ -255,7 +261,7 @@ export function computeRig(s: AppState): Rig | null {
     topVsEye: panels.length ? topY - eye.y : 0,
     idealDesk, idealSeat, hasArm,
     mountKind: isDesk ? (hasArm ? 'brazo' : 'base') : 'cockpit',
-    wheelZ, speakers, acc,
+    wheelZ, speakers, acc, clashes,
     standY: top + riserH,
     elbowY: seatH + ANTHRO.elbowSeated * S,
     kbHomeY: kbAcc ? kbAcc.y + kbAcc.h * ERGO.kbHome : undefined,
@@ -301,7 +307,6 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
   const out: Acc[] = [];
   const used = new Set<Slot>();
   let kb: Acc | null = null;
-  const surf = (k: Product['kind']) => (k === 'keyboard' || k === 'mouse' ? top + matT : top);
   const order = DESK_ACC;
   const items = att
     .map((it) => ({ it, d: product(it.id) }))
@@ -366,7 +371,8 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
         break;
       }
     }
-    const y = d.kind === 'backlight' ? top + riserH : surf(d.kind);
+    // La altura final la fija settleDesk (tapetes apilados).
+    const y = d.kind === 'backlight' ? top + riserH : top + (d.kind === 'keyboard' || d.kind === 'mouse' ? matT : 0);
     const a: Acc = { uid: it.uid, d, x, y, z, yaw, w, dp, h, tone: it.tone };
     applyManual(a, it, W, Dp);
     if (d.kind === 'keyboard' && kb && kb.uid === it.uid) kb = a;
@@ -376,3 +382,48 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
 }
 
 const rad30 = () => Math.PI / 6;
+
+/** Accesorios que ocupan lugar en el tablero (el tapete va debajo y las barras de luz detrás de la pantalla). */
+const SOLID: Product['kind'][] = ['keyboard', 'mouse', 'desklamp', 'organizer', 'plant', 'charger'];
+
+/**
+ * Acomoda lo que hay sobre el tablero para que nada se pise:
+ * 1. Los tapetes se apilan (el último agregado queda arriba).
+ * 2. Lo ubicado a mano se respeta y estorba a lo automático.
+ * 3. Lo automático que choca con la repisa, las bases de las pantallas, los parlantes u otro
+ *    accesorio se corre al lugar libre más cercano; el mouse sigue al teclado.
+ * 4. Cada objeto se apoya sobre el tapete más alto que tenga debajo.
+ * Devuelve los choques que quedan entre objetos ubicados a mano.
+ */
+function settleDesk(acc: Acc[], D: number[], top: number, riserH: number, panels: Panel[], speakers: Speaker[], hasArm: boolean): [string, string][] {
+  const [W, Dp] = D;
+  const mats = acc.filter((a) => a.d.kind === 'deskmat');
+  stackMats(mats, top).forEach((y, i) => (mats[i].y = y));
+
+  const fixed: Rect[] = [];
+  const riser = acc.find((a) => a.d.kind === 'riser');
+  if (riser) fixed.push(riser);
+  // Bases propias de las pantallas sobre el tablero (si no hay brazo ni repisa).
+  if (!hasArm && !riserH) for (const p of panels) fixed.push({ x: p.x, z: p.z - 0.05, w: 0.26, dp: 0.22, yaw: p.yaw });
+  for (const sp of speakers) if (Math.abs(sp.y - top) < 1e-6) fixed.push({ x: sp.x, z: sp.z, w: 0.16, dp: 0.18, yaw: sp.yaw });
+
+  const solids = acc.filter((a) => SOLID.includes(a.d.kind));
+  const placed: Acc[] = solids.filter((a) => a.manual);
+  const clashes: [string, string][] = [];
+  for (const a of placed) {
+    for (const o of placed) if (o !== a && o.uid > a.uid && rectsOverlap(a, o)) clashes.push([a.d.name, o.d.name]);
+  }
+  const kb = solids.find((a) => a.d.kind === 'keyboard');
+  for (const a of solids.filter((x) => !x.manual)) {
+    if (a.d.kind === 'mouse' && kb) {
+      // El mouse va junto al teclado ya acomodado.
+      a.x = kb.x + kb.w / 2 + ERGO.mouseGap + a.w / 2;
+      a.z = kb.z;
+    }
+    const f = freeSpot(a, [...fixed, ...placed], W, Dp);
+    if (f.moved) { a.x = f.x; a.z = f.z; a.bumped = true; }
+    placed.push(a);
+  }
+  for (const a of solids) a.y = surfaceAt(mats, a.x, a.z, top);
+  return clashes;
+}

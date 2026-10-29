@@ -28,6 +28,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - En pantalla táctil el primer toque selecciona y el arrastre posterior mueve: así no se corren muebles por accidente.
 - **Manipulador tipo D5** sobre el objeto seleccionado: flechas por eje, disco para mover libre y anillo para girar (imán de 5 cm y 15°). Funciona en el piso, en los muros (a lo largo y en altura) y **sobre el escritorio**: teclado, mouse, tapete, lámpara, planta y demás accesorios se mueven y giran a mano, con botón para volver a la posición ergonómica. Una etiqueta muestra la medida mientras se arrastra.
 - **Paneles recortables**: arrastrando sus bordes o escribiendo ancho, alto y altura desde el piso. Los de listones se cortan en módulos de 4 cm; el área recalcula la acústica y el precio (a medida en proporción, de tienda por paquetes).
+- **Convivencia de objetos**: al agregar algo que ya existe (tapete, silla, teclado, escritorio…) pregunta *Reemplazar* (conserva el lugar, la posición a mano y el tono), *Conservar ambos* o *Cancelar*. Los tapetes se apilan (el último queda encima) y cada objeto se apoya sobre el tapete más alto que tenga debajo. Lo automático del escritorio se corre al lugar libre más cercano si choca con la repisa, las bases de pantalla, los parlantes o algo ubicado a mano. Los paneles nuevos buscan un tramo libre del muro (sin quedar detrás de bibliotecas) y la cabeza de la lámpara de pie no puede quedar sobre las pantallas. Reglas que avisan cuando algo queda tapado o encimado.
 - **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
 - Modo de calidad rápida para celulares.
 
@@ -69,6 +70,8 @@ src/
     geometry.ts   transformaciones, huellas rotadas, choques exactos
     layout.ts     ubicación, imán, distancias a muros
     rig.ts        ergonomía: ojo, pantallas, parlantes y accesorios (lo usan la escena y las reglas)
+    coexist.ts    convivencia: reemplazar o conservar, tapetes apilados, lugar libre, muros y volúmenes altos
+    walls.ts      paneles recortables: medidas, área y precio
     acoustics.ts  RT60 por bandas (Sabine / Eyring)
     lighting.ts   iluminancia en el plano de trabajo
     rules.ts      validación técnica

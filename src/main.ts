@@ -1,6 +1,7 @@
 import './styles.css';
 import { addItem, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setRotation, turnItem } from './core/layout';
 import { clampAlong, panelBox } from './core/walls';
+import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
@@ -38,6 +39,28 @@ function openSheet(k: Sheet | null) {
   document.querySelectorAll<HTMLButtonElement>('#dock [data-sheet]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sheet === k)));
 }
 
+/** Diálogo de decisión con botones; Esc o tocar afuera cancela. */
+function choose(title: string, text: string, opts: { label: string; primary?: boolean; run: () => void }[]) {
+  const box = $('choice');
+  $('chTitle').textContent = title;
+  $('chText').textContent = text;
+  const btns = $('chBtns');
+  btns.innerHTML = '';
+  const close = () => { box.hidden = true; removeEventListener('keydown', onKey); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  opts.forEach((o) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (o.primary ? ' primary' : '');
+    b.textContent = o.label;
+    b.onclick = () => { close(); o.run(); };
+    btns.appendChild(b);
+  });
+  box.onclick = (e) => { if (e.target === box) close(); };
+  addEventListener('keydown', onKey);
+  box.hidden = false;
+  (btns.firstElementChild as HTMLButtonElement | null)?.focus();
+}
+
 let toastT = 0;
 function toast(msg: string) {
   const t = $('toast');
@@ -51,9 +74,18 @@ if (st0 >= 140 && st0 <= 210) s.stature = st0;
 
 const actions: UiActions = {
   add(id) {
-    addItem(s, id);
-    refresh();
-    if (mobile()) { openSheet(null); toast('Agregado: ' + product(id).name); buzz(15); }
+    const done = (msg: string) => { refresh(); if (mobile()) { openSheet(null); toast(msg); buzz(15); } };
+    const rivals = rivalsOf(s, id);
+    if (!rivals.length) { addItem(s, id); done('Agregado: ' + product(id).name); return; }
+    // Ya hay uno del mismo tipo: reemplazarlo, conservar ambos (apilar si es tapete) o cancelar.
+    const old = rivals[rivals.length - 1];
+    const nOld = product(old.id).name;
+    const nNew = product(id).name;
+    choose(`Ya hay ${rivals.length > 1 ? rivals.length + ' de este tipo' : 'uno de este tipo'}: ${nOld}`, `¿Qué hacemos con ${nNew}?`, [
+      { label: `Reemplazar ${nOld}`, primary: true, run: () => { replaceWith(s, old, id); done('Reemplazado por ' + nNew); } },
+      { label: keepBothLabel(id), run: () => { addItem(s, id); done('Agregado: ' + nNew); } },
+      { label: 'Cancelar', run: () => {} },
+    ]);
   },
   remove(uid) { removeItem(s, uid); document.body.classList.remove('details'); refresh(); buzz(20); },
   select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions); },

@@ -136,6 +136,13 @@
     <button data-sheet="val"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Validar</span><em class="badge" id="dockBadge"></em></button>
     <button data-sheet="bud"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span id="dockTotal">Presupuesto</span></button>
   </nav>
+  <div class="choice" id="choice" hidden role="dialog" aria-modal="true" aria-labelledby="chTitle">
+    <div class="choice-card">
+      <h3 id="chTitle"></h3>
+      <p id="chText"></p>
+      <div class="choice-btns" id="chBtns"></div>
+    </div>
+  </div>
   <div class="coach" id="coach" hidden>
     <div class="coach-card">
       <h2>Arma tu setup</h2>

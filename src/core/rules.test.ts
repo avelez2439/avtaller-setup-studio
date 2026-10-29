@@ -5,7 +5,8 @@ import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem 
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
 import { itemPrice, panelBox, SLAT_MODULE } from './walls';
-import { resetDeskAcc, turnItem } from './layout';
+import { headClash, outline, resetDeskAcc, turnItem } from './layout';
+import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, workLux } from './lighting';
 import { finishesOf, styleOf } from '../data/styles';
@@ -304,12 +305,12 @@ describe('accesorios movidos a mano', () => {
   it('el teclado se mueve sobre el tablero y no se sale de él', () => {
     const s = deskWith('desk-avt', 'kb-mxkeys', 'ms-mx3s');
     const kb = s.items.find((i) => i.id === 'kb-mxkeys')!;
-    kb.lx = 5;
+    kb.lx = -5;
     kb.lz = 0;
     const rig = computeRig(s)!;
     const a = rig.acc.find((x) => x.d.kind === 'keyboard')!;
     expect(a.manual).toBe(true);
-    expect(a.x + a.w / 2).toBeCloseTo(product('desk-avt').dims![0] / 2, 6);
+    expect(a.x - a.w / 2).toBeCloseTo(-product('desk-avt').dims![0] / 2, 6);
     // El mouse sigue al teclado.
     const m = rig.acc.find((x) => x.d.kind === 'mouse')!;
     expect(m.x - m.w / 2 - (a.x + a.w / 2)).toBeCloseTo(ERGO.mouseGap, 6);
@@ -353,6 +354,78 @@ describe('tonos', () => {
     s.wallTone = '#3c5560';
     expect(finishesOf(s).wallC).toBe('#3c5560');
     expect(finishesOf(s).accentC).toBe('#3c5560');
+  });
+});
+
+describe('convivencia de objetos', () => {
+  it('pregunta al agregar otro del mismo tipo y reemplazar conserva el lugar', () => {
+    const s = deskWith('desk-avt', 'mat-grove', 'kb-mxkeys');
+    expect(rivalsOf(s, 'mat-orbit').map((i) => i.id)).toEqual(['mat-grove']);
+    expect(rivalsOf(s, 'plant-desk')).toEqual([]);
+    const old = s.items.find((i) => i.id === 'kb-mxkeys')!;
+    old.lx = -0.3; old.lz = 0.1; old.tone = '#2a2826';
+    const nu = replaceWith(s, old, 'kb-q1max');
+    expect(s.items.some((i) => i.id === 'kb-mxkeys')).toBe(false);
+    expect([nu.lx, nu.lz, nu.tone]).toEqual([-0.3, 0.1, '#2a2826']);
+    expect(rivalsOf(s, 'desk-uplift').length).toBe(1);
+  });
+  it('un tapete de cuero sobre uno de fieltro queda encima y el teclado sobre el de arriba', () => {
+    const s = deskWith('desk-avt', 'mat-grove', 'mat-orbit', 'kb-mxkeys');
+    const rig = computeRig(s)!;
+    const [felt, leather] = rig.acc.filter((a) => a.d.kind === 'deskmat');
+    expect(felt.d.id).toBe('mat-grove');
+    expect(leather.y).toBeCloseTo(felt.y + felt.h, 9);
+    const kb = rig.acc.find((a) => a.d.kind === 'keyboard')!;
+    expect(kb.y).toBeCloseTo(leather.y + leather.h, 9);
+  });
+  it('lo automático se corre para no pisar lo que se ubicó a mano', () => {
+    const s = deskWith('desk-avt', 'plant-desk', 'org-avt');
+    const auto = computeRig(s)!.acc.find((a) => a.d.kind === 'plant')!;
+    const org = s.items.find((i) => i.id === 'org-avt')!;
+    org.lx = auto.x; org.lz = auto.z;
+    const rig = computeRig(s)!;
+    const plant = rig.acc.find((a) => a.d.kind === 'plant')!;
+    const tray = rig.acc.find((a) => a.d.kind === 'organizer')!;
+    expect(plant.bumped).toBe(true);
+    expect(rectsOverlap(plant, tray)).toBe(false);
+    expect(rule(s, 'desk-bumped')?.status).toBe('info');
+  });
+  it('avisa si dos objetos ubicados a mano quedan encimados', () => {
+    const s = deskWith('desk-avt', 'plant-desk', 'org-avt');
+    s.items.filter((i) => ['plant-desk', 'org-avt'].includes(i.id)).forEach((i) => { i.lx = 0.5; i.lz = -0.1; });
+    expect(rule(s, 'desk-clash')?.status).toBe('warn');
+  });
+  it('el lugar libre más cercano no se sale del tablero', () => {
+    const r = { x: 0, z: 0, w: 0.2, dp: 0.2, yaw: 0 };
+    const f = freeSpot(r, [{ x: 0, z: 0, w: 1.2, dp: 0.5, yaw: 0 }], 1.4, 1.0);
+    expect(f.moved).toBe(true);
+    expect(Math.abs(f.z) + 0.1).toBeLessThanOrEqual(0.5 + 1e-9);
+    expect(rectsOverlap({ ...r, x: f.x, z: f.z }, { x: 0, z: 0, w: 1.2, dp: 0.5, yaw: 0 })).toBe(false);
+  });
+  it('un panel nuevo no queda detrás de una biblioteca recostada en el muro', () => {
+    const s = newState();
+    addItem(s, 'lib-avt');
+    const p = addItem(s, 'acu-tonor');
+    expect(wallConflicts(s, p, outline)).toEqual([]);
+    expect(rule(s, 'wall-hit')).toBeUndefined();
+  });
+  it('avisa si se fuerza un panel detrás de la biblioteca', () => {
+    const s = newState();
+    const lib = addItem(s, 'lib-avt');
+    const p = addItem(s, 'acu-tonor');
+    p.wall = 'left';
+    p.w = lib.z;
+    expect(rule(s, 'wall-hit')?.status).toBe('warn');
+  });
+  it('la cabeza de una lámpara de pie no puede quedar sobre las pantallas', () => {
+    const s = newState();
+    const desk = addItem(s, 'desk-avt');
+    const lamp = addItem(s, 'lamp-floor');
+    // Forzada junto al escritorio con el brazo hacia él: choca en altura.
+    lamp.x = desk.x - 1.0; lamp.z = desk.z; lamp.rot = 0;
+    expect(headClash(lamp, desk)).toBe(true);
+    lamp.rot = 180;
+    expect(headClash(lamp, desk)).toBe(false);
   });
 });
 

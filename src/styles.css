@@ -302,3 +302,13 @@ body.walking .kpis,body.walking .hint{display:none}
 .tn.ref{width:auto;border-radius:999px;padding:0 9px;font-family:var(--f-head);font-weight:600;font-size:10.5px;color:var(--muted)}
 .tn.ref[aria-pressed="true"]{color:var(--fg)}
 @media (max-width:900px){.tn{width:34px;height:34px}.tn.ref{height:34px}}
+
+/* v0.7: diálogo de decisión (reemplazar / conservar ambos) */
+.choice{position:fixed;inset:0;z-index:40;background:rgba(20,20,19,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.choice[hidden]{display:none}
+.choice-card{background:var(--raise);border-radius:16px;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.choice-card h3{margin:0;font-family:var(--f-head);font-weight:600;font-size:16px;line-height:1.3}
+.choice-card p{margin:0;color:var(--muted)}
+.choice-btns{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.choice-btns .btn{padding:11px 14px;font-size:13px;text-align:left;border-radius:10px}
+@media (max-width:900px){.choice{align-items:flex-end;padding-bottom:calc(var(--dock) + var(--safe-b) + 12px)}}

@@ -1,5 +1,6 @@
 import { product } from '../data/catalog';
 import { collides, footprint, hostOf, inside, outline } from './layout';
+import { wallConflicts } from './coexist';
 import { toWorld } from './geometry';
 import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig';
 import { midRt, reverbBands } from './acoustics';
@@ -113,6 +114,24 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
     add('space-chair', 'Espacio', t >= K.chairClear ? 'ok' : t >= 0.7 ? 'warn' : 'bad', 'Paso detrás de la silla', cm(t) + ' cm',
       t >= K.chairClear ? 'Espacio suficiente para retirar la silla y circular.' : `Se recomiendan ${cm(K.chairClear)} cm desde el borde del escritorio.`);
   }
+
+  // Objetos de pared tapados por otro panel o por un mueble recostado contra el muro.
+  const wallHits = its.filter((o) => o.d.mount === 'wall' && wallConflicts(s, o.it, outline).length);
+  if (wallHits.length) {
+    const o = wallHits[0];
+    const by = wallConflicts(s, o.it, outline).map((x) => product(x.id).name).join(', ');
+    add('wall-hit', 'Espacio', 'warn', 'Panel tapado en el muro', String(wallHits.length),
+      `${o.d.name} queda detrás o encima de ${by}. Córrelo a lo largo del muro, recórtalo o cámbialo de muro.`);
+  }
+  if (rig?.clashes.length) {
+    const [a, b] = rig.clashes[0];
+    add('desk-clash', 'Escritorio', 'warn', 'Objetos encimados en el escritorio', String(rig.clashes.length),
+      `${a} quedó encima de ${b}. Muévelo con el manipulador o vuelve a su posición ergonómica.`);
+  }
+  const bumped = rig?.acc.filter((a) => a.bumped) ?? [];
+  if (bumped.length)
+    add('desk-bumped', 'Escritorio', 'info', 'Accesorios reacomodados', String(bumped.length),
+      `${bumped.map((a) => a.d.name).join(', ')} no cabía en su lugar ergonómico y se corrió al espacio libre más cercano.`);
 
   // Carga
   if (host && hd) {

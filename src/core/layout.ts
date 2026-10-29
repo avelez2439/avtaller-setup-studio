@@ -3,6 +3,7 @@ import { PRESETS } from '../data/styles';
 import { aabbHalf, corners, norm360, overlap, toLocal, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
 import { DESK_ACC } from './rig';
+import { freeAlong, lampHead, MONITOR_ZONE } from './coexist';
 
 export function dimsOf(it: Placed): [number, number, number] {
   return product(it.id).dims ?? [0.1, 0.1, 0.1];
@@ -34,11 +35,41 @@ function solid(it: Placed): boolean {
   return p.mount === 'floor' && p.kind !== 'rug' && p.kind !== 'chair';
 }
 
-/** Choque exacto entre huellas rotadas (no solo sus cajas envolventes). */
+/** Choque exacto entre huellas rotadas (no solo sus cajas envolventes), más los choques en altura. */
 export function collides(s: AppState, it: Placed): boolean {
   if (!solid(it)) return false;
   const a = outline(it);
-  return s.items.some((o) => o !== it && solid(o) && overlap(a, outline(o)));
+  return s.items.some((o) => o !== it && solid(o) && (overlap(a, outline(o)) || headClash(it, o) || headClash(o, it)));
+}
+
+/**
+ * La cabeza de una lámpara de pie se mete en la zona de las pantallas de un escritorio:
+ * su huella en planta cae sobre el tablero y su altura cruza la franja de las pantallas.
+ */
+export function headClash(lamp: Placed, desk: Placed): boolean {
+  const h = lampHead(lamp);
+  const dd = product(desk.id);
+  if (!h || dd.kind !== 'desk' || !dd.dims) return false;
+  const top = dd.dims[2];
+  if (h.y1 <= top || h.y0 >= top + MONITOR_ZONE) return false;
+  const p = headPos(lamp);
+  return !!p && overlap(corners({ x: p.x, z: p.z, rot: 0 }, h.r, h.r), outline(desk));
+}
+
+/** Centro en planta de la cabeza de una lámpara de pie (coordenadas del cuarto). */
+export function headPos(lamp: Placed): V2 | null {
+  const h = lampHead(lamp);
+  if (!h) return null;
+  const t = (lamp.rot * Math.PI) / 180;
+  return { x: lamp.x + h.lx * Math.cos(t) + h.lz * Math.sin(t), z: lamp.z - h.lx * Math.sin(t) + h.lz * Math.cos(t) };
+}
+
+/** La cabeza de la lámpara queda dentro del cuarto (no atraviesa un muro). */
+function headInside(s: AppState, lamp: Placed): boolean {
+  const p = headPos(lamp);
+  const h = lampHead(lamp);
+  if (!p || !h) return true;
+  return Math.abs(p.x) <= s.room.w / 2 - h.r && Math.abs(p.z) <= s.room.l / 2 - h.r;
 }
 
 export function inside(s: AppState, it: Placed): boolean {
@@ -76,12 +107,14 @@ export function place(s: AppState, it: Placed): void {
   if (d.mount === 'wall') {
     it.wall = d.wall ?? 'back';
     it.w = 0;
-    if (d.kind === 'split') { it.wall = 'left'; it.w = R.l / 2 - 0.7; return; }
-    const same = s.items.filter((o) => {
-      const od = product(o.id);
-      return o !== it && od.mount === 'wall' && o.wall === it.wall && od.kind !== 'led' && od.kind !== 'molding';
-    });
-    if (same.length) it.w = (same.length % 2 ? -1 : 1) * Math.min(0.9, R.l / 4);
+    if (d.kind === 'split') { it.wall = 'left'; it.w = R.l / 2 - 0.7; }
+    // Busca el tramo libre más cercano de su muro; si el muro está lleno, prueba el otro.
+    if (!freeAlong(s, it, outline)) {
+      const w0 = it.wall;
+      it.wall = w0 === 'back' ? 'left' : 'back';
+      it.w = 0;
+      if (!freeAlong(s, it, outline)) { it.wall = w0; it.w = 0; }
+    }
     return;
   }
   if (d.mount !== 'floor') return;
@@ -107,6 +140,9 @@ export function place(s: AppState, it: Placed): void {
   it.x = x;
   it.z = z;
   clampIn(s, it);
+  // La lámpara de pie prueba primero a girar su brazo antes de cambiar de lugar.
+  if (d.kind === 'lamp') for (const r of [0, 90, 180, 270]) { it.rot = r; clampIn(s, it); if (!collides(s, it) && inside(s, it) && headInside(s, it)) return; }
+  if (d.kind === 'lamp') it.rot = 0;
   if (collides(s, it) || !inside(s, it)) {
     for (let r = 0.1; r < 6; r += 0.1) {
       for (let a = 0; a < 24; a++) {

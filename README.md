@@ -6,11 +6,27 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 
 ## Qué hace hoy
 
-- Cuarto en 3D con medidas editables y 4 estilos de acabados (Roble y piedra, Ladrillo industrial, Minimal claro, Motorsport).
-- Tres perfiles precargados: simracing, gamer y oficina.
-- Catálogo de 42 productos en 12 familias, con precios de referencia (Amazon EE. UU. 2026) o estimados.
-- Arrastrar, rotar y quitar objetos; pantallas y accesorios se ubican solos sobre el escritorio o frente al cockpit.
-- Validación técnica: espacio libre y choques, carga sobre el escritorio, rango y VESA de brazos, FOV de simracing, consumo del circuito y UPS, calor contra capacidad del aire, reverberación (RT60, Sabine) e iluminación en el plano de trabajo.
+**Gráficos**
+- Render físico: iluminación ambiental con reflejos, oclusión ambiental (GTAO), antialiasing SMAA y sombras suaves.
+- Luces en unidades reales (lúmenes → candelas y nits): poner o quitar una lámpara cambia la escena en la misma proporción que el cálculo de lux.
+- Materiales procedurales con color, relieve y rugosidad: duela, madera con veta, ladrillo, piedra, pañete, concreto, tela, cuero, fieltro y aluminio cepillado.
+- Modelos detallados: cockpit en perfil de aluminio 40×80 con ranuras, butaca envolvente, base directa, volante y pedalera; sillas con respaldo curvo y malla; pantallas curvas 1000R; escritorios elevables con columnas telescópicas; bibliotecas con libros; muros de listones y espuma con instancias.
+- Tres vistas: 3D, planta y **vista del usuario** (desde la posición real de sus ojos).
+- Modo de calidad rápida para celulares.
+
+**Precisión**
+- Medidas de fabricante con fuente en 19 productos (UPLIFT V3, Aeron, Gesture, Playseat, Next Level Racing, LG 27GP850, Odyssey G5 y G9, Ergotron LX, KALLAX, KEF LSX II, BenQ ScreenBar Pro, APC, Midea, Tolomeo…).
+- Rotación libre en grados y choques exactos entre huellas rotadas (teorema del eje separador).
+- Posición numérica: distancia libre a los muros izquierdo y de fondo, y giro; imán de 5 cm y 15°.
+- Cotas en 3D: cuarto, objeto seleccionado, distancias a muros, altura del ojo y distancia ojo–pantalla.
+- Ergonomía calculada con la estatura del usuario: altura de asiento y tablero, escritorio elevable que se ajusta solo, borde superior de pantalla respecto al ojo, distancia de lectura, paso detrás de la silla.
+- Simracing: ojo según butaca reclinada, pantallas en arco tangentes a la vista, FOV real (incluye curvatura) y giro de las pantallas laterales.
+- Audio: triángulo estéreo y separación del muro.
+- Acústica por bandas de octava (125–4000 Hz) con Sabine/Eyring y alerta de graves.
+- Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, componente reflejada y luz de tarea.
+
+**Negocio**
+- Tres perfiles precargados, 4 estilos de acabados y catálogo de 42 productos en 12 familias.
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 
 ## Uso
@@ -30,9 +46,15 @@ El build es estático (HTML + JS), así que se puede publicar en cualquier hosti
 
 ```
 src/
-  core/        lógica pura y probada: tipos, ubicación, reglas, formato
-  data/        catálogo, estilos y perfiles precargados
-  scene/       escena 3D con Three.js: cuarto, objetos, selección y arrastre
+  core/        lógica pura y probada
+    geometry.ts   transformaciones, huellas rotadas, choques exactos
+    layout.ts     ubicación, imán, distancias a muros
+    rig.ts        ergonomía: ojo, pantallas, parlantes (lo usan la escena y las reglas)
+    acoustics.ts  RT60 por bandas (Sabine / Eyring)
+    lighting.ts   iluminancia en el plano de trabajo
+    rules.ts      validación técnica
+  data/        catálogo con fuentes, estilos y perfiles
+  scene/       escena 3D: materiales, cuarto, modelos, pantallas, cotas, visor
   ui/          paneles: catálogo, validación, presupuesto, indicadores
   main.ts      arranque y eventos
 docs/

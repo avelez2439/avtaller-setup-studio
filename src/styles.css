@@ -145,3 +145,23 @@ body{margin:0}
 .select{border:1px solid var(--line);background:var(--raise);border-radius:6px;padding:6px 8px}
 .selbrand{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
 .it .sp a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+/* v0.2: herramientas, vistas, cotas y posición numérica */
+.dims.two{grid-template-columns:1fr 1fr}
+.out{display:block;border:1px dashed var(--line);border-radius:6px;padding:6px 8px;font-family:var(--f-head);font-weight:500;font-variant-numeric:tabular-nums;color:var(--muted)}
+.toggles{display:flex;flex-direction:column;gap:6px}
+.tg{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+.tg input{accent-color:var(--orange);width:16px;height:16px}
+.views{position:absolute;top:12px;right:12px;display:flex;gap:4px;background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:3px;z-index:3}
+.vw{border:0;background:none;border-radius:999px;padding:5px 12px;cursor:pointer;font-family:var(--f-head);font-weight:600;font-size:12px;color:var(--muted)}
+.vw[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.hint{top:56px}
+.labels{position:absolute;inset:0;pointer-events:none;z-index:1}
+.dim{font-family:var(--f-head);font-weight:600;font-size:11px;letter-spacing:.02em;background:rgba(20,20,19,.86);color:#faf9f5;padding:2px 6px;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dim-strong{background:#d97757;color:#141413}
+.selcard{z-index:3}
+.posgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.posgrid .field input{padding:5px 6px}
+.selcard .note{line-height:1.35}
+.stage .kpis{z-index:3}
+@media (max-width:1180px){.hint{display:none}}
+@media (max-width:900px){.views{top:auto;bottom:70px;right:12px}.vw{padding:5px 9px}}

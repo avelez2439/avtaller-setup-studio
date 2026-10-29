@@ -1,7 +1,7 @@
 import { CATALOG, FAMS, product } from '../data/catalog';
 import { PROFILE_NAMES, STYLES } from '../data/styles';
 import { budget } from '../core/rules';
-import { canRotate } from '../core/layout';
+import { canRotate, wallGaps } from '../core/layout';
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
 
@@ -12,6 +12,8 @@ export interface UiActions {
   remove(uid: number): void;
   select(uid: number): void;
   rotate(uid: number): void;
+  /** Ubica un objeto de piso: distancia libre de su huella a los muros izquierdo y de fondo (m) y giro (°). */
+  place(uid: number, fromLeft: number, fromBack: number, rot: number): void;
   setStyle(key: string): void;
   setFam(f: AppState['fam']): void;
   setTab(t: AppState['tab']): void;
@@ -67,15 +69,33 @@ export function renderSelection(s: AppState, a: UiActions) {
   const it = s.items.find((i) => i.uid === s.sel);
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
-  const where = d.mount === 'desk' ? 'Va sobre el escritorio o cockpit' : d.mount === 'wall' ? 'Muro ' + (it.wall === 'back' ? 'de fondo' : 'lateral') : d.mount === 'ceiling' ? 'Cielo raso' : 'Piso';
+  const where = d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + (it.wall === 'back' ? 'de fondo' : 'lateral') : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
   const rot = canRotate(it);
+  const floor = d.mount === 'floor';
+  const g = floor ? wallGaps(s, it) : null;
+  const dims = d.dims ? `${Math.round(d.dims[0] * 100)} × ${Math.round(d.dims[1] * 100)} × ${Math.round(d.dims[2] * 100)} cm · ` : '';
   el.hidden = false;
   el.innerHTML = `<div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
-    <h3>${esc(d.name)}</h3><div class="note">${where} · ${priceText(s, d)}</div>
-    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : 'Rotar 90°'}</button>` : ''}
+    <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, d)}</div>
+    ${floor && g ? `<div class="posgrid">
+      <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
+      <div class="field"><label for="pB">A muro fondo (cm)</label><input id="pB" type="number" step="1" value="${Math.round(g.back * 100)}"></div>
+      <div class="field"><label for="pR">Giro (°)</label><input id="pR" type="number" step="${s.snap ? 15 : 1}" value="${Math.round(it.rot)}"></div>
+    </div>` : ''}
+    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : 'Girar 90°'}</button>` : ''}
     <button class="btn danger" id="sDel">Quitar</button></div>`;
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
+  if (floor && g) {
+    const apply = () => {
+      const L = parseFloat(($('pL') as HTMLInputElement).value) / 100;
+      const B = parseFloat(($('pB') as HTMLInputElement).value) / 100;
+      const r = parseFloat(($('pR') as HTMLInputElement).value);
+      if ([L, B, r].some((v) => Number.isNaN(v))) return;
+      a.place(it.uid, L, B, r);
+    };
+    ['pL', 'pB', 'pR'].forEach((id) => $(id).addEventListener('change', apply));
+  }
 }
 
 export function renderValidation(rules: Rule[]) {
@@ -123,9 +143,12 @@ export function renderKpis(s: AppState, rules: Rule[], m: Metrics, a: UiActions)
     `<div class="kpi" data-t="val"><small>Consumo</small><b><i class="dot ${st('elec-circuit')}"></i>${n0(m.watts)} W</b></div>`,
     `<div class="kpi" data-t="val"><small>Calor</small><b><i class="dot ${st('heat')}"></i>${n0(m.heat)} BTU/h</b></div>`,
     `<div class="kpi" data-t="val"><small>Reverberación</small><b><i class="dot ${st('rt60')}"></i>${n1(m.rt)} s</b></div>`,
+    `<div class="kpi" data-t="val"><small>Luz</small><b><i class="dot ${st('lux')}"></i>${n0(m.lux)} lux</b></div>`,
     m.fov != null
       ? `<div class="kpi" data-t="val"><small>FOV</small><b><i class="dot ${st('sim-fov')}"></i>${Math.round(m.fov)}°</b></div>`
-      : `<div class="kpi" data-t="val"><small>Luz</small><b><i class="dot ${st('lux')}"></i>${n0(m.lux)} lux</b></div>`,
+      : m.viewDist != null
+        ? `<div class="kpi" data-t="val"><small>Ojo–pantalla</small><b><i class="dot ${st('ergo-dist')}"></i>${Math.round(m.viewDist * 100)} cm</b></div>`
+        : '',
   ];
   const el = $('kpis');
   el.innerHTML = k.join('');

@@ -1,16 +1,22 @@
 import { product } from '../data/catalog';
 import { PRESETS } from '../data/styles';
+import { aabbHalf, corners, norm360, overlap, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
 
 export function dimsOf(it: Placed): [number, number, number] {
   return product(it.id).dims ?? [0.1, 0.1, 0.1];
 }
 
-/** Medio ancho (x) y medio fondo (z) de la huella, según la rotación. */
+/** Medio ancho (x) y medio fondo (z) de la caja que envuelve la huella rotada. */
 export function footprint(it: Placed): { hw: number; hd: number } {
   const d = dimsOf(it);
-  const odd = it.rot % 2 === 1;
-  return { hw: (odd ? d[1] : d[0]) / 2, hd: (odd ? d[0] : d[1]) / 2 };
+  return aabbHalf(it.rot, d[0] / 2, d[1] / 2);
+}
+
+/** Esquinas reales de la huella rotada. */
+export function outline(it: Placed): V2[] {
+  const d = dimsOf(it);
+  return corners(it, d[0] / 2, d[1] / 2);
 }
 
 /** Objeto principal donde se apoyan pantallas y accesorios: cockpit primero, si no escritorio. */
@@ -27,21 +33,29 @@ function solid(it: Placed): boolean {
   return p.mount === 'floor' && p.kind !== 'rug' && p.kind !== 'chair';
 }
 
+/** Choque exacto entre huellas rotadas (no solo sus cajas envolventes). */
 export function collides(s: AppState, it: Placed): boolean {
   if (!solid(it)) return false;
-  const a = footprint(it);
-  return s.items.some((o) => {
-    if (o === it || !solid(o)) return false;
-    const b = footprint(o);
-    return Math.abs(it.x - o.x) < a.hw + b.hw - 0.005 && Math.abs(it.z - o.z) < a.hd + b.hd - 0.005;
-  });
+  const a = outline(it);
+  return s.items.some((o) => o !== it && solid(o) && overlap(a, outline(o)));
 }
 
 export function inside(s: AppState, it: Placed): boolean {
-  const f = footprint(it);
   const R = s.room;
   const e = 0.001;
-  return it.x - f.hw >= -R.w / 2 - e && it.x + f.hw <= R.w / 2 + e && it.z - f.hd >= -R.l / 2 - e && it.z + f.hd <= R.l / 2 + e;
+  return outline(it).every((p) => p.x >= -R.w / 2 - e && p.x <= R.w / 2 + e && p.z >= -R.l / 2 - e && p.z <= R.l / 2 + e);
+}
+
+/** Distancias libres (m) desde la huella a los cuatro muros. */
+export function wallGaps(s: AppState, it: Placed): { left: number; right: number; back: number; front: number } {
+  const R = s.room;
+  const pts = outline(it);
+  return {
+    left: Math.min(...pts.map((p) => p.x)) + R.w / 2,
+    right: R.w / 2 - Math.max(...pts.map((p) => p.x)),
+    back: Math.min(...pts.map((p) => p.z)) + R.l / 2,
+    front: R.l / 2 - Math.max(...pts.map((p) => p.z)),
+  };
 }
 
 export function clampIn(s: AppState, it: Placed): void {
@@ -78,14 +92,14 @@ export function place(s: AppState, it: Placed): void {
     case 'desk': z = -R.l / 2 + (d.dims?.[1] ?? 0.7) / 2 + 0.04; break;
     case 'cockpit': z = 0.1; break;
     case 'chair': if (h && hd?.kind === 'desk') { x = h.x; z = h.z + (hd.dims?.[1] ?? 0.7) / 2 + 0.22; } break;
-    case 'shelf': it.rot = 1; x = -R.w / 2 + (d.dims?.[1] ?? 0.4) / 2 + 0.03; z = R.l / 2 - (d.dims?.[0] ?? 1) / 2 - 0.5; break;
+    case 'shelf': it.rot = 90; x = -R.w / 2 + (d.dims?.[1] ?? 0.4) / 2 + 0.03; z = R.l / 2 - (d.dims?.[0] ?? 1) / 2 - 0.5; break;
     case 'tower': if (h) { x = h.x + footprint(h).hw + 0.18; z = h.z - 0.05; } break;
     case 'ups': if (h) { x = h.x + footprint(h).hw + 0.42; z = h.z - 0.1; } break;
     case 'lamp': x = R.w / 2 - 0.35; z = -R.l / 2 + 0.35; break;
     case 'acport': x = R.w / 2 - 0.3; z = 0.5; break;
     case 'fan': x = -R.w / 2 + 0.35; z = -R.l / 2 + 0.35; break;
     case 'rug':
-      if (h) { x = h.x; z = h.z + (hd?.kind === 'desk' ? 0.55 : 0); if (hd?.kind === 'cockpit') it.rot = 1; }
+      if (h) { x = h.x; z = h.z + (hd?.kind === 'desk' ? 0.55 : 0); if (hd?.kind === 'cockpit') it.rot = 90; }
       break;
     default: break;
   }
@@ -123,10 +137,23 @@ export function canRotate(it: Placed): boolean {
   return d.mount === 'floor' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
 }
 
+/** Gira 90° un objeto de piso o lo pasa al otro muro. */
 export function rotateItem(s: AppState, it: Placed): void {
   const d = product(it.id);
   if (d.mount === 'wall') { it.wall = it.wall === 'back' ? 'left' : 'back'; it.w = 0; }
-  else if (d.mount === 'floor') { it.rot = (it.rot + 1) % 4; clampIn(s, it); }
+  else if (d.mount === 'floor') setRotation(s, it, it.rot + 90);
+}
+
+export function setRotation(s: AppState, it: Placed, degrees: number): void {
+  it.rot = norm360(degrees);
+  clampIn(s, it);
+}
+
+/** Ubica un objeto por su distancia al muro izquierdo y al muro de fondo (centro de la huella, m). */
+export function setPosition(s: AppState, it: Placed, fromLeft: number, fromBack: number): void {
+  it.x = fromLeft - s.room.w / 2;
+  it.z = fromBack - s.room.l / 2;
+  clampIn(s, it);
 }
 
 export function loadPreset(s: AppState, p: Profile): void {
@@ -140,5 +167,5 @@ export function loadPreset(s: AppState, p: Profile): void {
 }
 
 export function newState(): AppState {
-  return { profile: 'sim', style: 'motor', room: { w: 3.6, l: 4.2, h: 2.5 }, items: [], sel: null, uid: 1, fam: 'all', q: '', cur: 'USD', trm: 4000, tab: 'cat' };
+  return { profile: 'sim', style: 'motor', room: { w: 3.6, l: 4.2, h: 2.5 }, items: [], sel: null, uid: 1, fam: 'all', q: '', cur: 'USD', trm: 4000, tab: 'cat', stature: 175, snap: true, dims: true, quality: 'alta' };
 }

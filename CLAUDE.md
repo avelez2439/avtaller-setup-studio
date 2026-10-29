@@ -7,3 +7,7 @@
 - Un producto nuevo se agrega en `src/data/catalog.ts` con unidades en m, kg, W, lm, lux, BTU/h y precio en USD; marcar `est: true` si el precio es estimado y `source` con la URL si viene de una fuente.
 - Antes de hacer commit: `npm test` y `npm run build` sin errores.
 - Plan y fechas: `docs/ROADMAP.md`.
+- Geometría: rotaciones en grados, convención de Three.js (rot 0 = frente hacia +z). Usar `toWorld`/`toLocal` de `src/core/geometry.ts`.
+- `computeRig` (`src/core/rig.ts`) es la única fuente de posiciones de ojo, pantallas y parlantes: la escena y las reglas la usan igual.
+- Luces en unidades reales multiplicadas por `PHOT` (`src/scene/fixtures.ts`).
+- Medidas de producto: preferir ficha del fabricante y dejar la URL en `source`.

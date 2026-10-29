@@ -31,6 +31,22 @@
         <div class="note" id="areaNote"></div>
       </div>
       <div class="blk">
+        <div class="lbl">Usuario</div>
+        <div class="dims two">
+          <div class="field"><label for="stature">Estatura (cm)</label><input id="stature" type="number" step="1" min="140" max="210" value="175"></div>
+          <div class="field"><label>Ojo sentado</label><output id="eyeOut" class="out">—</output></div>
+        </div>
+        <div class="note" id="ergoNote"></div>
+      </div>
+      <div class="blk">
+        <div class="lbl">Herramientas</div>
+        <div class="toggles">
+          <label class="tg"><input type="checkbox" id="tgSnap" checked> Imán 5 cm / 15°</label>
+          <label class="tg"><input type="checkbox" id="tgDims" checked> Cotas</label>
+          <label class="tg"><input type="checkbox" id="tgHq" checked> Calidad alta</label>
+        </div>
+      </div>
+      <div class="blk">
         <div class="lbl">Estilo</div>
         <div class="styles" id="styles"></div>
       </div>
@@ -38,12 +54,17 @@
         <div class="lbl" id="sceneLbl">En el espacio</div>
         <div class="scene-list" id="sceneList"></div>
       </div>
-      <p class="foot">Prototipo. Precios en USD: referencia Amazon EE. UU. 2026; los marcados ≈ son estimados y los de AV Taller están por costear. Datos técnicos de ejemplo.</p>
+      <p class="foot">Prototipo. Precios en USD: referencia Amazon EE. UU. 2026; los marcados ≈ son estimados y los de AV Taller están por costear. Medidas de fabricante donde hay fuente; ergonomía por proporciones antropométricas.</p>
     </aside>
 
     <main class="stage">
       <div id="view"></div>
-      <div class="hint">Arrastra para girar la vista. Toca un objeto para seleccionarlo y arrástralo para moverlo. R rota, Supr quita.</div>
+      <div class="views" role="group" aria-label="Vista">
+        <button class="vw" data-v="iso" id="v-iso" aria-pressed="true">3D</button>
+        <button class="vw" data-v="plan" id="v-plan" aria-pressed="false">Planta</button>
+        <button class="vw" data-v="eye" id="v-eye" aria-pressed="false">Vista del usuario</button>
+      </div>
+      <div class="hint">Arrastra para girar. Toca un objeto para seleccionarlo y arrástralo para moverlo. R gira 90°, Mayús+R 15°, Supr quita.</div>
       <div class="selcard" id="selcard" hidden></div>
       <div class="kpis" id="kpis"></div>
     </main>

@@ -1,5 +1,9 @@
 import { product } from '../data/catalog';
-import { collides, footprint, hostOf, inside } from './layout';
+import { collides, footprint, hostOf, inside, outline } from './layout';
+import { toWorld } from './geometry';
+import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig';
+import { midRt, reverbBands } from './acoustics';
+import { workLux } from './lighting';
 import { n0, n1 } from './format';
 import type { AppState, Metrics, Product, Rule, Status } from './types';
 
@@ -18,62 +22,43 @@ export const K = {
   envelopeBtuM2: 95,
   /** Calor sin aire a partir del cual se recomienda climatizar. */
   heatNoAc: 4000,
-  /** Distancia ojo-pantalla en cockpit (m). */
-  cockpitEye: 0.65,
   minFreeOk: 0.45,
   minFreeWarn: 0.3,
+  /** Paso libre detrás de la silla (m). */
+  chairClear: 0.9,
   upsMargin: 1.25,
-  sabine: 0.161,
-  alpha: { floor: 0.05, ceiling: 0.05, wall: 0.03, chair: 0.5, cockpit: 0.6, shelf: 0.8, library: 2.2, rug: 0.15 },
   rtTarget: { office: 0.4, gamer: 0.5, sim: 0.6 },
-  /** Fracción del flujo que llega al plano de trabajo (utilización × mantenimiento). */
-  lumenFactor: 0.4,
-  ledFactor: 0.3,
+  /** Si los graves (125 Hz) reverberan más que esto × el medio, se recomiendan trampas de graves. */
+  bassRatio: 1.5,
   lux: { sim: [100, 300], gamer: [300, 750], office: [300, 750] } as Record<string, [number, number]>,
 };
 
+export const screenWidth = (d: Product) => panelSize(d).w;
+
+/** FOV de referencia a una distancia fija (grados). */
+export function fovDeg(d: Product, eye = 0.65): { total: number; perScreen: number } {
+  const one = (panelSpan(d, eye) * 180) / Math.PI;
+  return { total: one * (d.n ?? 1), perScreen: one };
+}
+
+export const reverb = (s: AppState) => midRt(reverbBands(s));
+
 interface Entry { it: AppState['items'][number]; d: Product }
 
-export function screenWidth(d: Product): number {
-  const ar = d.ar ?? 16 / 9;
-  return ((d.diag ?? 27) * 0.0254 * ar) / Math.sqrt(1 + ar * ar);
-}
+const cm = (m: number) => Math.round(m * 100);
 
-/** FOV horizontal en grados; para triple pantalla asume laterales orientadas hacia el ojo. */
-export function fovDeg(d: Product, eye = K.cockpitEye): { total: number; perScreen: number } {
-  const one = (2 * Math.atan(screenWidth(d) / 2 / eye) * 180) / Math.PI;
-  return { total: (d.n ?? 1) === 3 ? Math.min(3 * one, 200) : one, perScreen: one };
-}
-
-/** Tiempo de reverberación por Sabine. */
-export function reverb(s: AppState): number {
-  const R = s.room;
-  const area = R.w * R.l;
-  const V = area * R.h;
-  const a = K.alpha;
-  let A = area * a.floor + area * a.ceiling + 2 * (R.w + R.l) * R.h * a.wall;
-  for (const it of s.items) {
-    const d = product(it.id);
-    if (d.kind === 'chair') A += a.chair;
-    if (d.kind === 'cockpit') A += a.cockpit;
-    if (d.kind === 'shelf') A += d.style === 'lib' ? a.library : a.shelf;
-    if (d.kind === 'panel') A += (d.area ?? 0) * (d.nrc ?? 0);
-    if (d.kind === 'rug') A += (d.area ?? 0) * a.rug;
-  }
-  return (K.sabine * V) / A;
-}
-
-export function analyze(s: AppState): { rules: Rule[]; m: Metrics } {
+export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | null } {
   const R = s.room;
   const area = R.w * R.l;
   const out: Rule[] = [];
-  const add = (key: string, area_: string, status: Status, title: string, value: string, detail: string) =>
-    out.push({ key, area: area_, status, title, value, detail });
+  const add = (key: string, a: string, status: Status, title: string, value: string, detail: string) =>
+    out.push({ key, area: a, status, title, value, detail });
 
   const its: Entry[] = s.items.map((it) => ({ it, d: product(it.id) }));
   const of = (k: Product['kind']) => its.filter((o) => o.d.kind === k);
   const host = hostOf(s);
   const hd = host ? product(host.id) : null;
+  const rig = computeRig(s);
   const mons = of('monitor');
   const screens = mons.reduce((t, m) => t + (m.d.n ?? 1), 0);
   const watts = its.reduce((t, o) => t + (o.d.W ?? 0) * (o.d.n ?? 1), 0);
@@ -87,12 +72,35 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics } {
   const hits = its.filter((o) => collides(s, o.it));
   const occ = its
     .filter((o) => o.d.mount === 'floor' && o.d.kind !== 'rug')
-    .reduce((t, o) => { const f = footprint(o.it); return t + 4 * f.hw * f.hd; }, 0);
+    .reduce((t, o) => t + (o.d.dims ? o.d.dims[0] * o.d.dims[1] : 0), 0);
   const free = 1 - occ / area;
   if (outs.length) add('space-out', 'Espacio', 'bad', 'Objetos fuera del cuarto', String(outs.length), outs.map((o) => o.d.name).join(', ') + ' se sale del área. Muévelo o amplía el cuarto.');
   if (hits.length) add('space-hit', 'Espacio', 'warn', 'Objetos que se cruzan', String(hits.length), 'Separa ' + hits.map((o) => o.d.name).join(', ') + '.');
   add('space-free', 'Espacio', free >= K.minFreeOk ? 'ok' : free >= K.minFreeWarn ? 'warn' : 'bad', 'Área libre para circular', Math.round(free * 100) + ' %',
-    free >= K.minFreeOk ? 'Hay espacio de circulación cómodo.' : 'Recomendado al menos 45 % libre y 90 cm detrás de la silla.');
+    free >= K.minFreeOk ? 'Hay espacio de circulación cómodo.' : 'Recomendado al menos 45 % del piso libre.');
+  if (host && hd?.kind === 'desk') {
+    // Paso libre detrás de la silla: desde el borde frontal del escritorio hasta el muro u obstáculo.
+    const D = hd.dims ?? [1, 1, 1];
+    const c = toWorld(host, 0, D[1] / 2);
+    const f = toWorld(host, 0, D[1] / 2 + 1);
+    const dir = { x: f.x - c.x, z: f.z - c.z };
+    const tW = [
+      dir.x > 1e-6 ? (R.w / 2 - c.x) / dir.x : Infinity, dir.x < -1e-6 ? (-R.w / 2 - c.x) / dir.x : Infinity,
+      dir.z > 1e-6 ? (R.l / 2 - c.z) / dir.z : Infinity, dir.z < -1e-6 ? (-R.l / 2 - c.z) / dir.z : Infinity,
+    ];
+    let t = Math.min(...tW);
+    for (const o of its) {
+      if (o.it === host || o.d.mount !== 'floor' || ['rug', 'chair', 'tower', 'ups'].includes(o.d.kind)) continue;
+      // Muestra el rayo cada 2 cm contra la huella del obstáculo.
+      const poly = outline(o.it);
+      for (let k = 0.02; k < t; k += 0.02) {
+        const p = { x: c.x + dir.x * k, z: c.z + dir.z * k };
+        if (pointIn(poly, p)) { t = k; break; }
+      }
+    }
+    add('space-chair', 'Espacio', t >= K.chairClear ? 'ok' : t >= 0.7 ? 'warn' : 'bad', 'Paso detrás de la silla', cm(t) + ' cm',
+      t >= K.chairClear ? 'Espacio suficiente para retirar la silla y circular.' : `Se recomiendan ${cm(K.chairClear)} cm desde el borde del escritorio.`);
+  }
 
   // Carga
   if (host && hd) {
@@ -120,31 +128,70 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics } {
     if (nA < screens) add('arm-count', 'Montaje', 'warn', 'Faltan brazos', `${nA} / ${screens}`, `${screens} pantallas y ${nA} brazos. Agrega otro brazo o usa la base de la pantalla.`);
   }
 
-  // Ergonomía
-  if (hd?.kind === 'desk') {
-    if (screens && !arms.length && s.profile !== 'sim')
-      add('ergo-height', 'Ergonomía', 'warn', 'Altura de pantalla fija', '', 'Sin brazo la pantalla no se ajusta a la línea de los ojos. Considera un brazo VESA.');
+  // Ergonomía con la geometría real (estatura del usuario)
+  if (rig?.isDesk && hd) {
+    const S = s.stature / 100;
+    const dTop = rig.top - rig.idealDesk;
+    add('ergo-desk', 'Ergonomía', Math.abs(dTop) <= ERGO.deskTol ? 'ok' : 'warn', 'Altura del tablero', `${cm(rig.top)} cm (ideal ${cm(rig.idealDesk)})`,
+      Math.abs(dTop) <= ERGO.deskTol ? `Codos a 90° para una estatura de ${s.stature} cm.`
+        : dTop > 0 ? `El tablero queda ${cm(dTop)} cm alto: sube la silla y usa reposapiés, o elige un escritorio elevable.`
+          : `El tablero queda ${cm(-dTop)} cm bajo para esta estatura.`);
+    if (hd.lift && hd.hMax != null) {
+      const stand = ANTHRO.elbowStanding * S;
+      add('ergo-stand', 'Ergonomía', hd.hMax >= stand - 0.02 ? 'ok' : 'warn', 'Trabajo de pie', `máx. ${cm(hd.hMax)} cm`,
+        hd.hMax >= stand - 0.02 ? `Alcanza la altura de pie ideal (${cm(stand)} cm).` : `De pie se necesitan ${cm(stand)} cm; el escritorio no llega.`);
+    }
     const chairs = of('chair');
     if (!chairs.length) add('ergo-chair', 'Ergonomía', 'warn', 'Falta silla', '', 'Agrega una silla para validar la altura de trabajo.');
     else {
       const ch = chairs[0].d;
-      const good = ch.tier === 'Premium' || s.profile !== 'office';
-      add('ergo-chair', 'Ergonomía', good ? 'ok' : 'warn', 'Silla para jornadas largas', ch.brand,
-        ch.tier === 'Premium' ? 'Ajustes completos para trabajo de 8 horas.' : good ? 'Adecuada para sesiones de juego.' : 'Para oficina de jornada completa conviene una silla con más ajustes.');
+      const need = rig.seatH;
+      const inRange = ch.seatMin == null || ch.seatMax == null || (need >= ch.seatMin - 0.005 && need <= ch.seatMax + 0.005);
+      add('ergo-seat', 'Ergonomía', inRange ? 'ok' : 'warn', 'Altura del asiento', `${cm(need)} cm`,
+        inRange ? `${ch.brand} se ajusta a la altura requerida.` : `${ch.brand} va de ${cm(ch.seatMin ?? 0)} a ${cm(ch.seatMax ?? 0)} cm; no alcanza ${cm(need)} cm.`);
+      if (s.profile === 'office' && ch.tier !== 'Premium')
+        add('ergo-chair', 'Ergonomía', 'warn', 'Silla para jornadas largas', ch.brand, 'Para oficina de jornada completa conviene una silla con más ajustes.');
     }
-    if (s.profile === 'office' && !hd.lift) add('ergo-lift', 'Ergonomía', 'info', 'Escritorio de altura fija', '74 cm', 'Para alternar sentado y de pie usa un escritorio elevable.');
+    if (rig.panels.length) {
+      const dv = rig.topVsEye;
+      const ok = dv <= 0.005 && dv >= -(ERGO.topTol + 0.01);
+      add('ergo-monitor', 'Ergonomía', ok ? 'ok' : 'warn', 'Borde superior de pantalla', dv <= 0 ? `${cm(-dv)} cm bajo el ojo` : `${cm(dv)} cm sobre el ojo`,
+        ok ? 'A la altura de los ojos o un poco abajo.' : rig.hasArm ? 'Ajusta el brazo para bajar o subir la pantalla.'
+          : 'La base no alcanza la altura correcta. Considera un brazo VESA.');
+      const wide = rig.panels.some((p) => (p.d.diag ?? 0) >= 34);
+      const max = wide ? 0.9 : ERGO.viewMax;
+      const okD = rig.dist >= ERGO.viewMin && rig.dist <= max;
+      add('ergo-dist', 'Ergonomía', okD ? 'ok' : 'warn', 'Distancia a la pantalla', cm(rig.dist) + ' cm',
+        okD ? 'Dentro del rango de lectura cómoda.' : rig.dist < ERGO.viewMin ? 'Muy cerca: el escritorio es poco profundo para esta pantalla. Usa un brazo o un tablero más profundo.' : 'Muy lejos para leer con comodidad.');
+    }
   }
 
   // Simracing
-  let fov: number | undefined;
-  if (hd?.kind === 'cockpit' && screens) {
-    const m = mons[0].d;
-    const f = fovDeg(m);
-    fov = f.total;
-    const triple = (m.n ?? 1) === 3;
+  if (rig && !rig.isDesk && rig.panels.length) {
+    const fov = rig.fov;
+    const triple = rig.panels.length === 3;
+    const perScreen = triple ? (rig.panels[0].span * 180) / Math.PI : fov;
+    const sideAngle = triple ? Math.round((Math.abs(rig.panels[0].yaw) * 180) / Math.PI) : 0;
     add('sim-fov', 'Simracing', fov >= 90 ? 'ok' : 'warn', 'Campo de visión (FOV)', Math.round(fov) + '°',
-      (fov >= 90 ? 'Buena inmersión. ' : 'Inmersión limitada; considera ultrawide o triple. ') +
-      `Configura ${Math.round(triple ? f.perScreen : fov)}° ${triple ? 'por pantalla ' : ''}en el simulador con el ojo a 65 cm.`);
+      `${fov >= 90 ? 'Buena inmersión.' : 'Inmersión limitada; considera ultrawide o triple.'} Ojo a ${cm(rig.dist)} cm de la pantalla central. ` +
+      (triple ? `Configura ${Math.round(perScreen)}° por pantalla y gira las laterales ${sideAngle}°.` : `Configura ${Math.round(fov)}° horizontales en el simulador.`));
+    const cy = rig.panels[0].y;
+    const dEye = cy - rig.eye.y;
+    add('sim-height', 'Simracing', Math.abs(dEye) <= 0.08 ? 'ok' : 'warn', 'Altura de la pantalla', `centro ${cm(cy)} cm`,
+      `El ojo queda a ${cm(rig.eye.y)} cm del piso para ${s.stature} cm de estatura; el centro de la pantalla debe estar a su altura o un poco abajo.`);
+  }
+
+  // Audio
+  if (rig?.speakers.length) {
+    const a = rig.speakers[0].angle;
+    add('audio-stereo', 'Audio', a >= 25 && a <= 35 ? 'ok' : 'info', 'Triángulo estéreo', `±${Math.round(a)}°`,
+      a >= 25 && a <= 35 ? 'Parlantes a ±30° del oyente.' : 'Lo ideal es ±30°; el ancho de las pantallas o del escritorio lo impide.');
+    const spk = of('speaker')[0].d;
+    if (spk.wallGap && host) {
+      const back = Math.min(...rig.speakers.map((p) => toWorld(host, p.x, p.z - (spk.spk?.[1] ?? 0.15) / 2).z)) + R.l / 2;
+      add('audio-wall', 'Audio', back >= spk.wallGap ? 'ok' : 'warn', 'Separación del muro', cm(back) + ' cm',
+        back >= spk.wallGap ? 'Distancia suficiente para graves limpios.' : `${spk.brand} recomienda al menos ${cm(spk.wallGap)} cm del muro.`);
+    }
   }
 
   // Eléctrica
@@ -168,24 +215,40 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics } {
   else add('heat', 'Térmica', heat > K.heatNoAc ? 'warn' : 'ok', 'Calor generado', n0(heat) + ' BTU/h',
     heat > K.heatNoAc ? 'Sin aire acondicionado el cuarto se calentará en sesiones largas.' : 'Carga baja; con ventilación natural basta.');
 
-  // Acústica
-  const rt = reverb(s);
+  // Acústica por bandas
+  const bands = reverbBands(s);
+  const rt = midRt(bands);
   const tgt = K.rtTarget[s.profile];
   const use = s.profile === 'office' ? 'llamadas y grabación' : s.profile === 'gamer' ? 'juego y streaming' : 'simracing';
   add('rt60', 'Acústica', rt <= tgt ? 'ok' : rt <= tgt * 1.6 ? 'warn' : 'bad', 'Reverberación (RT60)', n1(rt) + ' s',
-    `${rt <= tgt ? 'Adecuada para' : 'Alta para'} ${use} (meta ≤ ${n1(tgt)} s).${rt > tgt ? ' Agrega paneles o un tapete.' : ''}`);
+    `${rt <= tgt ? 'Adecuada para' : 'Alta para'} ${use} (meta ≤ ${n1(tgt)} s a 500–1000 Hz).${rt > tgt ? ' Agrega paneles o un tapete.' : ''}`);
+  if (bands[0] > rt * K.bassRatio && bands[0] > tgt)
+    add('rt-bass', 'Acústica', 'info', 'Graves con mucha cola', `${n1(bands[0])} s a 125 Hz`, 'Los graves reverberan más que la voz. Considera trampas de graves en las esquinas.');
 
-  // Iluminación
-  const amb = (its.reduce((t, o) => t + (o.d.lm ? o.d.lm * (o.d.kind === 'led' ? K.ledFactor : 1) : 0), 0) * K.lumenFactor) / area;
-  const task = Math.max(0, ...of('lightbar').map((o) => o.d.lux ?? 0));
-  const lux = amb + task;
+  // Iluminación con geometría de luminarias
+  const L = workLux(s, rig);
   const [lo, hi] = K.lux[s.profile];
-  add('lux', 'Iluminación', lux >= lo && lux <= hi ? 'ok' : 'warn', 'Luz en el plano de trabajo', n0(lux) + ' lux',
-    lux < lo ? `Poca luz; agrega luz de tarea o cenital (meta ${lo}–${s.profile === 'sim' ? 300 : 500} lux).` : lux > hi ? 'Exceso de luz; riesgo de deslumbramiento.' : 'Dentro del rango recomendado.');
-  if (screens && !task && s.profile !== 'sim')
+  add('lux', 'Iluminación', L.total >= lo && L.total <= hi ? 'ok' : 'warn', 'Luz en el plano de trabajo', n0(L.total) + ' lux',
+    (L.total < lo ? `Poca luz (meta ${lo}–${s.profile === 'sim' ? 300 : 500} lux). Agrega luz de tarea o cenital.` : L.total > hi ? 'Exceso de luz; riesgo de deslumbramiento.' : 'Dentro del rango recomendado.') +
+    ` Directa ${n0(L.direct)}, reflejada ${n0(L.indirect)}${L.task ? `, tarea ${n0(L.task)}` : ''} lux.`);
+  if (screens && !L.task && s.profile !== 'sim')
     add('lux-task', 'Iluminación', 'info', 'Sin luz de tarea', '', 'Una barra de monitor ilumina el escritorio sin reflejarse en la pantalla.');
 
-  return { rules: out, m: { watts, heat, cap, rt, rtTarget: tgt, lux, fov, free } };
+  return {
+    rules: out,
+    rig,
+    m: { watts, heat, cap, rt, rtTarget: tgt, rtBands: bands, lux: L.total, fov: rig && !rig.isDesk && rig.panels.length ? rig.fov : undefined, free, viewDist: rig?.panels.length ? rig.dist : undefined },
+  };
+}
+
+function pointIn(poly: { x: number; z: number }[], p: { x: number; z: number }): boolean {
+  let inside_ = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) inside_ = !inside_;
+  }
+  return inside_;
 }
 
 export function budget(s: AppState) {
@@ -194,3 +257,5 @@ export function budget(s: AppState) {
   const avt = lines.filter((d) => d.brand === 'AV Taller').reduce((t, d) => t + d.price, 0);
   return { lines, total, avt, avtShare: total ? avt / total : 0 };
 }
+
+export { footprint };

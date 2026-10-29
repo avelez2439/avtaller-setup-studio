@@ -35,20 +35,47 @@ export interface Product {
   // Escritorios y cockpits
   load?: number;
   lift?: boolean;
+  /** Rango de altura del tablero (m) en escritorios elevables. */
+  hMin?: number;
+  hMax?: number;
+  /** Espesor del tablero (m). */
+  top?: number;
   stand?: boolean;
   torque?: number;
+  // Sillas
+  /** Rango de altura del asiento (m). */
+  seatMin?: number;
+  seatMax?: number;
   // Pantallas
   diag?: number;
   ar?: number;
   n?: number;
   vesa?: number;
+  /** Radio de curvatura (m): 1,0 = 1000R. Ausente = plana. */
+  curve?: number;
+  /** Ancho y alto reales del cuerpo sin base (m), si se conocen. */
+  bodyW?: number;
+  bodyH?: number;
+  /** Espesor del cuerpo (m). */
+  bodyD?: number;
+  /** Rango de altura del borde inferior sobre el escritorio con su base (m). */
+  standMin?: number;
+  standMax?: number;
   // Brazos
   arms?: number;
   min?: number;
   max?: number;
   vesas?: number[];
+  /** Alcance horizontal máximo del brazo (m). */
+  reach?: number;
+  /** Altura máxima del borde inferior de la pantalla sobre el escritorio (m). */
+  liftMax?: number;
   // Audio
   sz?: number;
+  /** Medidas reales del parlante [ancho, fondo, alto] (m). */
+  spk?: [number, number, number];
+  /** Distancia mínima recomendada al muro posterior (m). */
+  wallGap?: number;
   // Iluminación
   lux?: number;
   lm?: number;
@@ -60,6 +87,8 @@ export interface Product {
   // Acústica
   area?: number;
   nrc?: number;
+  /** Absorción por banda 125–4000 Hz. */
+  bands?: number[];
   // Clima y energía
   btu?: number;
   va?: number;
@@ -71,7 +100,7 @@ export interface Placed {
   id: string;
   x: number;
   z: number;
-  /** Rotación en pasos de 90°. */
+  /** Rotación en grados (sentido antihorario visto desde arriba). 0 = frente hacia +z. */
   rot: number;
   wall?: Wall;
   /** Posición a lo largo del muro (m, desde el centro). */
@@ -108,6 +137,13 @@ export interface AppState {
   cur: 'USD' | 'COP';
   trm: number;
   tab: 'cat' | 'val' | 'bud';
+  /** Estatura del usuario (cm), base de la ergonomía. */
+  stature: number;
+  /** Imán: posiciones cada 5 cm y giros cada 15°. */
+  snap: boolean;
+  /** Mostrar cotas en 3D. */
+  dims: boolean;
+  quality: 'alta' | 'rapida';
 }
 
 export type Status = 'ok' | 'warn' | 'bad' | 'info';
@@ -125,9 +161,14 @@ export interface Metrics {
   watts: number;
   heat: number;
   cap: number;
+  /** RT60 medio (500–1000 Hz). */
   rt: number;
   rtTarget: number;
+  /** RT60 por banda de octava 125–4000 Hz. */
+  rtBands: number[];
   lux: number;
   fov?: number;
   free: number;
+  /** Distancia ojo–pantalla (m). */
+  viewDist?: number;
 }

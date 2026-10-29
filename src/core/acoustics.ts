@@ -1,5 +1,5 @@
 import { product } from '../data/catalog';
-import { styleOf } from '../data/styles';
+import { finishesOf } from '../data/styles';
 import type { AppState } from './types';
 
 /** Bandas de octava (Hz). */
@@ -19,6 +19,8 @@ export const ALPHA = {
   concrete: [0.01, 0.01, 0.015, 0.02, 0.02, 0.02],
   rubber: [0.04, 0.04, 0.08, 0.12, 0.03, 0.1],
   rug: [0.02, 0.06, 0.14, 0.37, 0.6, 0.65],
+  stoneFloor: [0.01, 0.01, 0.01, 0.01, 0.02, 0.02], // piedra pulida o travertino
+  slatsFelt: [0.1, 0.35, 0.7, 0.8, 0.7, 0.6], // listones de madera sobre fieltro acústico
 };
 
 /** Absorción equivalente por unidad (m² Sabine) de objetos. */
@@ -38,15 +40,15 @@ const add = (a: number[], b: number[], k = 1) => a.map((v, i) => v + b[i] * k);
  */
 export function reverbBands(s: AppState): number[] {
   const R = s.room;
-  const st = styleOf(s.style);
+  const f = finishesOf(s);
   const floor = R.w * R.l;
   const backWall = R.w * R.h;
   const otherWalls = 2 * (R.w + R.l) * R.h - backWall;
   const V = floor * R.h;
   const S = 2 * floor + 2 * (R.w + R.l) * R.h;
 
-  const floorA = st.floor === 'planks' ? ALPHA.woodFloor : st.floor === 'rubber' ? ALPHA.rubber : ALPHA.concrete;
-  const backA = st.accent === 'brick' ? ALPHA.brick : st.accent === 'stone' ? ALPHA.stone : st.accent === 'panel' ? ALPHA.woodPanel : ALPHA.plaster;
+  const floorA = ({ planks: ALPHA.woodFloor, chevron: ALPHA.woodFloor, rubber: ALPHA.rubber, travertine: ALPHA.stoneFloor, microcement: ALPHA.concrete, concrete: ALPHA.concrete })[f.floor];
+  const backA = ({ brick: ALPHA.brick, stone: ALPHA.stone, travertine: ALPHA.stone, panel: ALPHA.woodPanel, slats: ALPHA.slatsFelt, microcement: ALPHA.concrete, limewash: ALPHA.plaster, plain: ALPHA.plaster })[f.accent];
   let A = BANDS.map(() => 0);
   A = add(A, floorA, floor);
   A = add(A, ALPHA.drywall, floor);

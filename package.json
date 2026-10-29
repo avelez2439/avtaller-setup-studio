@@ -1,8 +1,8 @@
 {
   "name": "avtaller-setup-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Configurador 3D de setups de simracing, gamer y oficina de AV Taller",
+  "description": "Configurador 3D de setups de simracing, gamer, oficina y estudio de AV Taller",
   "type": "module",
   "scripts": {
     "dev": "vite",

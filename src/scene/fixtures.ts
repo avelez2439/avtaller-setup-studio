@@ -4,6 +4,7 @@ import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
+import { buildDeskAcc } from './desk';
 
 /**
  * Escala fotométrica: las luces se definen en unidades reales (lúmenes, candelas, nits)
@@ -148,10 +149,13 @@ export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D
 }
 
 /* ------------------------------ Pantallas y accesorios ------------------------------ */
+/** Pantallas con carcasa de aluminio (Apple, Samsung ViewFinity). */
+const aluShell = (d: Product) => d.brand === 'Apple' || d.id === 'mon-s9';
+
 function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind: 'sim' | 'gamer' | 'office') {
   const tex = screenTex(kind);
   const screenM = new THREE.MeshPhysicalMaterial({ map: tex, emissive: new THREE.Color('#ffffff'), emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.2, clearcoat: 0.6 });
-  const shell = plain('#151515', { rough: 0.45 });
+  const shell = aluShell(d) ? plain('#c7c8ca', { rough: 0.35, metal: 0.9 }) : plain('#151515', { rough: 0.45 });
   const bodyW = Math.max(w + 0.01, d.bodyW ?? w + 0.016);
   const bodyH = Math.max(h + 0.01, (d.bodyH ?? h + 0.03) - 0.0);
   if (!d.curve) {
@@ -183,6 +187,7 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
 /** Pantallas, bases o brazos y accesorios, en coordenadas locales del escritorio o cockpit. */
 export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: StyleDef): void {
   const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : 'office';
+  const st = _st;
   const metal = plain('#1e1e1d', { rough: 0.35, metal: 0.6 });
   const alu = M.alu();
   const D = rig.hd.dims ?? [1, 1, 1];
@@ -198,13 +203,15 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
     g.add(pg);
     monitorPanel(p.d, pg, p.w, p.h, kind);
     if (rig.mountKind === 'base') {
-      // Base propia: cuello regulable y pie en V sobre el tablero.
-      const neckH = p.y - rig.top;
-      rbox(0.05, neckH, 0.03, 0.008, metal, 0, -neckH / 2 + 0.03, -0.07, pg);
+      // Base propia: cuello regulable y pie en V sobre el tablero o la repisa.
+      const bm = aluShell(p.d) ? alu : metal;
+      const neckH = p.y - rig.standY;
+      rbox(0.05, neckH, 0.03, 0.008, bm, 0, -neckH / 2 + 0.03, -0.07, pg);
       const foot = new THREE.Group();
-      foot.position.set(0, rig.top - p.y + 0.006, -0.08);
+      foot.position.set(0, rig.standY - p.y + 0.006, -0.08);
       pg.add(foot);
-      for (const a of [-0.5, 0.5]) { const f = rbox(0.05, 0.012, 0.22, 0.006, metal, 0, 0, 0.05, foot); f.rotation.y = a; }
+      if (aluShell(p.d)) rbox(0.2, 0.008, 0.2, 0.02, bm, 0, -0.002, 0.06, foot);
+      else for (const a of [-0.5, 0.5]) { const f = rbox(0.05, 0.012, 0.22, 0.006, bm, Math.sin(a) * 0.1, 0, Math.cos(a) * 0.1, foot); f.rotation.y = a; }
     } else if (rig.mountKind === 'cockpit') {
       // Soporte del cockpit: parales y travesaño detrás de las pantallas.
       if (i === Math.floor(rig.panels.length / 2)) {
@@ -245,6 +252,11 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
     const d = product(a.id);
     if (d.kind === 'monitor' || d.kind === 'arm') continue;
     const g = gOf(a.uid);
+    const accs = rig.acc.filter((x) => x.uid === a.uid);
+    if (accs.length) {
+      if (st) accs.forEach((x) => buildDeskAcc(x, g, rig, st));
+      continue;
+    }
     if (d.kind === 'speaker') {
       rig.speakers.forEach((sp) => {
         const sg = new THREE.Group();

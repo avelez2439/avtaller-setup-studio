@@ -36,7 +36,12 @@ const actions: UiActions = {
     setPosition(s, it, fromLeft + f.hw, fromBack + f.hd);
     refresh();
   },
-  setStyle(key) { s.style = key; refresh(); },
+  setStyle(key) { s.style = key; s.floor = undefined; s.accent = undefined; refresh(); },
+  setFinish(part, value) {
+    if (part === 'floor') s.floor = (value || undefined) as AppState['floor'];
+    else s.accent = (value || undefined) as AppState['accent'];
+    refresh();
+  },
   setFam(f) { s.fam = f; renderFams(s, actions); renderCatalog(s, actions); },
   setTab(t) {
     s.tab = t;
@@ -163,7 +168,7 @@ syncInputs();
 renderFams(s, actions);
 renderCatalog(s, actions);
 const p0 = store.get('avt-profile') as Profile | null;
-preset(p0 && ['sim', 'gamer', 'office'].includes(p0) ? p0 : 'sim');
+preset(p0 && ['sim', 'gamer', 'office', 'studio'].includes(p0) ? p0 : 'studio');
 const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();

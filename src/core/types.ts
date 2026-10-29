@@ -1,11 +1,13 @@
 export type FamKey =
-  | 'mob' | 'sil' | 'pan' | 'sop' | 'aud' | 'vid'
+  | 'mob' | 'sil' | 'pan' | 'sop' | 'per' | 'esc' | 'aud' | 'vid'
   | 'ilu' | 'acu' | 'cli' | 'ene' | 'alm' | 'aca';
 
 export type Kind =
   | 'desk' | 'cockpit' | 'chair' | 'monitor' | 'arm' | 'speaker' | 'cam' | 'mic'
   | 'lightbar' | 'led' | 'ceil' | 'lamp' | 'panel' | 'acport' | 'split' | 'fan'
-  | 'ups' | 'tray' | 'tower' | 'shelf' | 'rug' | 'molding';
+  | 'ups' | 'tray' | 'tower' | 'shelf' | 'rug' | 'molding'
+  // Accesorios sobre el escritorio
+  | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant';
 
 /** Dónde vive el objeto: piso, sobre el escritorio/cockpit, en un muro o en el cielo raso. */
 export type Mount = 'floor' | 'desk' | 'wall' | 'ceiling';
@@ -28,7 +30,7 @@ export interface Product {
   spec?: string;
   /** Fuente del precio o de los datos (URL). */
   source?: string;
-  /** [ancho x, fondo z, alto y] en metros, para objetos de piso. */
+  /** [ancho x, fondo z, alto y] en metros, para objetos de piso y accesorios de escritorio. */
   dims?: [number, number, number];
   kg?: number;
   W?: number;
@@ -81,7 +83,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib';
+  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip';
   pw?: number;
   ph?: number;
   // Acústica
@@ -109,15 +111,20 @@ export interface Placed {
   len?: number;
 }
 
-export type Profile = 'sim' | 'gamer' | 'office';
+export type Profile = 'sim' | 'gamer' | 'office' | 'studio';
 export interface Room { w: number; l: number; h: number }
+
+/** Acabados de piso disponibles. */
+export type FloorKind = 'planks' | 'chevron' | 'microcement' | 'travertine' | 'concrete' | 'rubber';
+/** Acabados del muro de fondo (acento). `plain` = mismo pañete pintado de los demás muros. */
+export type AccentKind = 'plain' | 'stone' | 'brick' | 'panel' | 'slats' | 'limewash' | 'travertine' | 'microcement';
 
 export interface StyleDef {
   key: string;
   name: string;
   wall: string;
-  accent: 'stone' | 'brick' | 'panel' | null;
-  floor: 'planks' | 'concrete' | 'rubber';
+  accent: AccentKind;
+  floor: FloorKind;
   floorC: string;
   wood: string;
   metal: string;
@@ -144,6 +151,9 @@ export interface AppState {
   /** Mostrar cotas en 3D. */
   dims: boolean;
   quality: 'alta' | 'rapida';
+  /** Acabados elegidos por el usuario; vacío = los del estilo. */
+  floor?: FloorKind;
+  accent?: AccentKind;
 }
 
 export type Status = 'ok' | 'warn' | 'bad' | 'info';

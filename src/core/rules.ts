@@ -27,10 +27,18 @@ export const K = {
   /** Paso libre detrás de la silla (m). */
   chairClear: 0.9,
   upsMargin: 1.25,
-  rtTarget: { office: 0.4, gamer: 0.5, sim: 0.6 },
+  rtTarget: { office: 0.4, studio: 0.4, gamer: 0.5, sim: 0.6 },
   /** Si los graves (125 Hz) reverberan más que esto × el medio, se recomiendan trampas de graves. */
   bassRatio: 1.5,
-  lux: { sim: [100, 300], gamer: [300, 750], office: [300, 750] } as Record<string, [number, number]>,
+  lux: { sim: [100, 300], gamer: [300, 750], office: [300, 750], studio: [300, 750] } as Record<string, [number, number]>,
+  /** La fila guía del teclado debe quedar entre 6 cm bajo y 2 cm sobre el codo; hasta 5 cm sobre es advertencia. */
+  kbBelowElbow: 0.06,
+  kbAboveOk: 0.02,
+  kbAboveWarn: 0.05,
+  /** Iluminancia objetivo de trabajo en pantalla (lux) al regular la luz de tarea. */
+  luxGoal: 500,
+  /** Margen de carga en repisas de monitor. */
+  riserUse: 0.8,
 };
 
 export const screenWidth = (d: Product) => panelSize(d).w;
@@ -149,7 +157,7 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
       const inRange = ch.seatMin == null || ch.seatMax == null || (need >= ch.seatMin - 0.005 && need <= ch.seatMax + 0.005);
       add('ergo-seat', 'Ergonomía', inRange ? 'ok' : 'warn', 'Altura del asiento', `${cm(need)} cm`,
         inRange ? `${ch.brand} se ajusta a la altura requerida.` : `${ch.brand} va de ${cm(ch.seatMin ?? 0)} a ${cm(ch.seatMax ?? 0)} cm; no alcanza ${cm(need)} cm.`);
-      if (s.profile === 'office' && ch.tier !== 'Premium')
+      if ((s.profile === 'office' || s.profile === 'studio') && ch.tier !== 'Premium')
         add('ergo-chair', 'Ergonomía', 'warn', 'Silla para jornadas largas', ch.brand, 'Para oficina de jornada completa conviene una silla con más ajustes.');
     }
     if (rig.panels.length) {
@@ -163,6 +171,34 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
       const okD = rig.dist >= ERGO.viewMin && rig.dist <= max;
       add('ergo-dist', 'Ergonomía', okD ? 'ok' : 'warn', 'Distancia a la pantalla', cm(rig.dist) + ' cm',
         okD ? 'Dentro del rango de lectura cómoda.' : rig.dist < ERGO.viewMin ? 'Muy cerca: el escritorio es poco profundo para esta pantalla. Usa un brazo o un tablero más profundo.' : 'Muy lejos para leer con comodidad.');
+    }
+  }
+
+  // Accesorios sobre el escritorio
+  if (rig?.isDesk && hd) {
+    if (rig.kbHomeY != null) {
+      const dk = rig.kbHomeY - rig.elbowY;
+      const ok = dk >= -K.kbBelowElbow && dk <= K.kbAboveOk;
+      const st: Status = ok ? 'ok' : dk > 0 && dk <= K.kbAboveWarn ? 'warn' : dk > 0 ? 'bad' : 'warn';
+      add('ergo-kb', 'Ergonomía', st, 'Teclado a la altura del codo', dk >= 0 ? `${cm(dk)} cm sobre el codo` : `${cm(-dk)} cm bajo el codo`,
+        ok ? 'Antebrazos horizontales y hombros relajados.'
+          : dk > 0 ? `La fila guía queda ${cm(dk)} cm alta: baja el escritorio, sube la silla o usa un teclado más delgado.`
+            : 'El teclado queda bajo; sube el escritorio o baja la silla.');
+    }
+    const mat = rig.acc.find((a) => a.d.kind === 'deskmat');
+    if (mat?.d.dims) {
+      const D = hd.dims ?? [1, 1, 1];
+      const [mw, md] = mat.d.dims;
+      const fits = mw <= D[0] - 0.02 && md <= D[1] - 0.02;
+      add('mat-fit', 'Escritorio', fits ? 'ok' : 'warn', 'Tapete de escritorio', `${cm(mw)} × ${cm(md)} cm`,
+        fits ? `Cabe en el tablero de ${cm(D[0])} × ${cm(D[1])} cm.` : `No cabe en el tablero de ${cm(D[0])} × ${cm(D[1])} cm; elige una talla menor.`);
+    }
+    const riser = rig.acc.find((a) => a.d.kind === 'riser');
+    if (riser && screens && !rig.hasArm) {
+      const kg = mons.reduce((t, m) => t + (m.d.kg ?? 0) * (m.d.n ?? 1), 0);
+      const cap = riser.d.load ?? 0;
+      add('riser-load', 'Carga', kg <= cap * K.riserUse ? 'ok' : kg <= cap ? 'warn' : 'bad', 'Carga sobre la repisa', `${n1(kg)} / ${cap} kg`,
+        kg <= cap * K.riserUse ? 'La repisa soporta las pantallas con margen.' : 'Las pantallas superan la carga recomendada de la repisa.');
     }
   }
 
@@ -219,7 +255,7 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   const bands = reverbBands(s);
   const rt = midRt(bands);
   const tgt = K.rtTarget[s.profile];
-  const use = s.profile === 'office' ? 'llamadas y grabación' : s.profile === 'gamer' ? 'juego y streaming' : 'simracing';
+  const use = s.profile === 'office' || s.profile === 'studio' ? 'llamadas y grabación' : s.profile === 'gamer' ? 'juego y streaming' : 'simracing';
   add('rt60', 'Acústica', rt <= tgt ? 'ok' : rt <= tgt * 1.6 ? 'warn' : 'bad', 'Reverberación (RT60)', n1(rt) + ' s',
     `${rt <= tgt ? 'Adecuada para' : 'Alta para'} ${use} (meta ≤ ${n1(tgt)} s a 500–1000 Hz).${rt > tgt ? ' Agrega paneles o un tapete.' : ''}`);
   if (bands[0] > rt * K.bassRatio && bands[0] > tgt)
@@ -228,8 +264,14 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   // Iluminación con geometría de luminarias
   const L = workLux(s, rig);
   const [lo, hi] = K.lux[s.profile];
-  add('lux', 'Iluminación', L.total >= lo && L.total <= hi ? 'ok' : 'warn', 'Luz en el plano de trabajo', n0(L.total) + ' lux',
-    (L.total < lo ? `Poca luz (meta ${lo}–${s.profile === 'sim' ? 300 : 500} lux). Agrega luz de tarea o cenital.` : L.total > hi ? 'Exceso de luz; riesgo de deslumbramiento.' : 'Dentro del rango recomendado.') +
+  // La luz de tarea (barra o lámpara) es regulable: si el exceso viene de ella, basta con bajarla.
+  const base = L.total - L.task;
+  const dimmable = L.total > hi && L.task > 0 && base < K.luxGoal;
+  const dimPct = dimmable ? Math.max(10, Math.round(((K.luxGoal - base) / L.task) * 100)) : 100;
+  add('lux', 'Iluminación', (L.total >= lo && L.total <= hi) || dimmable ? 'ok' : 'warn', 'Luz en el plano de trabajo', n0(L.total) + ' lux',
+    (L.total < lo ? `Poca luz (meta ${lo}–${s.profile === 'sim' ? 300 : 500} lux). Agrega luz de tarea o cenital.`
+      : dimmable ? `A plena potencia sobra luz; regula la luz de tarea al ${dimPct} % para unos ${K.luxGoal} lux.`
+        : L.total > hi ? 'Exceso de luz; riesgo de deslumbramiento.' : 'Dentro del rango recomendado.') +
     ` Directa ${n0(L.direct)}, reflejada ${n0(L.indirect)}${L.task ? `, tarea ${n0(L.task)}` : ''} lux.`);
   if (screens && !L.task && s.profile !== 'sim')
     add('lux-task', 'Iluminación', 'info', 'Sin luz de tarea', '', 'Una barra de monitor ilumina el escritorio sin reflejarse en la pantalla.');

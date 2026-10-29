@@ -1,5 +1,5 @@
 import { CATALOG, FAMS, product } from '../data/catalog';
-import { PROFILE_NAMES, STYLES } from '../data/styles';
+import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, wallGaps } from '../core/layout';
 import { esc, money, n0, n1, priceText } from '../core/format';
@@ -15,6 +15,8 @@ export interface UiActions {
   /** Ubica un objeto de piso: distancia libre de su huella a los muros izquierdo y de fondo (m) y giro (°). */
   place(uid: number, fromLeft: number, fromBack: number, rot: number): void;
   setStyle(key: string): void;
+  /** Acabado de piso o de muro de fondo; vacío vuelve al del estilo. */
+  setFinish(part: 'floor' | 'accent', value: string): void;
   setFam(f: AppState['fam']): void;
   setTab(t: AppState['tab']): void;
 }
@@ -27,6 +29,16 @@ export function renderStyles(s: AppState, a: UiActions) {
     <span class="sw"><i style="background:${st.wall}"></i><i style="background:${st.floorC}"></i><i style="background:${st.wood}"></i><i style="background:${st.led}"></i></span>
     <b>${esc(st.name)}</b></button>`).join('');
   el.querySelectorAll<HTMLButtonElement>('.sty').forEach((b) => (b.onclick = () => a.setStyle(b.dataset.s as string)));
+  const st = styleOf(s.style);
+  const opts = (rec: Record<string, { name: string }>, def: string, cur?: string) =>
+    `<option value="">Del estilo · ${esc(rec[def].name)}</option>` +
+    Object.entries(rec).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
+  const fF = $<HTMLSelectElement>('fFloor');
+  const fA = $<HTMLSelectElement>('fAccent');
+  fF.innerHTML = opts(FLOORS, st.floor, s.floor);
+  fA.innerHTML = opts(ACCENTS, st.accent, s.accent);
+  fF.onchange = () => a.setFinish('floor', fF.value);
+  fA.onchange = () => a.setFinish('accent', fA.value);
 }
 
 export function renderFams(s: AppState, a: UiActions) {

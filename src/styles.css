@@ -165,3 +165,5 @@ body{margin:0}
 .stage .kpis{z-index:3}
 @media (max-width:1180px){.hint{display:none}}
 @media (max-width:900px){.views{top:auto;bottom:70px;right:12px}.vw{padding:5px 9px}}
+.finishes{grid-template-columns:1fr}
+.finishes .select{width:100%;font-size:12px}

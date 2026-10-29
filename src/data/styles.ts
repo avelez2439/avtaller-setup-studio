@@ -1,11 +1,51 @@
-import type { Profile, Room, StyleDef } from '../core/types';
+import type { AccentKind, AppState, FloorKind, Profile, Room, StyleDef } from '../core/types';
 
 export const STYLES: StyleDef[] = [
-  { key: 'roble', name: 'Roble y piedra', wall: '#e7e2d6', accent: 'stone', floor: 'planks', floorC: '#a98763', wood: '#a3714a', metal: '#2a2928', fabric: '#cfc6b8', led: '#ffd3a0' },
-  { key: 'ladrillo', name: 'Ladrillo industrial', wall: '#d6d1c8', accent: 'brick', floor: 'concrete', floorC: '#8f8c86', wood: '#6b4a31', metal: '#1c1c1b', fabric: '#4b4a47', led: '#ffae6a' },
-  { key: 'minimal', name: 'Minimal claro', wall: '#f1efe9', accent: null, floor: 'planks', floorC: '#d6c4a3', wood: '#c9ae86', metal: '#e4e2dc', fabric: '#9da29e', led: '#e6eeff' },
-  { key: 'motor', name: 'Motorsport', wall: '#3b3b38', accent: 'panel', floor: 'rubber', floorC: '#2a2a28', wood: '#3b2d22', metal: '#151514', fabric: '#1f1f1e', led: '#d97757' },
+  { key: 'roble', name: 'Roble y piedra', wall: '#e7e2d6', accent: 'stone', floor: 'planks', floorC: '#a3896c', wood: '#b08a62', metal: '#2a2928', fabric: '#cfc6b8', led: '#ffd3a0' },
+  { key: 'nordico', name: 'Nórdico cálido', wall: '#ece7de', accent: 'slats', floor: 'chevron', floorC: '#b39773', wood: '#c4a27a', metal: '#e6e3dd', fabric: '#c9bfb0', led: '#ffd9ae' },
+  { key: 'travertino', name: 'Travertino y nogal', wall: '#e8e1d5', accent: 'travertine', floor: 'microcement', floorC: '#b4ada2', wood: '#7a5640', metal: '#2a2826', fabric: '#a99a86', led: '#ffd3a0' },
+  { key: 'cal', name: 'Cal y roble ahumado', wall: '#e4dccf', accent: 'limewash', floor: 'planks', floorC: '#7d6650', wood: '#8c6a4c', metal: '#1f1e1c', fabric: '#b9ad9c', led: '#ffcf9a' },
+  { key: 'ladrillo', name: 'Ladrillo industrial', wall: '#d6d1c8', accent: 'brick', floor: 'concrete', floorC: '#8f8c86', wood: '#8a5e3c', metal: '#1c1c1b', fabric: '#4b4a47', led: '#ffae6a' },
+  { key: 'minimal', name: 'Minimal claro', wall: '#f1efe9', accent: 'plain', floor: 'planks', floorC: '#d2c2a5', wood: '#c9ae86', metal: '#e4e2dc', fabric: '#9da29e', led: '#e6eeff' },
+  { key: 'motor', name: 'Motorsport', wall: '#3b3b38', accent: 'panel', floor: 'rubber', floorC: '#2a2a28', wood: '#6e4a30', metal: '#151514', fabric: '#1f1f1e', led: '#d97757' },
 ];
+
+/** Acabados de piso: nombre, color de referencia y reflectancia aproximada. */
+export const FLOORS: Record<FloorKind, { name: string; color: string; rho: number }> = {
+  planks: { name: 'Duela de roble', color: '#a3896c', rho: 0.3 },
+  chevron: { name: 'Espiga húngara en roble', color: '#b39773', rho: 0.33 },
+  microcement: { name: 'Microcemento', color: '#b4ada2', rho: 0.4 },
+  travertine: { name: 'Travertino 120 × 60', color: '#d6cab5', rho: 0.5 },
+  concrete: { name: 'Concreto pulido', color: '#8f8c86', rho: 0.25 },
+  rubber: { name: 'Caucho deportivo', color: '#2a2a28', rho: 0.06 },
+};
+
+/** Acabados del muro de fondo. */
+export const ACCENTS: Record<AccentKind, { name: string; color: string }> = {
+  plain: { name: 'Pañete pintado', color: '' },
+  stone: { name: 'Piedra en sillares', color: '#a7a196' },
+  brick: { name: 'Ladrillo a la vista', color: '#9a5841' },
+  panel: { name: 'Panel ranurado oscuro', color: '#3a3633' },
+  slats: { name: 'Listones de roble sobre fieltro', color: '#b08a62' },
+  limewash: { name: 'Pintura a la cal', color: '#d6ccbc' },
+  travertine: { name: 'Enchape en travertino', color: '#d6cab5' },
+  microcement: { name: 'Microcemento', color: '#b4ada2' },
+};
+
+export interface Finishes { floor: FloorKind; floorC: string; accent: AccentKind; accentC: string }
+
+/** Acabados efectivos: los que eligió el usuario o, si no, los del estilo. */
+export function finishesOf(s: Pick<AppState, 'style' | 'floor' | 'accent'>): Finishes {
+  const st = styleOf(s.style);
+  const floor = s.floor ?? st.floor;
+  const accent = s.accent ?? st.accent;
+  return {
+    floor,
+    floorC: floor === st.floor ? st.floorC : FLOORS[floor].color,
+    accent,
+    accentC: accent === 'plain' ? st.wall : ACCENTS[accent].color,
+  };
+}
 
 export function styleOf(key: string): StyleDef {
   return STYLES.find((s) => s.key === key) ?? STYLES[0];
@@ -20,12 +60,16 @@ export const PRESETS: Record<Profile, Preset> = {
   },
   gamer: {
     style: 'ladrillo', room: { w: 3.4, l: 3.8, h: 2.5 },
-    items: ['desk-avt', 'ch-marsail', 'mon-34', 'arm-huanuo', 'spk-creative', 'cam-logi', 'mic-fifine', 'bar-quntis', 'led-govee', 'ceil-led', 'acu-tonor', 'kallax', 'tower', 'fan-tower'],
+    items: ['desk-avt', 'ch-marsail', 'mon-34', 'arm-huanuo', 'kb-q1max', 'ms-mx3s', 'mat-oaky', 'spk-creative', 'cam-logi', 'mic-fifine', 'bar-quntis', 'led-govee', 'ceil-led', 'acu-tonor', 'kallax', 'tower', 'fan-tower'],
   },
   office: {
     style: 'roble', room: { w: 3.6, l: 4.0, h: 2.6 },
-    items: ['desk-uplift', 'ch-aeron', 'mon-27', 'mon-27', 'arm-huanuo', 'cam-logi', 'bar-benq', 'spk-kef', 'ceil-led', 'lamp-floor', 'lib-avt', 'rug', 'molding', 'ac-split'],
+    items: ['desk-uplift', 'ch-aeron', 'mon-27', 'mon-27', 'arm-huanuo', 'kb-mxkeys', 'ms-mx3s', 'mat-orbit', 'cam-logi', 'bar-benq', 'spk-kef', 'org-avt', 'ceil-led', 'lamp-floor', 'lib-avt', 'rug', 'molding', 'ac-split'],
+  },
+  studio: {
+    style: 'nordico', room: { w: 3.4, l: 3.8, h: 2.6 },
+    items: ['desk-avt', 'ch-embody', 'mon-s9', 'riser-avt', 'kb-mxkeys', 'ms-mx3s', 'mat-grove', 'bar-halo', 'hue-play', 'spk-a2', 'lamp-type75', 'plant-desk', 'chg-nomad', 'ceil-led', 'lib-avt', 'rug'],
   },
 };
 
-export const PROFILE_NAMES: Record<Profile, string> = { sim: 'Simracing', gamer: 'Gamer', office: 'Oficina' };
+export const PROFILE_NAMES: Record<Profile, string> = { sim: 'Simracing', gamer: 'Gamer', office: 'Oficina', studio: 'Estudio' };

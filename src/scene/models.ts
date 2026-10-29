@@ -21,8 +21,8 @@ export function group(uid: number, parent: THREE.Object3D): THREE.Group {
 
 /* Paleta de materiales compartidos */
 const M = {
-  oak: (st: StyleDef, len = 1.6) => pbr('wood', st.key === 'motor' ? '#6e4a30' : st.key === 'ladrillo' ? '#8a5e3c' : '#b98a5c', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.7, clearcoat: 0.25 }),
-  walnut: (len = 1.8) => pbr('wood', '#74503a', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.7, clearcoat: 0.3 }),
+  oak: (st: StyleDef, len = 1.6) => pbr('wood', st.wood, { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.18 }),
+  walnut: (len = 1.8) => pbr('wood', '#6e4c38', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.2 }),
   alu: () => pbr('brushed', '#b9bcbf', { rep: [1, 1], rough: 1, metal: 1, normal: 0.4 }),
   blackMetal: () => plain('#1d1d1c', { rough: 0.38, metal: 0.6 }),
   powder: (c: string) => plain(c, { rough: 0.55, metal: 0.2 }),

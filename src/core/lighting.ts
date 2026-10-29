@@ -1,12 +1,19 @@
 import { product } from '../data/catalog';
-import { styleOf } from '../data/styles';
+import { FLOORS, finishesOf, styleOf } from '../data/styles';
 import { toWorld } from './geometry';
 import type { Rig } from './rig';
 import type { AppState } from './types';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
 export function reflectance(styleKey: string): number {
-  return ({ roble: 0.5, ladrillo: 0.38, minimal: 0.62, motor: 0.18 } as Record<string, number>)[styleKey] ?? 0.45;
+  return ({ roble: 0.5, nordico: 0.55, travertino: 0.52, cal: 0.48, ladrillo: 0.38, minimal: 0.62, motor: 0.18 } as Record<string, number>)[styleKey] ?? 0.45;
+}
+
+/** Reflectancia media corregida por el piso elegido (el piso es ≈ 1/4 de la superficie). */
+export function roomReflectance(s: Pick<AppState, 'style' | 'floor' | 'accent'>): number {
+  const st = styleOf(s.style);
+  const dFloor = FLOORS[finishesOf(s).floor].rho - FLOORS[st.floor].rho;
+  return Math.min(0.85, Math.max(0.05, reflectance(st.key) + dFloor * 0.25));
 }
 
 export interface LightCalc {
@@ -19,12 +26,34 @@ export interface LightCalc {
   point: { x: number; y: number; z: number };
 }
 
+/** Semiángulo del haz de una lámpara de escritorio típica (rad). */
+export const DESK_LAMP_BEAM = (50 * Math.PI) / 180;
+
+/**
+ * Iluminancia de una lámpara de escritorio en un punto del tablero.
+ * La cabeza se ubica a 85 % de la altura, avanzada hacia el punto hasta su alcance;
+ * intensidad I = Φ / (2π(1 − cos θ)) dentro del haz y E = I·cos γ / d².
+ */
+export function deskLampLux(lm: number, height: number, reach: number, dx: number, dz: number): number {
+  const r = Math.hypot(dx, dz);
+  const toward = Math.min(reach, r);
+  const h = height * 0.85;
+  const rem = r - toward;
+  const d2 = h * h + rem * rem;
+  const cosG = h / Math.sqrt(d2);
+  const inBeam = Math.acos(cosG) <= DESK_LAMP_BEAM;
+  const I = lm / (2 * Math.PI * (1 - Math.cos(DESK_LAMP_BEAM)));
+  return ((inBeam ? I : I * 0.1) * cosG) / d2;
+}
+
 /**
  * Iluminancia en el plano de trabajo:
  * - Panel cenital lambertiano: E = (Φ/π)·cos²θ / d².
  * - Lámpara de pie como fuente puntual isotrópica: E = (Φ/4π)·cosθ / d².
  * - Componente indirecta por interreflexión: E = Φ·ρ / (S·(1−ρ)).
  * - Barras de monitor: la iluminancia que declara el fabricante sobre el escritorio.
+ * - Lámpara de escritorio: haz de 50° desde su cabeza (ver deskLampLux).
+ * - Luz de fondo detrás de la pantalla: solo aporta por reflexión en el muro.
  */
 export function workLux(s: AppState, rig: Rig | null): LightCalc {
   const R = s.room;
@@ -55,13 +84,20 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       const dist2 = dx * dx + dy * dy + dz * dz;
       if (dy > 0) direct += ((lm / (4 * Math.PI)) * (dy / Math.sqrt(dist2))) / dist2;
       flux += lm;
-    } else if (d.kind === 'led') {
-      flux += lm;
+    } else if (d.kind === 'led' || d.kind === 'backlight') {
+      flux += lm * (d.n ?? 1);
     } else if (d.kind === 'lightbar') {
       task = Math.max(task, d.lux ?? 0);
+    } else if (d.kind === 'desklamp') {
+      flux += lm * 0.3;
+      const a = rig?.acc.find((x) => x.uid === it.uid);
+      if (a && rig) {
+        const p = toWorld(rig.host, a.x, a.z);
+        task = Math.max(task, deskLampLux(lm, d.dims?.[2] ?? 0.5, d.reach ?? 0.4, point.x - p.x, point.z - p.z));
+      }
     }
   }
-  const rho = reflectance(styleOf(s.style).key);
+  const rho = roomReflectance(s);
   const S = 2 * R.w * R.l + 2 * (R.w + R.l) * R.h;
   const indirect = (flux * rho) / (S * (1 - rho));
   return { total: direct + indirect + task, direct, indirect, task, point };

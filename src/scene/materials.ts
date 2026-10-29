@@ -39,7 +39,34 @@ function fbm(u: number, v: number, fx: number, fy: number, oct: number, seed: nu
 
 export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }
 
-type Kind = 'wood' | 'planks' | 'brick' | 'stone' | 'concrete' | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet';
+export type TexKind =
+  | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet';
+
+/**
+ * Tamaño real (m) que cubre una repetición de la textura en u y v.
+ * Sirve para calcular las repeticiones de piso y muros: rep = medida / TEX_M.
+ */
+export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
+  planks: [2.4, 1.2], // 6 tablas de 20 cm, de 0,6 a 1,6 m de largo
+  chevron: [1.6, 1.6], // espiga húngara: 4 columnas de 40 cm, tabla de 9,4 × 56,6 cm a 45°
+  microcement: [2, 2],
+  travertine: [2.4, 1.2], // placas de 120 × 60 cm
+  limewash: [3, 3],
+  stone: [2.4, 1.6],
+  brick: [2.1, 1.05],
+  concrete: [2, 2],
+  plaster: [2, 2],
+  rubber: [1, 1],
+};
+
+/** Resolución por tipo: más texeles donde la cámara se acerca (pisos y cubiertas). */
+const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 768, stone: 768 };
+
+export const repFor = (kind: TexKind, w: number, h: number): [number, number] => {
+  const m = TEX_M[kind] ?? [1, 1];
+  return [w / m[0], h / m[1]];
+};
 
 const texCache = new Map<string, TexSet>();
 
@@ -51,29 +78,100 @@ function makeTex(c: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture {
   return t;
 }
 
+const frac = (x: number) => x - Math.floor(x);
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const iq = (x: number) => Math.max(1, Math.round(x));
+
+/**
+ * Veta de una tabla de roble en coordenadas locales: a (0–1 a lo largo), c (0–1 a lo ancho).
+ * Combina anillos de crecimiento ondulados (madera tardía), fibra larga y poros abiertos.
+ * Devuelve el oscurecimiento (0–1), el relieve y la rugosidad extra.
+ */
+function oakGrain(a: number, c: number, lenM: number, widM: number, seed: number): { dark: number; h: number; r: number } {
+  const warp = fbm(a, c, iq(lenM * 1.6), 2, 3, seed) - 0.5;
+  const wave = Math.sin(2 * Math.PI * (a * iq(lenM * 0.8) + seed * 0.37)) * 0.9;
+  const ringVal = c * widM * 95 + warp * 7 + wave + seed * 13.7;
+  const late = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * ringVal), 6);
+  const fiber = fbm(a, c, iq(lenM * 5), iq(widM * 500), 3, seed + 3);
+  const poreN = fbm(a, c, iq(lenM * 260), iq(widM * 1100), 1, seed + 5);
+  const pore = poreN > 0.74 ? (poreN - 0.74) * 3.8 : 0;
+  const blotch = fbm(a, c, iq(lenM * 1.2), 1, 2, seed + 9) - 0.5;
+  return {
+    dark: late * 0.55 + (fiber - 0.5) * 0.5 + pore * 0.6 + blotch * 0.5,
+    h: 0.55 + late * 0.12 + fiber * 0.25 - pore * 0.35,
+    r: late * 0.06 + pore * 0.25,
+  };
+}
+
+/** Variaciones de color por texel (respecto al color base) y mapas que no dependen del color. */
+interface Fields { dl: Float32Array; ds: Float32Array; dh: Float32Array; normalMap: THREE.Texture; roughnessMap: THREE.Texture; size: number }
+const fieldCache = new Map<string, Fields>();
+
+const toCanvas = (data: Uint8ClampedArray, N: number) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  (c.getContext('2d') as CanvasRenderingContext2D).putImageData(new ImageData(data, N, N), 0, 0);
+  return c;
+};
+
 /**
  * Genera color, relieve (normal) y rugosidad para un tipo de material.
- * Todo es procedural: no se descarga ninguna imagen.
+ * Todo es procedural: no se descarga ninguna imagen. El ruido, el relieve y la rugosidad
+ * se calculan una sola vez por tipo; cada color nuevo solo vuelve a teñir el mapa de color.
  */
-export function texSet(kind: Kind, base: string, size = 512): TexSet {
+export function texSet(kind: TexKind, base: string, size = 512): TexSet {
   const key = `${kind}|${base}|${size}`;
   const hit = texCache.get(key);
   if (hit) return hit;
-  const N = size;
-  const col = new THREE.Color(base);
-  const height = new Float32Array(N * N);
-  const rgb = new Uint8ClampedArray(N * N * 4);
-  const rough = new Uint8ClampedArray(N * N * 4);
+  const f = fields(kind, size);
+  const N = f.size;
   const hsl = { h: 0, s: 0, l: 0 };
-  col.getHSL(hsl);
+  new THREE.Color(base).getHSL(hsl);
   const tmp = new THREE.Color();
-  const put = (i: number, dl: number, r: number, h: number, ds = 0) => {
-    tmp.setHSL(hsl.h, Math.min(1, Math.max(0, hsl.s + ds)), Math.min(1, Math.max(0, hsl.l + dl)));
+  const rgb = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < N * N; i++) {
+    tmp.setHSL(frac(hsl.h + f.dh[i]), Math.min(1, Math.max(0, hsl.s + f.ds[i])), Math.min(1, Math.max(0, hsl.l + f.dl[i])));
     rgb[i * 4] = tmp.r * 255; rgb[i * 4 + 1] = tmp.g * 255; rgb[i * 4 + 2] = tmp.b * 255; rgb[i * 4 + 3] = 255;
+  }
+  const set: TexSet = { map: makeTex(toCanvas(rgb, N), true), normalMap: f.normalMap, roughnessMap: f.roughnessMap };
+  texCache.set(key, set);
+  return set;
+}
+
+function fields(kind: TexKind, size: number): Fields {
+  const fkey = `${kind}|${size}`;
+  const hit = fieldCache.get(fkey);
+  if (hit) return hit;
+  const N = size;
+  const height = new Float32Array(N * N);
+  const dlA = new Float32Array(N * N);
+  const dsA = new Float32Array(N * N);
+  const dhA = new Float32Array(N * N);
+  const rough = new Uint8ClampedArray(N * N * 4);
+  /** dl: luminosidad, r: rugosidad, h: altura, ds: saturación, dh: tono. */
+  const put = (i: number, dl: number, r: number, h: number, ds = 0, dh = 0) => {
+    dlA[i] = dl; dsA[i] = ds; dhA[i] = dh;
     const rv = Math.min(255, Math.max(0, r * 255));
     rough[i * 4] = rough[i * 4 + 1] = rough[i * 4 + 2] = rv; rough[i * 4 + 3] = 255;
     height[i] = h;
   };
+  const [SU, SV] = TEX_M[kind] ?? [1, 1];
+  /** Tamaño de un texel (m) en u y v, para biselar juntas con ancho real. */
+  const pu = SU / N;
+  const pv = SV / N;
+
+  // Cortes de las tablas de la duela: 2 o 3 tablas por hilada, juntas desfasadas.
+  const plankRows = 6;
+  const cuts: number[][] = [];
+  if (kind === 'planks') {
+    for (let r = 0; r < plankRows; r++) {
+      const k = hash(r, 1, 41) < 0.5 ? 2 : 3;
+      const off = hash(r, 2, 43);
+      const cs: number[] = [];
+      for (let j = 0; j < k; j++) cs.push(frac(off + j / k + (hash(r, j, 47) - 0.5) * 0.45 / k));
+      cuts.push(cs.sort((a, b) => a - b));
+    }
+  }
 
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -82,30 +180,56 @@ export function texSet(kind: Kind, base: string, size = 512): TexSet {
       const i = y * N + x;
       switch (kind) {
         case 'wood': {
-          // Veta a lo largo de u: anillos casi rectos (corte radial) y fibra fina.
-          const warp = fbm(u, v, 2, 3, 4, 3) * 1.4;
-          const ring = Math.sin((v * 16 + warp) * Math.PI * 2) * 0.5 + 0.5;
-          const fiber = fbm(u, v, 3, 220, 3, 9);
-          const g = Math.pow(ring, 4) * 0.65 + fiber * 0.35;
-          put(i, -0.06 * g + (fiber - 0.5) * 0.04, 0.45 + g * 0.15, g * 0.5 + fiber * 0.5, -0.1);
+          // Tablero de listones encolados de 15 cm, veta a lo largo de u.
+          const staves = 4;
+          const st = Math.floor(v * staves);
+          const g = oakGrain(u, frac(v * staves), 1.2, SV / staves * 0.6 + 0.1, st * 7 + 1);
+          const tone = (hash(st, 0, 3) - 0.5) * 0.03;
+          put(i, tone - g.dark * 0.04, 0.42 + g.r * 0.6, 0.5 + (g.h - 0.5) * 0.5, -0.06 + (hash(st, 1, 3) - 0.5) * 0.04);
           break;
         }
         case 'planks': {
-          const rows = 6;
-          const r = Math.floor(v * rows);
-          const off = hash(r, 0, 5);
-          const pu = (u + off) % 1;
-          const plankLen = 0.5;
-          const pi = Math.floor(pu / plankLen);
-          const tone = (hash(r, pi, 11) - 0.5) * 0.08;
-          const lv = (v * rows) % 1;
-          const lu = (pu % plankLen) / plankLen;
-          // Veta recta y larga a lo largo de la tabla, con poca ondulación.
-          const warp = fbm(u, v, 2, 6, 3, 4) * 0.9;
-          const ring = Math.pow(Math.sin((lv * 4 + warp + pi * 0.37) * Math.PI * 2) * 0.5 + 0.5, 4);
-          const fiber = fbm(u, v, 4, 192, 3, 8);
-          const edge = Math.min(lv, 1 - lv) * N / rows < 1.4 || Math.min(lu, 1 - lu) * N * plankLen < 1.4;
-          put(i, tone - ring * 0.045 + (fiber - 0.5) * 0.05 - (edge ? 0.1 : 0), edge ? 0.85 : 0.5 + ring * 0.12, edge ? 0 : 0.55 + ring * 0.15 + fiber * 0.3, -0.12);
+          const r = Math.floor(v * plankRows);
+          const cs = cuts[r];
+          let j = cs.findIndex((c) => c > u) - 1;
+          if (j === -2 || j === -1) j = cs.length - 1;
+          const start = cs[j];
+          const end = j + 1 < cs.length ? cs[j + 1] : cs[0] + 1;
+          const uu = u < start ? u + 1 : u;
+          const a = (uu - start) / (end - start);
+          const lenM = (end - start) * SU;
+          const lv = v * plankRows - r;
+          const id = r * 7 + j;
+          const g = oakGrain(a, lv, lenM, SV / plankRows, id * 3 + 2);
+          const tone = (hash(id, 0, 11) - 0.5) * 0.07;
+          const sat = (hash(id, 1, 11) - 0.5) * 0.06;
+          const hue = (hash(id, 2, 11) - 0.5) * 0.014;
+          // Microbisel de 1,5 mm en las cuatro aristas de cada tabla.
+          const dEdge = Math.min(Math.min(lv, 1 - lv) * SV / plankRows, Math.min(a, 1 - a) * lenM);
+          const bev = 1 - smooth(0, Math.max(0.0015, pv * 1.2), dEdge);
+          put(i, tone - g.dark * 0.075 - bev * 0.16, 0.5 + g.r + (hash(id, 3, 11) - 0.5) * 0.08 + bev * 0.3, g.h * (1 - bev), -0.1 + sat - bev * 0.05, hue);
+          break;
+        }
+        case 'chevron': {
+          // Espiga húngara: 4 columnas, tablas a 45° alternando sentido por columna.
+          const cols = 4;
+          const rows = 12;
+          const X = u * cols;
+          const c = Math.floor(X);
+          const lx = X - c;
+          const sgn = c % 2 ? 1 : -1;
+          const runRows = (SU / cols) / (SV / rows);
+          const yp = v * rows + sgn * lx * runRows;
+          const r = ((Math.floor(yp) % rows) + rows) % rows;
+          const across = frac(yp);
+          const wM = (SV / rows) * Math.SQRT1_2;
+          const lenM = (SU / cols) * Math.SQRT2;
+          const id = c * 31 + r;
+          const g = oakGrain(sgn > 0 ? lx : 1 - lx, across, lenM, wM, id * 5 + 4);
+          const tone = (hash(id, 0, 13) - 0.5) * 0.07;
+          const dEdge = Math.min(Math.min(across, 1 - across) * wM, Math.min(lx, 1 - lx) * (SU / cols));
+          const bev = 1 - smooth(0, Math.max(0.0015, pu * 1.2), dEdge);
+          put(i, tone - g.dark * 0.075 - bev * 0.16, 0.5 + g.r + bev * 0.3, g.h * (1 - bev), -0.1 + (hash(id, 1, 13) - 0.5) * 0.06 - bev * 0.05, (hash(id, 2, 13) - 0.5) * 0.014);
           break;
         }
         case 'brick': {
@@ -115,33 +239,94 @@ export function texSet(kind: Kind, base: string, size = 512): TexSet {
           const bi = Math.floor(bu);
           const lu = bu - bi;
           const lv = v * rows - r;
-          const mortar = lu < 0.035 || lv < 0.09;
+          // Bordes despuntados: la junta se ensancha con ruido.
+          const chip = fbm(u, v, 64, 64, 3, 5) - 0.5;
+          const dU = Math.min(lu, 1 - lu) * (SU / 8);
+          const dV = Math.min(lv, 1 - lv) * (SV / rows);
+          const d = Math.min(dU, dV) + chip * 0.004;
+          const mortar = d < 0.005;
           const n = fbm(u, v, 32, 32, 4, 2);
-          const tone = (hash(r, bi, 21) - 0.5) * 0.12;
-          if (mortar) put(i, 0.22 + (n - 0.5) * 0.05, 0.95, 0.1, -0.25);
-          else put(i, tone + (n - 0.5) * 0.08, 0.85, 0.75 + n * 0.25);
+          const pits = fbm(u, v, 160, 160, 2, 17);
+          const id = r * 9 + bi;
+          const tone = (hash(id, 0, 21) - 0.5) * 0.14 - (hash(id, 3, 21) > 0.88 ? 0.08 : 0);
+          const hue = (hash(id, 1, 21) - 0.5) * 0.03;
+          if (mortar) put(i, 0.2 + (n - 0.5) * 0.06, 0.95, 0.05 + n * 0.08, -0.28);
+          else {
+            const pillow = smooth(0.004, 0.014, d);
+            put(i, tone + (n - 0.5) * 0.08 - (pits > 0.7 ? 0.05 : 0), 0.82 + n * 0.1, 0.45 + pillow * 0.3 + n * 0.2 - (pits > 0.7 ? 0.1 : 0), (hash(id, 2, 21) - 0.5) * 0.08, hue);
+          }
           break;
         }
         case 'stone': {
+          // Sillares con juntas irregulares y cara almohadillada.
           const rows = 4;
-          const r = Math.floor(v * rows);
-          const bu = (u * 3 + (r % 2) * 0.5) % 3;
+          const jit = (fbm(u, v, 12, 12, 3, 6) - 0.5) * 0.06;
+          const vv = v + jit * 0.25;
+          const r = ((Math.floor(vv * rows) % rows) + rows) % rows;
+          const cpr = 3;
+          const bu = frac(u + jit * 0.2 + (r % 2) * 0.5 / cpr + hash(r, 0, 33) * 0.1) * cpr;
           const bi = Math.floor(bu);
           const lu = bu - bi;
-          const lv = v * rows - r;
-          const joint = lu < 0.012 || lv < 0.02;
+          const lv = frac(vv * rows);
+          const d = Math.min(Math.min(lu, 1 - lu) * (SU / cpr), Math.min(lv, 1 - lv) * (SV / rows));
+          const joint = d < 0.006;
           const n = fbm(u, v, 24, 24, 5, 6);
-          const tone = (hash(r, bi, 31) - 0.5) * 0.06;
-          put(i, joint ? -0.12 : tone + (n - 0.5) * 0.1, joint ? 0.95 : 0.7 + n * 0.2, joint ? 0 : 0.6 + n * 0.4);
+          const fine = fbm(u, v, 128, 128, 2, 8);
+          const id = r * 5 + bi;
+          const tone = (hash(id, 0, 31) - 0.5) * 0.09;
+          if (joint) put(i, -0.14 + n * 0.05, 0.95, 0, -0.05);
+          else {
+            const pillow = smooth(0.006, 0.05, d);
+            put(i, tone + (n - 0.5) * 0.12 + (fine - 0.5) * 0.04, 0.7 + n * 0.2, pillow * 0.55 + n * 0.35 + fine * 0.1, (hash(id, 1, 31) - 0.5) * 0.06, (hash(id, 2, 31) - 0.5) * 0.02);
+          }
+          break;
+        }
+        case 'travertine': {
+          // Placas de 120 × 60 cm trabadas, vetas horizontales y poros alargados.
+          const rows = 2;
+          const r = Math.floor(v * rows);
+          const bu = frac(u * 2 + (r % 2) * 0.5) ;
+          const bi = Math.floor((u * 2 + (r % 2) * 0.5) % 2);
+          const lv = v * rows - r;
+          const d = Math.min(Math.min(bu, 1 - bu) * (SU / 2), Math.min(lv, 1 - lv) * (SV / rows));
+          const joint = d < 0.0025;
+          const warp = fbm(u, v, 3, 2, 3, 71);
+          const layers = fbm(u, v + warp * 0.06, 2, 14, 4, 73);
+          const bands = fbm(u, v + warp * 0.05, 1, 5, 3, 75);
+          const poreN = fbm(u, v, 22, 110, 2, 77);
+          const pore = smooth(0.72, 0.8, poreN);
+          const id = r * 3 + bi;
+          const tone = (hash(id, 0, 51) - 0.5) * 0.04;
+          if (joint) put(i, 0.04, 0.9, 0.1, -0.08);
+          else put(i, tone + (layers - 0.5) * 0.05 + (bands - 0.5) * 0.07 - pore * 0.12, 0.6 + pore * 0.35, 0.6 + (layers - 0.5) * 0.05 - pore * 0.5, (bands - 0.5) * 0.06 - pore * 0.02);
+          break;
+        }
+        case 'microcement': {
+          // Nubes de llana y pasadas cruzadas, acabado satinado.
+          const cloud = fbm(u, v, 3, 3, 5, 61);
+          const w2 = fbm(u, v, 5, 5, 2, 62);
+          const stroke = fbm(u + w2 * 0.15, v - w2 * 0.1, 14, 6, 3, 63);
+          const fine = fbm(u, v, 200, 200, 1, 64);
+          put(i, (cloud - 0.5) * 0.09 + (stroke - 0.5) * 0.035 + (fine - 0.5) * 0.012, 0.5 + (cloud - 0.5) * 0.25 + (stroke - 0.5) * 0.1, cloud * 0.25 + stroke * 0.25 + fine * 0.1, (cloud - 0.5) * 0.03);
+          break;
+        }
+        case 'limewash': {
+          // Pintura a la cal: manchas amplias y brochazos en cruz.
+          const cloud = fbm(u, v, 2, 2, 5, 81);
+          const w2 = fbm(u, v, 4, 4, 2, 82);
+          const s1 = fbm(u + w2 * 0.1, v, 18, 7, 3, 83);
+          const s2 = fbm(u, v + w2 * 0.1, 7, 18, 3, 84);
+          const strokes = (s1 + s2) / 2;
+          put(i, (cloud - 0.5) * 0.11 + (strokes - 0.5) * 0.06, 0.93, cloud * 0.2 + strokes * 0.35, (cloud - 0.5) * 0.04);
           break;
         }
         case 'concrete':
         case 'plaster':
         case 'rubber': {
-          const n = fbm(u, v, kind === 'plaster' ? 16 : 8, kind === 'plaster' ? 16 : 8, 5, 12);
+          const n = fbm(u, v, kind === 'plaster' ? 40 : 8, kind === 'plaster' ? 40 : 8, 4, 12);
           const pores = fbm(u, v, 96, 96, 2, 7);
-          const amp = kind === 'plaster' ? 0.03 : kind === 'rubber' ? 0.02 : 0.08;
-          put(i, (n - 0.5) * amp * 2 - (kind === 'concrete' && pores > 0.78 ? 0.08 : 0), kind === 'rubber' ? 0.92 : kind === 'plaster' ? 0.9 : 0.8 + (n - 0.5) * 0.2, n * 0.7 + pores * 0.3);
+          const amp = kind === 'plaster' ? 0.03 : kind === 'rubber' ? 0.02 : 0.045;
+          put(i, (n - 0.5) * amp * 2 - (kind === 'concrete' && pores > 0.8 ? 0.05 : 0), kind === 'rubber' ? 0.92 : kind === 'plaster' ? 0.9 : 0.8 + (n - 0.5) * 0.2, n * 0.7 + pores * 0.3);
           break;
         }
         case 'fabric':
@@ -181,7 +366,7 @@ export function texSet(kind: Kind, base: string, size = 512): TexSet {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, brick: 6, stone: 4, concrete: 2, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<Kind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 6, stone: 5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -194,15 +379,9 @@ export function texSet(kind: Kind, base: string, size = 512): TexSet {
     nrm[i + 2] = (1 / len * 0.5 + 0.5) * 255;
     nrm[i + 3] = 255;
   }
-  const canvas = (data: Uint8ClampedArray) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = N;
-    (c.getContext('2d') as CanvasRenderingContext2D).putImageData(new ImageData(data, N, N), 0, 0);
-    return c;
-  };
-  const set: TexSet = { map: makeTex(canvas(rgb), true), normalMap: makeTex(canvas(nrm), false), roughnessMap: makeTex(canvas(rough), false) };
-  texCache.set(key, set);
-  return set;
+  const out: Fields = { dl: dlA, ds: dsA, dh: dhA, normalMap: makeTex(toCanvas(nrm, N), false), roughnessMap: makeTex(toCanvas(rough, N), false), size: N };
+  fieldCache.set(fkey, out);
+  return out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -226,7 +405,7 @@ export interface MatOpts {
 }
 
 /** Material físico con texturas procedurales del tipo indicado. */
-export function pbr(kind: Kind | 'plain', color: string, o: MatOpts = {}): THREE.MeshPhysicalMaterial {
+export function pbr(kind: TexKind | 'plain', color: string, o: MatOpts = {}): THREE.MeshPhysicalMaterial {
   const key = JSON.stringify([kind, color, o]);
   const hit = matCache.get(key);
   if (hit) return hit as THREE.MeshPhysicalMaterial;
@@ -242,7 +421,7 @@ export function pbr(kind: Kind | 'plain', color: string, o: MatOpts = {}): THREE
     side: o.side ?? THREE.FrontSide,
   });
   if (kind !== 'plain') {
-    const t = texSet(kind, color, kind === 'planks' ? 1024 : 512);
+    const t = texSet(kind, color, TEX_SIZE[kind] ?? 512);
     const rep = o.rep ?? [1, 1];
     const clone = (tx: THREE.Texture) => { const c = tx.clone(); c.repeat.set(rep[0], rep[1]); c.rotation = o.rot ?? 0; c.needsUpdate = true; return c; };
     m.map = clone(t.map);

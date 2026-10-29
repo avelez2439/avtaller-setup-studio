@@ -36,7 +36,28 @@ export const ERGO = {
   wheelGap: 0.15,
   /** Holgura de altura de escritorio sin ajuste (m). */
   deskTol: 0.03,
+  /** Espacio libre entre el borde del escritorio y el teclado para apoyar las muñecas (m). */
+  kbFromEdge: 0.1,
+  /** Separación entre teclado y mouse (m). */
+  mouseGap: 0.06,
+  /** La fila guía del teclado queda a este porcentaje de su altura total. */
+  kbHome: 0.7,
 };
+
+/** Accesorio de escritorio ubicado: centro de su base en coordenadas locales del anfitrión. */
+export interface Acc {
+  uid: number;
+  d: Product;
+  x: number;
+  /** Altura de la superficie donde se apoya (m). */
+  y: number;
+  z: number;
+  yaw: number;
+  /** Medidas usadas [ancho, fondo, alto] (m); el tapete se recorta al escritorio. */
+  w: number;
+  dp: number;
+  h: number;
+}
 
 export interface Panel {
   /** Monitor (uid) al que pertenece. */
@@ -79,7 +100,17 @@ export interface Rig {
   mountKind: 'base' | 'brazo' | 'cockpit';
   wheelZ: number;
   speakers: Speaker[];
+  /** Accesorios sobre el escritorio (teclado, mouse, tapete, lámpara, repisa…). */
+  acc: Acc[];
+  /** Superficie donde se apoyan las bases de las pantallas (tablero o repisa). */
+  standY: number;
+  /** Altura del codo sentado (m). */
+  elbowY: number;
+  /** Altura de la fila guía del teclado (m), si hay teclado. */
+  kbHomeY?: number;
 }
+
+const dimsOr = (d: Product, def: [number, number, number]): [number, number, number] => d.dims ?? def;
 
 export function panelSize(d: Product): { w: number; h: number } {
   const ar = d.ar ?? 16 / 9;
@@ -115,6 +146,14 @@ export function computeRig(s: AppState): Rig | null {
   const arms = att.filter((i) => product(i.id).kind === 'arm');
   const hasArm = isDesk && arms.length > 0;
   const chair = s.items.map((i) => product(i.id)).find((d) => d.kind === 'chair');
+  const first = (k: Product['kind']) => att.find((i) => product(i.id).kind === k);
+  const kbIt = isDesk ? first('keyboard') : undefined;
+  const matIt = isDesk ? first('deskmat') : undefined;
+  const riserIt = isDesk ? first('riser') : undefined;
+  const matT = matIt ? dimsOr(product(matIt.id), [0.9, 0.4, 0.003])[2] : 0;
+  /** Altura de la fila guía sobre el tablero: el codo debe quedar a esta altura. */
+  const kbHome = kbIt ? matT + dimsOr(product(kbIt.id), [0.43, 0.13, 0.02])[2] * ERGO.kbHome : 0;
+  const riserH = riserIt ? dimsOr(product(riserIt.id), [1, 0.23, 0.11])[2] : 0;
 
   const idealSeat = ANTHRO.popliteal * S;
   const idealDesk = idealSeat + ANTHRO.elbowSeated * S;
@@ -125,9 +164,10 @@ export function computeRig(s: AppState): Rig | null {
   let eye: { x: number; y: number; z: number };
   let wheelZ = 0;
   if (isDesk) {
-    top = hd.lift && hd.hMin != null && hd.hMax != null ? Math.min(hd.hMax, Math.max(hd.hMin, idealDesk)) : D[2];
+    // El escritorio elevable baja lo que mide el teclado para dejar la fila guía al nivel del codo.
+    top = hd.lift && hd.hMin != null && hd.hMax != null ? Math.min(hd.hMax, Math.max(hd.hMin, idealDesk - kbHome)) : D[2];
     // Con escritorio fijo más alto que el ideal, el usuario sube la silla (y usa reposapiés).
-    if (!hd.lift) seatH = Math.max(seatH, top - ANTHRO.elbowSeated * S);
+    if (!hd.lift) seatH = Math.max(seatH, top + kbHome - ANTHRO.elbowSeated * S);
     eye = { x: 0, y: seatH + ANTHRO.eyeSeated * S, z: D[1] / 2 + ERGO.eyeBehindEdge };
   } else {
     top = 0;
@@ -165,8 +205,9 @@ export function computeRig(s: AppState): Rig | null {
     let cy: number;
     if (isDesk) {
       const wantBottom = eye.y - ERGO.topBelowEye - h - top;
-      const lo = hasArm ? 0 : d.standMin ?? 0.08;
-      const hi = hasArm ? Math.max(...arms.map((a) => product(a.id).liftMax ?? 0.45)) : d.standMax ?? 0.2;
+      // Sobre una repisa, la base de la pantalla arranca a la altura de la repisa.
+      const lo = hasArm ? 0 : (d.standMin ?? 0.08) + riserH;
+      const hi = hasArm ? Math.max(...arms.map((a) => product(a.id).liftMax ?? 0.45)) : (d.standMax ?? 0.2) + riserH;
       cy = top + Math.min(hi, Math.max(lo, wantBottom)) + h / 2;
     } else {
       cy = eye.y - 0.04;
@@ -189,17 +230,119 @@ export function computeRig(s: AppState): Rig | null {
         const lim = D[0] / 2 - 0.08;
         if (Math.abs(x) > lim) { x = Math.sign(x) * lim; a = Math.asin(Math.max(-1, Math.min(1, (x - eye.x) / r))); }
       }
-      speakers.push({ x, y, z: eye.z - r * Math.cos(a), yaw: -a, angle: Math.abs(deg(a)) });
+      let sz = eye.z - r * Math.cos(a);
+      let sy = y;
+      // Si hay repisa de monitores y el parlante cae sobre ella, se apoya encima.
+      if (riserIt && isDesk) {
+        const [rw, rd] = dimsOr(product(riserIt.id), [1, 0.23, 0.11]);
+        const rz = -D[1] / 2 + rd / 2 + 0.03;
+        if (Math.abs(x) < Math.min(rw, D[0] - 0.04) / 2 - 0.04 && sz < rz + rd / 2 + 0.1) { sy = top + riserH; sz = Math.min(sz, rz); }
+      }
+      speakers.push({ x, y: sy, z: sz, yaw: -a, angle: Math.abs(deg(Math.atan2(x - eye.x, eye.z - sz))) });
     }
   }
+
+  const acc = isDesk ? layoutDesk(att, D, top, matT, riserH, panels, speakers) : [];
+  const kbAcc = acc.find((a) => a.d.kind === 'keyboard');
 
   return {
     host, hd, isDesk, top, seatH, eye, dist, panels, fov,
     topVsEye: panels.length ? topY - eye.y : 0,
     idealDesk, idealSeat, hasArm,
     mountKind: isDesk ? (hasArm ? 'brazo' : 'base') : 'cockpit',
-    wheelZ, speakers,
+    wheelZ, speakers, acc,
+    standY: top + riserH,
+    elbowY: seatH + ANTHRO.elbowSeated * S,
+    kbHomeY: kbAcc ? kbAcc.y + kbAcc.h * ERGO.kbHome : undefined,
   };
+}
+
+type Slot = 'BL' | 'BR' | 'FR' | 'FL';
+/** Rincones preferidos por tipo de accesorio, en orden. */
+const SLOT_PREF: Partial<Record<Product['kind'], Slot[]>> = {
+  desklamp: ['BL', 'BR', 'FL'],
+  plant: ['BR', 'BL', 'FL', 'FR'],
+  organizer: ['BR', 'BL', 'FR', 'FL'],
+  charger: ['FR', 'FL', 'BR', 'BL'],
+};
+
+/**
+ * Ubica los accesorios sobre el tablero (coordenadas locales, frente hacia +z):
+ * teclado centrado a 10 cm del borde, mouse a su derecha, tapete debajo de ambos,
+ * repisa al fondo y lámpara, planta, organizador y cargador en los rincones libres.
+ */
+function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riserH: number, panels: Panel[], speakers: Speaker[]): Acc[] {
+  const [W, Dp] = D;
+  const front = Dp / 2;
+  const out: Acc[] = [];
+  const used = new Set<Slot>();
+  let kb: Acc | null = null;
+  const surf = (k: Product['kind']) => (k === 'keyboard' || k === 'mouse' ? top + matT : top);
+  const order: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger'];
+  const items = att
+    .map((it) => ({ it, d: product(it.id) }))
+    .filter((o) => order.includes(o.d.kind))
+    .sort((a, b) => order.indexOf(a.d.kind) - order.indexOf(b.d.kind));
+  const seen = new Map<string, number>();
+  for (const { it, d } of items) {
+    const n = seen.get(d.kind) ?? 0;
+    seen.set(d.kind, n + 1);
+    const [w0, dp0, h] = dimsOr(d, [0.1, 0.1, 0.1]);
+    let w = w0;
+    let dp = dp0;
+    let x = 0;
+    let z = 0;
+    let yaw = 0;
+    switch (d.kind) {
+      case 'deskmat':
+        w = Math.min(w0, W - 0.04);
+        dp = Math.min(dp0, Dp - 0.04);
+        z = front - 0.03 - dp / 2;
+        break;
+      case 'riser':
+        w = Math.min(w0, W - 0.04);
+        z = -Dp / 2 + dp / 2 + 0.03;
+        break;
+      case 'keyboard':
+        z = front - ERGO.kbFromEdge - dp / 2 - n * (dp + 0.03);
+        kb = kb ?? { uid: it.uid, d, x, y: 0, z, yaw, w, dp, h };
+        break;
+      case 'mouse':
+        x = (kb ? kb.w / 2 : 0.2) + ERGO.mouseGap + w / 2 + n * (w + 0.04);
+        z = kb ? kb.z : front - ERGO.kbFromEdge - dp / 2;
+        break;
+      case 'backlight': {
+        // Detrás de la pantalla central, mirando al muro: luz de fondo indirecta.
+        const c = panels[Math.floor(panels.length / 2)];
+        const cx = c ? c.x : 0;
+        const cz = c ? c.z - 0.14 : -Dp / 2 + 0.12;
+        yaw = c ? c.yaw : 0;
+        if (d.style === 'strip') { x = cx; z = c ? c.z - 0.04 : cz; break; }
+        // Barras: una a cada lado detrás de la pantalla (un paquete trae d.n barras).
+        const off = Math.min(0.3, (c?.w ?? 0.6) * 0.4);
+        z = Math.max(-Dp / 2 + dp / 2 + 0.01, cz);
+        const y = top + riserH;
+        for (let k = 0; k < (d.n ?? 1); k++) out.push({ uid: it.uid, d, x: cx + (k % 2 ? 1 : -1) * off * (1 + Math.floor(k / 2) * 0.6), y, z, yaw, w, dp, h });
+        continue;
+      }
+      default: {
+        const pref = SLOT_PREF[d.kind] ?? ['BR'];
+        const slot = pref.find((p) => !used.has(p)) ?? pref[0];
+        used.add(slot);
+        const inset = Math.max(w, dp) / 2 + 0.06;
+        x = slot.endsWith('L') ? -W / 2 + inset : W / 2 - inset;
+        z = slot.startsWith('B') ? -Dp / 2 + inset : front - inset - 0.08;
+        // No pisar los parlantes: si el rincón queda sobre uno, se corre hacia el borde.
+        for (const sp of speakers) if (Math.abs(sp.x - x) < 0.14 && Math.abs(sp.z - z) < 0.14) z = slot.startsWith('B') ? Math.min(z, sp.z - 0.18) : z;
+        break;
+      }
+    }
+    const y = d.kind === 'backlight' ? top + riserH : surf(d.kind);
+    const a: Acc = { uid: it.uid, d, x, y, z, yaw, w, dp, h };
+    if (d.kind === 'keyboard' && kb && kb.uid === it.uid) kb = a;
+    out.push(a);
+  }
+  return out;
 }
 
 const rad30 = () => Math.PI / 6;

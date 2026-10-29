@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AppState, StyleDef } from '../core/types';
-import { box, pbr, plain } from './materials';
+import { finishesOf } from '../data/styles';
+import { box, pbr, plain, repFor, type TexKind } from './materials';
 
 /** Piso, muro de fondo (acento), muro lateral, guardaescobas y retícula de 50 cm. */
 export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
@@ -8,22 +9,51 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   const t = 0.12;
   const g = new THREE.Group();
 
-  const floorKind = st.floor === 'planks' ? 'planks' : st.floor === 'rubber' ? 'rubber' : 'concrete';
-  // Duela: la textura cubre 1,2 m × 1,2 m (6 tablas de 20 cm).
-  const floorM = pbr(floorKind, st.floorC, { rep: [R.w / 1.2, R.l / 1.2], rough: 1, normal: floorKind === 'planks' ? 0.8 : 0.5, clearcoat: floorKind === 'planks' ? 0.15 : 0 });
+  const f = finishesOf(s);
+
+  // Piso: cada acabado con su escala real, rugosidad y laca.
+  const fk: TexKind = f.floor;
+  const wood = fk === 'planks' || fk === 'chevron';
+  const floorM = pbr(fk, f.floorC, {
+    rep: repFor(fk, R.w, R.l), rough: 1,
+    normal: wood ? 0.7 : fk === 'travertine' ? 0.6 : 0.45,
+    clearcoat: wood ? 0.12 : fk === 'microcement' ? 0.2 : 0,
+  });
   const fl = box(R.w, 0.05, R.l, floorM, 0, -0.025, 0, g);
   fl.castShadow = false;
 
-  const wallM = pbr('plaster', st.wall, { rep: [R.l / 2, R.h / 2], rough: 1, normal: 0.6 });
+  const sideKind: TexKind = f.accent === 'limewash' ? 'limewash' : 'plaster';
+  const wallM = pbr(sideKind, st.wall, { rep: repFor(sideKind, R.l, R.h), rough: 1, normal: sideKind === 'plaster' ? 0.25 : 0.5 });
   let backM: THREE.Material;
-  if (st.accent === 'brick') backM = pbr('brick', '#9a5841', { rep: [R.w / 2.1, R.h / 1.05], rough: 1, normal: 1 });
-  else if (st.accent === 'stone') backM = pbr('stone', '#a7a196', { rep: [R.w / 2.4, R.h / 1.6], rough: 1, normal: 0.8 });
-  else if (st.accent === 'panel') backM = pbr('panel', '#3a3633', { rep: [R.w / 2.4, 1], rough: 1, normal: 1 });
-  else backM = pbr('plaster', st.wall, { rep: [R.w / 2, R.h / 2], rough: 1, normal: 0.6 });
+  switch (f.accent) {
+    case 'brick': backM = pbr('brick', f.accentC, { rep: repFor('brick', R.w, R.h), rough: 1, normal: 1 }); break;
+    case 'stone': backM = pbr('stone', f.accentC, { rep: repFor('stone', R.w, R.h), rough: 1, normal: 0.9 }); break;
+    case 'panel': backM = pbr('panel', f.accentC, { rep: [R.w / 2.4, 1], rough: 1, normal: 1 }); break;
+    case 'travertine': backM = pbr('travertine', f.accentC, { rep: repFor('travertine', R.w, R.h), rough: 1, normal: 0.6 }); break;
+    case 'microcement': backM = pbr('microcement', f.accentC, { rep: repFor('microcement', R.w, R.h), rough: 1, normal: 0.5, clearcoat: 0.1 }); break;
+    case 'limewash': backM = pbr('limewash', f.accentC, { rep: repFor('limewash', R.w, R.h), rough: 1, normal: 0.6 }); break;
+    case 'slats': backM = pbr('felt', '#2a2826', { rep: [R.w, R.h], rough: 1 }); break;
+    default: backM = pbr('plaster', st.wall, { rep: repFor('plaster', R.w, R.h), rough: 1, normal: 0.25 });
+  }
 
   const back = box(R.w + t, R.h, t, backM, -t / 2, R.h / 2, -R.l / 2 - t / 2, g);
   const left = box(t, R.h, R.l, wallM, -R.w / 2 - t / 2, R.h / 2, 0, g);
   back.castShadow = left.castShadow = false;
+
+  if (f.accent === 'slats') {
+    // Muro completo de listones de roble 45 × 20 mm cada 6,5 cm sobre fieltro oscuro.
+    const sw = 0.045, gap = 0.02, depth = 0.02;
+    const n = Math.floor(R.w / (sw + gap));
+    const geo = new THREE.BoxGeometry(sw, R.h, depth);
+    const mat = pbr('wood', f.accentC, { rep: [0.15, R.h / 1.2], rot: Math.PI / 2, rough: 1, normal: 0.6, clearcoat: 0.1 });
+    const inst = new THREE.InstancedMesh(geo, mat, n);
+    const m4 = new THREE.Matrix4();
+    const x0 = -((n - 1) * (sw + gap)) / 2;
+    for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + i * (sw + gap), R.h / 2, -R.l / 2 + depth / 2); inst.setMatrixAt(i, m4); }
+    inst.receiveShadow = true;
+    inst.castShadow = false;
+    g.add(inst);
+  }
 
   // Guardaescobas de 8 cm con bisel.
   const skM = plain(st.key === 'motor' ? '#1b1b1a' : st.key === 'ladrillo' ? '#2a2928' : '#f3f0e8', { rough: 0.55 });

@@ -64,10 +64,11 @@ function deskLift(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
   const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.025;
-  const premium = d.brand === 'UPLIFT';
-  const topM = premium ? M.oak(c.st, W) : plain('#e6e1d6', { rough: 0.55 });
+  const balolo = d.brand === 'BALOLO';
+  const premium = d.brand === 'UPLIFT' || balolo;
+  const topM = balolo ? M.walnut(W, c.tone) : premium ? M.oak(c.st, W, c.tone) : plain('#e6e1d6', { rough: 0.55 });
   rbox(W, t, D, 0.004, topM, 0, H - t / 2, 0, g);
-  const frame = premium ? M.powder(c.st.key === 'minimal' ? '#e9e7e2' : '#1e1e1d') : M.powder('#2b2b2a');
+  const frame = balolo ? M.powder('#161615') : premium ? M.powder(c.st.key === 'minimal' ? '#e9e7e2' : '#1e1e1d') : M.powder('#2b2b2a');
   const legX = W / 2 - 0.16;
   const stageH = (H - t - 0.04) / 3;
   for (const sx of [-1, 1]) {
@@ -365,12 +366,54 @@ function fan(d: Product, g: THREE.Group) {
 
 function rug(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp] = d.dims as number[];
-  const outer = c.st.key === 'motor' ? '#3a3936' : c.st.key === 'ladrillo' ? '#6f6a60' : '#cfc4b1';
-  const inner = c.st.key === 'motor' ? '#2c2b29' : c.st.key === 'ladrillo' ? '#5d584f' : '#bdb09a';
+  const outer = c.st.key === 'motor' || c.st.key === 'moody' ? '#3a3936' : c.st.key === 'ladrillo' ? '#6f6a60' : '#cfc4b1';
+  const inner = c.st.key === 'motor' || c.st.key === 'moody' ? '#2c2b29' : c.st.key === 'ladrillo' ? '#5d584f' : '#bdb09a';
   const a = rbox(W, 0.012, Dp, 0.005, pbr('carpet', outer, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), 0, 0.006, 0, g);
   a.castShadow = false;
   const b = rbox(W - 0.18, 0.013, Dp - 0.18, 0.004, pbr('carpet', inner, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), 0, 0.007, 0, g);
   b.castShadow = false;
+}
+
+/** Planta grande de piso: matera de cerámica y follaje (hojas de monstera o de ficus). */
+function floorPlant(d: Product, g: THREE.Group) {
+  const [W, , H] = d.dims as number[];
+  const ficus = d.style === 'ficus';
+  const potR = ficus ? 0.15 : 0.175;
+  const potH = ficus ? 0.32 : 0.36;
+  cyl(potR, potR * 0.82, potH, plain(ficus ? '#1f1f1f' : '#d9d2c5', { rough: 0.65 }), 0, potH / 2, 0, g, 40);
+  cyl(potR - 0.012, potR - 0.012, 0.01, plain('#2e241c', { rough: 1 }), 0, potH - 0.02, 0, g, 32);
+  const greens = ['#3f5a33', '#4c6a3b', '#5b7a45', '#36502c'].map((c) => plain(c, { rough: 0.55, side: THREE.DoubleSide }));
+  const leafGeo = new THREE.SphereGeometry(1, 18, 10);
+  if (ficus) {
+    // Tronco recto y hojas grandes en violín agrupadas arriba.
+    cyl(0.02, 0.026, H - potH - 0.1, plain('#6b5442', { rough: 0.9 }), 0, potH + (H - potH - 0.1) / 2, 0, g, 12);
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.399963;
+      const y = potH + (H - potH) * (0.35 + ((i * 37) % 64) / 100);
+      const r = 0.08 + ((i * 53) % 10) / 45;
+      const leaf = new THREE.Mesh(leafGeo, greens[i % 4]);
+      leaf.scale.set(0.06, 0.006, 0.11);
+      leaf.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      leaf.rotation.set(0.6 - ((i * 7) % 5) / 6, -a, 0.3);
+      leaf.castShadow = true;
+      g.add(leaf);
+    }
+    return;
+  }
+  // Monstera: tallos que salen de la matera en abanico y hojas anchas al final.
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.399963;
+    const len = (H - potH) * (0.55 + ((i * 31) % 40) / 100);
+    const out = W * 0.42 * (0.5 + ((i * 17) % 50) / 100);
+    const tip = new THREE.Vector3(Math.cos(a) * out, potH + len, Math.sin(a) * out);
+    tube([[0, potH - 0.02, 0], [tip.x * 0.35, potH + len * 0.6, tip.z * 0.35], [tip.x, tip.y, tip.z]], 0.006, plain('#4f6b3c', { rough: 0.7 }), g);
+    const leaf = new THREE.Mesh(leafGeo, greens[i % 4]);
+    leaf.scale.set(0.13, 0.008, 0.16);
+    leaf.position.copy(tip);
+    leaf.rotation.set(-0.5 + ((i * 11) % 7) / 10, -a, 0.2);
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
 }
 
 /** Modelo de un objeto de piso; devuelve el grupo seleccionable. */
@@ -388,6 +431,7 @@ export function buildFloorItem(it: Placed, parent: THREE.Object3D, c: ModelCtx):
     case 'acport': acPortable(d, g); break;
     case 'fan': fan(d, g); break;
     case 'rug': rug(d, g, c); break;
+    case 'floorplant': floorPlant(d, g); break;
     default: break;
   }
   return g;

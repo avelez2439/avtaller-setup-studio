@@ -45,7 +45,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Cuatro perfiles precargados (Simracing, Gamer, Oficina y Estudio), 7 estilos, 6 pisos, 8 muros de fondo y catálogo de 69 productos en 14 familias.
+- Cinco perfiles precargados (Simracing, Gamer, Oficina, Estudio y **Urbano oscuro**, inspirado en el setup *Moody Urban Jungle* de @matdilisio), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 69 productos en 14 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

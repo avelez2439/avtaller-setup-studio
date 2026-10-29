@@ -23,7 +23,9 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   fl.castShadow = false;
 
   const sideKind: TexKind = f.accent === 'limewash' ? 'limewash' : 'plaster';
-  const wallM = pbr(sideKind, f.wallC, { rep: repFor(sideKind, R.l, R.h), rough: 1, normal: sideKind === 'plaster' ? 0.25 : 0.5 });
+  // Pintura mate: en tonos oscuros el relieve del pañete se exagera, así que se suaviza.
+  const darkWall = new THREE.Color(f.wallC).getHSL({ h: 0, s: 0, l: 0 }).l < 0.3;
+  const wallM = pbr(sideKind, f.wallC, { rep: repFor(sideKind, R.l, R.h), rough: 1, normal: sideKind === 'plaster' ? (darkWall ? 0.08 : 0.25) : 0.5 });
   let backM: THREE.Material;
   switch (f.accent) {
     case 'brick': backM = pbr('brick', f.accentC, { rep: repFor('brick', R.w, R.h), rough: 1, normal: 1 }); break;
@@ -33,7 +35,7 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     case 'microcement': backM = pbr('microcement', f.accentC, { rep: repFor('microcement', R.w, R.h), rough: 1, normal: 0.5, clearcoat: 0.1 }); break;
     case 'limewash': backM = pbr('limewash', f.accentC, { rep: repFor('limewash', R.w, R.h), rough: 1, normal: 0.6 }); break;
     case 'slats': backM = pbr('felt', '#2a2826', { rep: [R.w, R.h], rough: 1 }); break;
-    default: backM = pbr('plaster', f.wallC, { rep: repFor('plaster', R.w, R.h), rough: 1, normal: 0.25 });
+    default: backM = pbr('plaster', f.wallC, { rep: repFor('plaster', R.w, R.h), rough: 1, normal: darkWall ? 0.08 : 0.25 });
   }
 
   const back = box(R.w + t, R.h, t, backM, -t / 2, R.h / 2, -R.l / 2 - t / 2, g);

@@ -24,7 +24,7 @@ describe('catálogo', () => {
     CATALOG.filter((p) => p.mount === 'floor').forEach((p) => expect(p.dims, p.id).toBeDefined());
   });
   it('los accesorios de escritorio tienen medidas', () => {
-    const acc = ['keyboard', 'mouse', 'deskmat', 'desklamp', 'riser', 'backlight', 'charger', 'organizer', 'plant'];
+    const acc = ['keyboard', 'mouse', 'deskmat', 'desklamp', 'riser', 'backlight', 'charger', 'organizer', 'plant', 'gadget'];
     CATALOG.filter((p) => acc.includes(p.kind)).forEach((p) => expect(p.dims, p.id).toBeDefined());
   });
   it('los productos de marca externa sin fuente tienen precio estimado', () => {
@@ -36,7 +36,7 @@ describe('catálogo', () => {
 });
 
 describe('ubicación', () => {
-  (['sim', 'gamer', 'office', 'studio'] as Profile[]).forEach((p) =>
+  (['sim', 'gamer', 'office', 'studio', 'moody'] as Profile[]).forEach((p) =>
     it(`el preset ${p} queda dentro del cuarto y sin choques`, () => {
       const s = newState();
       loadPreset(s, p);

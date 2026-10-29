@@ -285,7 +285,7 @@ function applyManual(a: Acc, it: Placed, W: number, Dp: number) {
 }
 
 /** Accesorios que se ubican sobre el tablero (y se pueden mover a mano), en orden de ubicación. */
-export const DESK_ACC: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger'];
+export const DESK_ACC: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger', 'gadget'];
 
 type Slot = 'BL' | 'BR' | 'FR' | 'FL';
 /** Rincones preferidos por tipo de accesorio, en orden. */
@@ -294,6 +294,7 @@ const SLOT_PREF: Partial<Record<Product['kind'], Slot[]>> = {
   plant: ['BR', 'BL', 'FL', 'FR'],
   organizer: ['BR', 'BL', 'FR', 'FL'],
   charger: ['FR', 'FL', 'BR', 'BL'],
+  gadget: ['FL', 'FR', 'BR', 'BL'],
 };
 
 /**
@@ -347,6 +348,8 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
         const cz = c ? c.z - 0.14 : -Dp / 2 + 0.12;
         yaw = c ? c.yaw : 0;
         if (d.style === 'strip') { x = cx; z = c ? c.z - 0.04 : cz; break; }
+        // Tira bajo el borde posterior del tablero, a lo ancho del escritorio.
+        if (d.style === 'deskstrip') { x = 0; z = -Dp / 2 + 0.012; yaw = 0; w = Math.min(w0, W - 0.1); break; }
         // Barras: una a cada lado detrás de la pantalla (un paquete trae d.n barras).
         const off = Math.min(0.3, (c?.w ?? 0.6) * 0.4);
         z = Math.max(-Dp / 2 + dp / 2 + 0.01, cz);
@@ -372,7 +375,7 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
       }
     }
     // La altura final la fija settleDesk (tapetes apilados).
-    const y = d.kind === 'backlight' ? top + riserH : top + (d.kind === 'keyboard' || d.kind === 'mouse' ? matT : 0);
+    const y = d.kind === 'backlight' && d.style !== 'deskstrip' ? top + riserH : top + (d.kind === 'keyboard' || d.kind === 'mouse' ? matT : 0);
     const a: Acc = { uid: it.uid, d, x, y, z, yaw, w, dp, h, tone: it.tone };
     applyManual(a, it, W, Dp);
     if (d.kind === 'keyboard' && kb && kb.uid === it.uid) kb = a;
@@ -384,7 +387,7 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
 const rad30 = () => Math.PI / 6;
 
 /** Accesorios que ocupan lugar en el tablero (el tapete va debajo y las barras de luz detrás de la pantalla). */
-const SOLID: Product['kind'][] = ['keyboard', 'mouse', 'desklamp', 'organizer', 'plant', 'charger'];
+const SOLID: Product['kind'][] = ['keyboard', 'mouse', 'desklamp', 'organizer', 'plant', 'charger', 'gadget'];
 
 /**
  * Acomoda lo que hay sobre el tablero para que nada se pise:

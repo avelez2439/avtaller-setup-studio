@@ -11,6 +11,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 29 oct | Fase 1 de control: navegación tipo D5 en computador y celular | Hecho |
 | 29 oct | Fase 2: manipulador tipo D5 (piso, muro y escritorio), paneles recortables con acústica y precio por área, tonos por objeto y por acabado | Hecho |
 | 29 oct | Fase 3: convivencia de objetos (reemplazar o conservar, tapetes apilados, accesorios que no se pisan, paneles que no quedan tapados, lámpara de pie sobre pantallas) | Hecho |
+| 29 oct | Perfil "Urbano oscuro" inspirado en @matdilisio: estilo de muros oscuros y nogal, BALOLO, Mode, Stream Deck, Edifier, Hue, plantas de piso | Hecho |
 | Próximo | Fase 4: muros por capas (zócalo, boiserie, paneles). Fase 5: pulido visual | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace; exportar el presupuesto como imagen o PDF | Pendiente |

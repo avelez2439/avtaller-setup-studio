@@ -28,6 +28,7 @@ export const PAINT: Tone[] = [
   { name: 'Verde bosque', c: '#4a5a4a' },
   { name: 'Azul petróleo', c: '#3c5560' },
   { name: 'Grafito', c: '#3b3b38' },
+  { name: 'Verde carbón', c: '#2f3a33' },
 ];
 export const STONE: Tone[] = [
   { name: 'Travertino claro', c: '#d6cab5' },

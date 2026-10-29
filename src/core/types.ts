@@ -7,7 +7,9 @@ export type Kind =
   | 'lightbar' | 'led' | 'ceil' | 'lamp' | 'panel' | 'acport' | 'split' | 'fan'
   | 'ups' | 'tray' | 'tower' | 'shelf' | 'rug' | 'molding'
   // Accesorios sobre el escritorio
-  | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant';
+  | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant' | 'gadget'
+  // Plantas grandes de piso
+  | 'floorplant';
 
 /** Dónde vive el objeto: piso, sobre el escritorio/cockpit, en un muro o en el cielo raso. */
 export type Mount = 'floor' | 'desk' | 'wall' | 'ceiling';
@@ -83,7 +85,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip';
+  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus';
   pw?: number;
   ph?: number;
   // Acústica
@@ -122,7 +124,7 @@ export interface Placed {
   tone2?: string;
 }
 
-export type Profile = 'sim' | 'gamer' | 'office' | 'studio';
+export type Profile = 'sim' | 'gamer' | 'office' | 'studio' | 'moody';
 export interface Room { w: number; l: number; h: number }
 
 /** Acabados de piso disponibles. */

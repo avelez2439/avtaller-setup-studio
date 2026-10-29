@@ -5,7 +5,7 @@ import type { StyleDef } from '../core/types';
 import { DESK_LAMP_BEAM } from '../core/lighting';
 import { box, cyl, glow, pbr, plain, rbox, sphere, tube } from './materials';
 import { M } from './models';
-import { PHOT, spotLm } from './fixtures';
+import { PHOT, pointLm, spotLm } from './fixtures';
 
 /* ------------------------------ Teclados ------------------------------ */
 interface KbLook { body: THREE.Material; key: THREE.Material; accent?: THREE.Material; bodyFrac: number; pitch: number }
@@ -101,7 +101,21 @@ function deskmat(a: Acc, g: THREE.Group) {
 function riser(a: Acc, g: THREE.Group, st: StyleDef) {
   const { w, dp, h } = a;
   const t = 0.018;
-  const wood = a.d.brand === 'AV Taller' ? M.oak(st, w, a.tone) : pbr('wood', '#9b7a58', { rep: [w / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
+  const balolo = a.d.brand === 'BALOLO';
+  const wood = a.d.brand === 'AV Taller' ? M.oak(st, w, a.tone) : balolo ? M.walnut(w, a.tone) : pbr('wood', '#9b7a58', { rep: [w / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
+  if (balolo) {
+    // Bandejas y portalápices en nogal colgados de la rejilla, al frente bajo la repisa.
+    for (const sx of [-1, 1]) {
+      const tx = sx * w * 0.28;
+      rbox(0.2, 0.012, 0.09, 0.003, wood, tx, h - t - 0.03, dp / 2 - 0.06, g);
+      rbox(0.2, 0.022, 0.006, 0.002, wood, tx, h - t - 0.02, dp / 2 - 0.016, g);
+    }
+    cyl(0.03, 0.03, 0.09, wood, w / 2 - 0.12, h + 0.045, dp / 2 - 0.05, g, 24);
+    for (const [px, c] of [[-0.008, '#1b1b1b'], [0.008, '#c9a24a']] as [number, string][]) {
+      const pen = cyl(0.0035, 0.0035, 0.14, plain(c, { rough: 0.3, metal: 0.5 }), w / 2 - 0.12 + px, h + 0.1, dp / 2 - 0.05, g, 10);
+      pen.rotation.z = px * 6;
+    }
+  }
   rbox(w, t, dp, 0.003, wood, 0, h - t / 2, 0, g);
   const legX = a.d.brand === 'Oakywood' ? 0.36 : w / 2 - 0.05;
   for (const sx of [-1, 1]) {
@@ -113,7 +127,21 @@ function riser(a: Acc, g: THREE.Group, st: StyleDef) {
 }
 
 /* ------------------------------ Lámpara de escritorio ------------------------------ */
+/** Hue Go: domo de luz cálida sobre base blanca, luz de acento omnidireccional. */
+function hueGo(a: Acc, g: THREE.Group) {
+  const r = a.w / 2;
+  cyl(r * 0.92, r, a.h * 0.25, plain('#f1f0ec', { rough: 0.4 }), 0, a.h * 0.125, 0, g, 40);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), glow('#ffcf9c', 2.4));
+  dome.scale.y = 0.85;
+  dome.position.y = a.h * 0.25;
+  g.add(dome);
+  const l = pointLm(0xffc890, a.d.lm ?? 300, 4);
+  l.position.set(0, a.h * 0.6, 0);
+  g.add(l);
+}
+
 function desklamp(a: Acc, g: THREE.Group, toward: number) {
+  if (a.d.style === 'go') { hueGo(a, g); return; }
   const H = a.h;
   const reach = Math.min(a.d.reach ?? 0.4, 0.42);
   const arm = new THREE.Group();
@@ -164,6 +192,16 @@ function desklamp(a: Acc, g: THREE.Group, toward: number) {
 function backlight(a: Acc, g: THREE.Group, rig: Rig) {
   const warm = '#ffc48a';
   const lm = a.d.lm ?? 500;
+  if (a.d.style === 'deskstrip') {
+    // Tira bajo el borde posterior del tablero: baña el muro de abajo hacia arriba.
+    box(a.w, 0.008, 0.012, plain('#1b1b1b', { rough: 0.6 }), 0, -0.012, -0.004, g);
+    box(a.w * 0.98, 0.004, 0.003, glow(warm, 3), 0, -0.012, -0.011, g);
+    const l = new THREE.RectAreaLight(warm, (lm / (Math.PI * a.w * 0.05)) * PHOT, a.w, 0.05);
+    l.position.set(0, 0, -0.03);
+    l.rotation.x = 0.35;
+    g.add(l);
+    return;
+  }
   if (a.d.style === 'strip') {
     // Tira en el respaldo de la pantalla central, alumbra el muro.
     const c = rig.panels[Math.floor(rig.panels.length / 2)];
@@ -258,6 +296,37 @@ function plant(a: Acc, g: THREE.Group) {
   }
 }
 
+/** Stream Deck: cuerpo inclinado con 15 teclas iluminadas sobre su base. */
+function streamDeck(a: Acc, g: THREE.Group) {
+  const base = plain('#161616', { rough: 0.5 });
+  rbox(a.w * 0.7, 0.012, a.dp * 0.8, 0.004, base, 0, 0.006, -0.01, g);
+  const body = new THREE.Group();
+  body.position.set(0, 0.04, 0);
+  body.rotation.x = -0.6;
+  g.add(body);
+  rbox(a.w, 0.022, a.dp, 0.008, base, 0, 0, 0, body);
+  const cols = ['#3d5a80', '#d97757', '#788c5d', '#f2e9dc', '#6a9bcc'];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++)
+    rbox(0.016, 0.004, 0.016, 0.002, glow(cols[(r * 5 + c) % cols.length], 0.9), (c - 2) * 0.021, 0.012, (r - 1) * 0.021, body);
+}
+
+/** Soporte de audífonos en nogal con audífonos de diadema. */
+function headphoneStand(a: Acc, g: THREE.Group) {
+  const wal = M.walnut(0.3, a.tone);
+  rbox(a.w, 0.016, a.dp, 0.006, wal, 0, 0.008, 0, g);
+  rbox(0.022, a.h - 0.03, 0.022, 0.004, wal, 0, (a.h - 0.03) / 2 + 0.016, 0, g);
+  rbox(0.1, 0.02, 0.03, 0.008, wal, 0, a.h - 0.01, 0, g);
+  const dark = plain('#1d1d1e', { rough: 0.5 });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 12, 40, Math.PI), dark);
+  band.position.set(0, a.h - 0.08, 0);
+  band.castShadow = true;
+  g.add(band);
+  for (const sx of [-1, 1]) {
+    const cup = cyl(0.045, 0.045, 0.035, M.leather('#242424'), sx * 0.085, a.h - 0.1, 0, g, 28);
+    cup.rotation.z = Math.PI / 2;
+  }
+}
+
 /** Dibuja un accesorio de escritorio en coordenadas locales del anfitrión. */
 export function buildDeskAcc(a: Acc, parent: THREE.Object3D, rig: Rig, st: StyleDef): void {
   const g = new THREE.Group();
@@ -281,6 +350,7 @@ export function buildDeskAcc(a: Acc, parent: THREE.Object3D, rig: Rig, st: Style
     case 'charger': charger(a, g); break;
     case 'organizer': organizer(a, g); break;
     case 'plant': plant(a, g); break;
+    case 'gadget': (a.d.style === 'headphones' ? headphoneStand : streamDeck)(a, g); break;
     default: break;
   }
 }

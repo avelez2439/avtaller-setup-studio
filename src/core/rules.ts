@@ -29,10 +29,10 @@ export const K = {
   /** Paso libre detrás de la silla (m). */
   chairClear: 0.9,
   upsMargin: 1.25,
-  rtTarget: { office: 0.4, studio: 0.4, gamer: 0.5, sim: 0.6 },
+  rtTarget: { office: 0.4, studio: 0.4, moody: 0.4, gamer: 0.5, sim: 0.6 },
   /** Si los graves (125 Hz) reverberan más que esto × el medio, se recomiendan trampas de graves. */
   bassRatio: 1.5,
-  lux: { sim: [100, 300], gamer: [300, 750], office: [300, 750], studio: [300, 750] } as Record<string, [number, number]>,
+  lux: { sim: [100, 300], gamer: [300, 750], office: [300, 750], studio: [300, 750], moody: [300, 750] } as Record<string, [number, number]>,
   /** La fila guía del teclado debe quedar entre 6 cm bajo y 2 cm sobre el codo; hasta 5 cm sobre es advertencia. */
   kbBelowElbow: 0.06,
   kbAboveOk: 0.02,
@@ -180,7 +180,7 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
       const inRange = ch.seatMin == null || ch.seatMax == null || (need >= ch.seatMin - 0.005 && need <= ch.seatMax + 0.005);
       add('ergo-seat', 'Ergonomía', inRange ? 'ok' : 'warn', 'Altura del asiento', `${cm(need)} cm`,
         inRange ? `${ch.brand} se ajusta a la altura requerida.` : `${ch.brand} va de ${cm(ch.seatMin ?? 0)} a ${cm(ch.seatMax ?? 0)} cm; no alcanza ${cm(need)} cm.`);
-      if ((s.profile === 'office' || s.profile === 'studio') && ch.tier !== 'Premium')
+      if ((s.profile === 'office' || s.profile === 'studio' || s.profile === 'moody') && ch.tier !== 'Premium')
         add('ergo-chair', 'Ergonomía', 'warn', 'Silla para jornadas largas', ch.brand, 'Para oficina de jornada completa conviene una silla con más ajustes.');
     }
     if (rig.panels.length) {
@@ -289,7 +289,7 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   const bands = reverbBands(s);
   const rt = midRt(bands);
   const tgt = K.rtTarget[s.profile];
-  const use = s.profile === 'office' || s.profile === 'studio' ? 'llamadas y grabación' : s.profile === 'gamer' ? 'juego y streaming' : 'simracing';
+  const use = s.profile === 'office' || s.profile === 'studio' || s.profile === 'moody' ? 'llamadas y grabación' : s.profile === 'gamer' ? 'juego y streaming' : 'simracing';
   add('rt60', 'Acústica', rt <= tgt ? 'ok' : rt <= tgt * 1.6 ? 'warn' : 'bad', 'Reverberación (RT60)', n1(rt) + ' s',
     `${rt <= tgt ? 'Adecuada para' : 'Alta para'} ${use} (meta ≤ ${n1(tgt)} s a 500–1000 Hz).${rt > tgt ? ' Agrega paneles o un tapete.' : ''}`);
   if (bands[0] > rt * K.bassRatio && bands[0] > tgt)

@@ -373,7 +373,7 @@ syncInputs();
 renderFams(s, actions);
 renderCatalog(s, actions);
 const p0 = store.get('avt-profile') as Profile | null;
-preset(p0 && ['sim', 'gamer', 'office', 'studio'].includes(p0) ? p0 : 'studio');
+preset(p0 && ['sim', 'gamer', 'office', 'studio', 'moody'].includes(p0) ? p0 : 'studio');
 const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();

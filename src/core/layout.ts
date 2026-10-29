@@ -130,6 +130,14 @@ export function place(s: AppState, it: Placed): void {
     case 'tower': if (h) { x = h.x + footprint(h).hw + 0.18; z = h.z - 0.05; } break;
     case 'ups': if (h) { x = h.x + footprint(h).hw + 0.42; z = h.z - 0.1; } break;
     case 'lamp': x = R.w / 2 - 0.35; z = -R.l / 2 + 0.35; break;
+    case 'floorplant': {
+      // En el primer rincón libre: primero los del fondo, luego los del frente.
+      const r = Math.max(d.dims?.[0] ?? 0.5, d.dims?.[1] ?? 0.5) / 2 + 0.03;
+      const spots = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [sx * (R.w / 2 - r), sz * (R.l / 2 - r)]);
+      const free = spots.find(([px, pz]) => { it.x = px; it.z = pz; return !collides(s, it); }) ?? spots[0];
+      [x, z] = free;
+      break;
+    }
     case 'acport': x = R.w / 2 - 0.3; z = 0.5; break;
     case 'fan': x = -R.w / 2 + 0.35; z = -R.l / 2 + 0.35; break;
     case 'rug':

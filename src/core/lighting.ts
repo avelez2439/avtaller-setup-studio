@@ -6,7 +6,7 @@ import type { AppState } from './types';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
 export function reflectance(styleKey: string): number {
-  return ({ roble: 0.5, nordico: 0.55, travertino: 0.52, cal: 0.48, ladrillo: 0.38, minimal: 0.62, motor: 0.18 } as Record<string, number>)[styleKey] ?? 0.45;
+  return ({ roble: 0.5, nordico: 0.55, travertino: 0.52, cal: 0.48, moody: 0.2, ladrillo: 0.38, minimal: 0.62, motor: 0.18 } as Record<string, number>)[styleKey] ?? 0.45;
 }
 
 /** Reflectancia media corregida por el piso elegido (el piso es ≈ 1/4 de la superficie). */
@@ -88,6 +88,9 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       flux += lm * (d.n ?? 1);
     } else if (d.kind === 'lightbar') {
       task = Math.max(task, d.lux ?? 0);
+    } else if (d.kind === 'desklamp' && d.style === 'go') {
+      // Luz de acento: no ilumina la tarea, suma al ambiente.
+      flux += lm;
     } else if (d.kind === 'desklamp') {
       flux += lm * 0.3;
       const a = rig?.acc.find((x) => x.uid === it.uid);

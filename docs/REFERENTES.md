@@ -94,3 +94,23 @@ Siguiente paso: costear la repisa y la bandeja con el esquema de costeo de AV Ta
 - **Acabados reales**: duela de roble con tablas de largo variable y microbisel, espiga húngara, microcemento, travertino, pintura a la cal, piedra almohadillada, ladrillo con despuntes y muro completo de listones. Se eligen por separado en *Piso* y *Muro de fondo*, y cambian el cálculo de acústica y de luz.
 - **Tres estilos nuevos**: Nórdico cálido, Travertino y nogal, y Cal y roble ahumado.
 - **Render más fotográfico**: mapeo tonal AgX, que respeta el color de maderas y piedras con luz cálida.
+
+## 6. Perfil "Urbano oscuro" — inspirado en @matdilisio
+
+[Mattia Di Lisio (@matdilisio)](https://www.instagram.com/matdilisio/) hace videos de setups de escritorio ([YouTube](https://www.youtube.com/@matdilisio)). Su setup más documentado es el *Moody Urban Jungle* de Tenerife, que [BALOLO publicó como caso](https://www.balolo.de/en/blogs/news/moody-urban-jungle-creator-setup-auf-teneriffa-spanien): un cuarto de 1,9 × 3 m con muros oscuros, nogal americano y muchas plantas.
+
+**Cómo se armó.** Desde esta sesión no se pueden abrir Instagram, su web ni la de BALOLO, así que los datos salen de lo que muestran los buscadores sobre esas páginas y su página de enlaces. Las **posiciones** son una interpretación: con dos o tres fotos del setup se ajustan al centímetro.
+
+| Elemento | En su setup (fuente pública) | En el estudio |
+| --- | --- | --- |
+| Muros | Oscuros, para que las pantallas no reflejen; su lista cita la pintura TITAN PRO TP-408 (color sin confirmar) | Pintura mate verde carbón `#2f3a33` |
+| Escritorio | [BALOLO Desk Cockpit](https://www.balolo.de/en/products/desk-cockpit) en nogal americano, 160 × 80 cm, marco LINAK | `desk-balolo` (rango de altura estimado) |
+| Repisa | BALOLO Setup Cockpit en nogal con bandejas y portalápices | `riser-balolo` (medidas estimadas) |
+| Pantallas | Apple Studio Display y LG UltraGear | `mon-studio` + `mon-27` (LG 27GP850 UltraGear) |
+| Luz | BenQ ScreenBar Halo; Philips Hue (tira, Go) y WiZ | `bar-halo`, `hue-desk` (tira detrás del escritorio), `hue-go` |
+| Periféricos | Teclado mecánico Mode, MX Master 3S, Stream Deck MK.2 | `kb-mode`, `ms-mx3s`, `gd-streamdeck` |
+| Audio | Parlantes Edifier, soportes y soporte de audífonos en nogal | `spk-edifier` (MR4, estimado), `gd-headphones` |
+| Carga | Nomad Stand One Max | `chg-nomad` |
+| Plantas | "Urban jungle": plantas grandes y de escritorio | Monstera y ficus lyrata en los rincones, planta en el escritorio |
+
+**Lo que muestra la validación** en este perfil: la reverberación sale alta (≈ 0,9 s), porque es un cuarto pequeño de superficies duras. Se corrige con un panel de listones o espuma detrás de la silla, que además encaja con la estética.

@@ -373,7 +373,10 @@ export class Viewer {
     // Ventana imaginaria a la derecha: luz cálida que entra en diagonal.
     this.sun.position.set(R.w / 2 + 2.5, R.h + 1.6, R.l * 0.3);
     this.sun.target.position.set(-0.4, 0, -0.3);
-    this.hemi.intensity = st.key === 'motor' ? 0.55 : 0.8;
+    // Ambientes oscuros: menos luz de relleno para que manden las luces cálidas.
+    const moody = st.key === 'moody';
+    this.hemi.intensity = moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8;
+    this.scene.environmentIntensity = moody ? 0.32 : 0.55;
     const sizeShadow = s.quality === 'alta' ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== sizeShadow) { this.sun.shadow.mapSize.set(sizeShadow, sizeShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
 

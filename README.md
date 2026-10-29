@@ -4,6 +4,12 @@ Configurador 3D en el navegador para diseñar espacios de **simracing**, **gamer
 
 El configurador es también un embudo comercial: muestra en cada setup qué parte del presupuesto es producto fabricado por AV Taller (escritorios, cockpits, muros de listones, bibliotecas, boiserie).
 
+![Vista del piloto: triple pantalla, volante y pedalera](docs/img/vista-piloto.png)
+
+| Oficina | Gamer |
+| --- | --- |
+| ![Perfil oficina](docs/img/oficina.png) | ![Perfil gamer](docs/img/gamer.png) |
+
 ## Qué hace hoy
 
 **Gráficos**

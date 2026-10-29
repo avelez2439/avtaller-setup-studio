@@ -109,6 +109,17 @@ export interface Placed {
   w?: number;
   /** Largo dibujado en el muro (lo calcula la escena). */
   len?: number;
+  /** Accesorio de escritorio movido a mano: posición local sobre el tablero (m) y giro (°). */
+  lx?: number;
+  lz?: number;
+  lrot?: number;
+  /** Panel de muro recortado: ancho, alto y altura del borde inferior (m). */
+  pw?: number;
+  ph?: number;
+  y?: number;
+  /** Tono elegido (color principal y secundario, p. ej. madera y fieltro). */
+  tone?: string;
+  tone2?: string;
 }
 
 export type Profile = 'sim' | 'gamer' | 'office' | 'studio';
@@ -154,6 +165,10 @@ export interface AppState {
   /** Acabados elegidos por el usuario; vacío = los del estilo. */
   floor?: FloorKind;
   accent?: AccentKind;
+  /** Tonos de piso, muro de fondo y muros laterales; vacío = los del estilo. */
+  floorTone?: string;
+  accentTone?: string;
+  wallTone?: string;
 }
 
 export type Status = 'ok' | 'warn' | 'bad' | 'info';

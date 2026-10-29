@@ -26,6 +26,9 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - **Celular como juego**: 3D a pantalla completa, barra inferior (Catálogo, Espacio, Validar, Presupuesto) con hojas deslizables, barra de acciones del objeto seleccionado (girar 15°, mover con flechas de 5 cm que repiten al mantener, ficha, quitar), vibración al tocar, aviso al agregar y guía de gestos la primera vez.
 - **Navegación tipo D5 Render.** Computador: clic izquierdo selecciona y arrastra; clic derecho orbita alrededor del punto bajo el cursor (se marca en pantalla); rueda acerca hacia el cursor sin tope; botón central desplaza; clic derecho + W A S D vuela (Q/E bajar y subir, Mayús rápido, rueda cambia la velocidad); F o doble clic enfoca el objeto. Celular: un dedo orbita alrededor del punto tocado, dos dedos desplazan y el pellizco acerca hacia el centro de los dedos; doble toque enfoca. Las vistas cambian con transición suave y la cámara se queda donde el usuario la deja.
 - En pantalla táctil el primer toque selecciona y el arrastre posterior mueve: así no se corren muebles por accidente.
+- **Manipulador tipo D5** sobre el objeto seleccionado: flechas por eje, disco para mover libre y anillo para girar (imán de 5 cm y 15°). Funciona en el piso, en los muros (a lo largo y en altura) y **sobre el escritorio**: teclado, mouse, tapete, lámpara, planta y demás accesorios se mueven y giran a mano, con botón para volver a la posición ergonómica. Una etiqueta muestra la medida mientras se arrastra.
+- **Paneles recortables**: arrastrando sus bordes o escribiendo ancho, alto y altura desde el piso. Los de listones se cortan en módulos de 4 cm; el área recalcula la acústica y el precio (a medida en proporción, de tienda por paquetes).
+- **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
 - Modo de calidad rápida para celulares.
 
 **Precisión**

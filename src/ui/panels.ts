@@ -1,7 +1,9 @@
 import { CATALOG, FAMS, product } from '../data/catalog';
 import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
-import { canRotate, wallGaps } from '../core/layout';
+import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
+import { itemPrice, panelBox } from '../core/walls';
+import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
 
@@ -27,7 +29,24 @@ export interface UiActions {
   details(): void;
   /** Centra la cámara en el objeto. */
   focus(uid: number): void;
+  /** Devuelve un accesorio de escritorio a su posición ergonómica. */
+  resetAcc(uid: number): void;
+  /** Tono del objeto (vacío vuelve al de referencia). */
+  setTone(uid: number, key: 'tone' | 'tone2', c: string): void;
+  /** Recorta un panel de muro: ancho, alto y altura del borde inferior (m). */
+  setPanel(uid: number, pw: number, ph: number, y: number): void;
+  /** Tono de piso, muro de fondo o muros laterales. */
+  setFinishTone(part: 'floorTone' | 'accentTone' | 'wallTone', c: string): void;
 }
+
+/** Fila de muestras de color; la primera ("Ref.") vuelve al tono del estilo o del catálogo. */
+function swatches(list: Tone[], cur: string | undefined, attr: string): string {
+  return `<div class="tones">
+    <button class="tn ref" ${attr} data-c="" aria-pressed="${!cur}" title="Tono de referencia">Ref.</button>
+    ${list.map((t) => `<button class="tn" ${attr} data-c="${t.c}" aria-pressed="${cur === t.c}" title="${esc(t.name)}" style="--c:${t.c}"><i></i></button>`).join('')}
+  </div>`;
+}
+const toneName = (list: Tone[], c?: string) => list.find((t) => t.c === c)?.name ?? 'de referencia';
 
 const tierCls = (t: Tier) => (t === 'AV Taller' ? 'tier avt' : 'tier');
 
@@ -47,6 +66,16 @@ export function renderStyles(s: AppState, a: UiActions) {
   fA.innerHTML = opts(ACCENTS, st.accent, s.accent);
   fF.onchange = () => a.setFinish('floor', fF.value);
   fA.onchange = () => a.setFinish('accent', fA.value);
+  // Tonos de piso, muro de fondo y muros laterales
+  const floorK = s.floor ?? st.floor;
+  const accK = s.accent ?? st.accent;
+  const ft = floorTones(floorK);
+  const at = accentTones(accK);
+  $('fTones').innerHTML =
+    (ft.length ? `<div class="tl">Tono del piso · <em>${esc(toneName(ft, s.floorTone))}</em></div>${swatches(ft, s.floorTone, 'data-p="floorTone"')}` : '') +
+    (at.length && accK !== 'plain' ? `<div class="tl">Tono del muro de fondo · <em>${esc(toneName(at, s.accentTone))}</em></div>${swatches(at, s.accentTone, 'data-p="accentTone"')}` : '') +
+    `<div class="tl">Pintura de muros · <em>${esc(toneName(PAINT, s.wallTone))}</em></div>${swatches(PAINT, s.wallTone, 'data-p="wallTone"')}`;
+  $('fTones').querySelectorAll<HTMLButtonElement>('.tn').forEach((b) => (b.onclick = () => a.setFinishTone(b.dataset.p as 'floorTone', b.dataset.c ?? '')));
 }
 
 export function renderFams(s: AppState, a: UiActions) {
@@ -89,23 +118,38 @@ export function renderSelection(s: AppState, a: UiActions) {
   const it = s.items.find((i) => i.uid === s.sel);
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
-  const where = d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + (it.wall === 'back' ? 'de fondo' : 'lateral') : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
+  const acc = isDeskAcc(it);
+  const where = acc ? (it.lx != null || it.lrot != null ? 'Sobre el escritorio, ubicado a mano' : 'Sobre el escritorio, en su posición ergonómica') : d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + (it.wall === 'back' ? 'de fondo' : 'lateral') : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
   const rot = canRotate(it);
   const floor = d.mount === 'floor';
   const g = floor ? wallGaps(s, it) : null;
   const dims = d.dims ? `${Math.round(d.dims[0] * 100)} × ${Math.round(d.dims[1] * 100)} × ${Math.round(d.dims[2] * 100)} cm · ` : '';
   el.hidden = false;
   el.innerHTML = `<div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
-    <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, d)}</div>
+    <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, { price: itemPrice(s, it), est: d.est })}</div>
+    ${panelHtml(s, it)}
+    ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
     ${floor && g ? `<div class="posgrid">
       <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
       <div class="field"><label for="pB">A muro fondo (cm)</label><input id="pB" type="number" step="1" value="${Math.round(g.back * 100)}"></div>
       <div class="field"><label for="pR">Giro (°)</label><input id="pR" type="number" step="${s.snap ? 15 : 1}" value="${Math.round(it.rot)}"></div>
     </div>` : ''}
     <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : 'Girar 90°'}</button>` : ''}
+    ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Volver a la posición ergonómica</button>' : ''}
     <button class="btn danger" id="sDel">Quitar</button></div>`;
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
+  el.querySelector<HTMLButtonElement>('#sReset')?.addEventListener('click', () => a.resetAcc(it.uid));
+  el.querySelectorAll<HTMLButtonElement>('.tn[data-k]').forEach((b) => (b.onclick = () => a.setTone(it.uid, b.dataset.k as 'tone', b.dataset.c ?? '')));
+  if (d.kind === 'panel') {
+    const apply = () => {
+      const v = (id: string) => parseFloat(($(id) as HTMLInputElement).value) / 100;
+      const [pw, ph, y] = [v('pnW'), v('pnH'), v('pnY')];
+      if ([pw, ph, y].some((x) => Number.isNaN(x))) return;
+      a.setPanel(it.uid, pw, ph, y);
+    };
+    ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
+  }
   if (floor && g) {
     const apply = () => {
       const L = parseFloat(($('pL') as HTMLInputElement).value) / 100;
@@ -144,11 +188,11 @@ export function renderBudget(s: AppState) {
   $('shareBar').style.width = avtShare * 100 + '%';
   let h = '';
   (Object.keys(FAMS) as FamKey[]).forEach((f) => {
-    const ls = lines.filter((d) => d.fam === f);
+    const ls = lines.filter((l) => l.d.fam === f);
     if (!ls.length) return;
-    const sub = ls.reduce((t, d) => t + d.price, 0);
+    const sub = ls.reduce((t, l) => t + l.price, 0);
     h += `<tr class="fh"><td>${FAMS[f]}</td><td class="n">${money(s, sub)}</td></tr>`;
-    ls.forEach((d) => (h += `<tr><td>${esc(d.name)}<br><span class="note">${esc(d.brand)}</span></td><td class="n">${priceText(s, d)}</td></tr>`));
+    ls.forEach((l) => (h += `<tr><td>${esc(l.d.name)}<br><span class="note">${esc(l.d.brand)}${l.note ? ' · ' + esc(l.note) : ''}</span></td><td class="n">${priceText(s, l)}</td></tr>`));
   });
   h += `<tr class="tot"><td>Total</td><td class="n">${money(s, total)}</td></tr>`;
   $('bud').innerHTML = h;
@@ -156,7 +200,7 @@ export function renderBudget(s: AppState) {
 
 export function budgetText(s: AppState): string {
   const { lines, total } = budget(s);
-  return [`Setup AV Taller — perfil ${PROFILE_NAMES[s.profile]}`, ...lines.map((d) => `- ${d.name} (${d.brand}): ${priceText(s, d)}`), `Total: ${money(s, total)}`].join('\n');
+  return [`Setup AV Taller — perfil ${PROFILE_NAMES[s.profile]}`, ...lines.map((l) => `- ${l.d.name} (${l.d.brand}${l.note ? ', ' + l.note : ''}): ${priceText(s, l)}`), `Total: ${money(s, total)}`].join('\n');
 }
 
 export function renderKpis(s: AppState, rules: Rule[], m: Metrics, a: UiActions) {
@@ -205,7 +249,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
   actKey = key;
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
-  const floor = d.mount === 'floor';
+  const floor = d.mount === 'floor' || isDeskAcc(it);
   const wall = d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding';
   el.hidden = false;
   el.innerHTML = `<div class="ab-head"><b>${esc(d.name)}</b><span>${esc(d.brand)} · ${priceText(s, d)}</span></div>
@@ -246,5 +290,19 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
   });
+}
+
+/** Campos para recortar un panel de muro: ancho, alto y altura desde el piso. */
+function panelHtml(s: AppState, it: AppState['items'][number]): string {
+  const d = product(it.id);
+  if (d.kind !== 'panel') return '';
+  const b = panelBox(s, it);
+  const slat = d.style === 'slat';
+  return `<div class="posgrid">
+      <div class="field"><label for="pnW">Ancho (cm)</label><input id="pnW" type="number" step="${slat ? 4 : 5}" min="20" value="${Math.round(b.pw * 100)}"></div>
+      <div class="field"><label for="pnH">Alto (cm)</label><input id="pnH" type="number" step="5" min="20" value="${Math.round(b.ph * 100)}"></div>
+      <div class="field"><label for="pnY">Desde el piso (cm)</label><input id="pnY" type="number" step="5" min="0" value="${Math.round(b.y0 * 100)}"></div>
+    </div>
+    <div class="note">${n1(b.area)} m² · ${slat ? 'se corta en módulos de 4 cm (listón + junta)' : 'arrastra los bordes del panel para recortarlo'}${d.area && d.brand !== 'AV Taller' ? ` · ${Math.max(1, Math.ceil(b.area / d.area - 1e-6))} paquete(s) de ${n1(d.area)} m²` : ''}</div>`;
 }
 

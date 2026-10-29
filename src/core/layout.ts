@@ -2,6 +2,7 @@ import { product } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { aabbHalf, corners, norm360, overlap, toLocal, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
+import { DESK_ACC } from './rig';
 
 export function dimsOf(it: Placed): [number, number, number] {
   return product(it.id).dims ?? [0.1, 0.1, 0.1];
@@ -132,16 +133,33 @@ export function removeItem(s: AppState, uid: number): void {
   if (s.sel === uid) s.sel = null;
 }
 
+/** Accesorio que va sobre el tablero y se puede mover a mano. */
+export const isDeskAcc = (it: Placed) => { const d = product(it.id); return d.mount === 'desk' && DESK_ACC.includes(d.kind); };
+
 export function canRotate(it: Placed): boolean {
   const d = product(it.id);
-  return d.mount === 'floor' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+  return d.mount === 'floor' || isDeskAcc(it) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
 }
 
-/** Gira 90° un objeto de piso o lo pasa al otro muro. */
+/** Gira 90° un objeto de piso o de escritorio, o pasa al otro muro uno de pared. */
 export function rotateItem(s: AppState, it: Placed): void {
   const d = product(it.id);
   if (d.mount === 'wall') { it.wall = it.wall === 'back' ? 'left' : 'back'; it.w = 0; }
-  else if (d.mount === 'floor') setRotation(s, it, it.rot + 90);
+  else turnItem(s, it, 90);
+}
+
+/** Gira los grados indicados un objeto de piso o un accesorio de escritorio. */
+export function turnItem(s: AppState, it: Placed, deg: number): void {
+  const d = product(it.id);
+  if (d.mount === 'floor') setRotation(s, it, it.rot + deg);
+  else if (isDeskAcc(it)) it.lrot = norm360((it.lrot ?? 0) + deg);
+}
+
+/** Devuelve el accesorio a la posición que le da la regla ergonómica. */
+export function resetDeskAcc(it: Placed): void {
+  delete it.lx;
+  delete it.lz;
+  delete it.lrot;
 }
 
 export function setRotation(s: AppState, it: Placed, degrees: number): void {
@@ -160,8 +178,7 @@ export function loadPreset(s: AppState, p: Profile): void {
   const P = PRESETS[p];
   s.profile = p;
   s.style = P.style;
-  s.floor = undefined;
-  s.accent = undefined;
+  s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = undefined;
   s.room = { ...P.room };
   s.items = [];
   s.sel = null;

@@ -1,5 +1,7 @@
 import './styles.css';
-import { addItem, clampIn, collides, footprint, loadPreset, newState, removeItem, rotateItem, setPosition, setRotation } from './core/layout';
+import { addItem, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setRotation, turnItem } from './core/layout';
+import { clampAlong, panelBox } from './core/walls';
+import { computeRig } from './core/rig';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
@@ -58,7 +60,8 @@ const actions: UiActions = {
   turn(uid, d) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
-    setRotation(s, it, it.rot + d);
+    if (isDeskAcc(it) && it.lx == null) pinDeskAcc(it);
+    turnItem(s, it, d);
     refresh();
     buzz(8);
   },
@@ -74,15 +77,48 @@ const actions: UiActions = {
       it.x += dx;
       it.z += dz;
       clampIn(s, it);
+    } else if (isDeskAcc(it)) {
+      // Sobre el escritorio: pasos de 1 cm en los ejes del cuarto, llevados a los del tablero.
+      pinDeskAcc(it);
+      const host = computeRig(s)?.host;
+      const r = ((host?.rot ?? 0) * Math.PI) / 180;
+      const k = 0.01 / step;
+      it.lx = (it.lx ?? 0) + (dx * Math.cos(r) - dz * Math.sin(r)) * k;
+      it.lz = (it.lz ?? 0) + (dx * Math.sin(r) + dz * Math.cos(r)) * k;
     } else if (d.mount === 'wall') {
-      const along = it.wall === 'back' ? s.room.w : s.room.l;
-      const half = along / 2 - (it.len ?? 0.5) / 2 - 0.05;
-      it.w = Math.max(-half, Math.min(half, (it.w ?? 0) + (it.wall === 'back' ? dx : -dz)));
+      // En el muro izquierdo, w crece hacia +z.
+      const len = d.kind === 'panel' ? panelBox(s, it).pw : it.len ?? 0.5;
+      it.w = clampAlong(s, it, (it.w ?? 0) + (it.wall === 'back' ? dx : dz), len);
     }
     refresh();
     buzz(collides(s, it) ? 35 : 5);
   },
   details() { document.body.classList.toggle('details'); },
+  resetAcc(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    resetDeskAcc(it);
+    refresh();
+  },
+  setTone(uid, key, c) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    if (c) it[key] = c; else delete it[key];
+    refresh();
+  },
+  setPanel(uid, pw, ph, y) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    Object.assign(it, { pw, ph, y });
+    const b = panelBox(s, it);
+    Object.assign(it, { pw: b.pw, ph: b.ph, y: b.y0 });
+    it.w = clampAlong(s, it, it.w ?? 0, b.pw);
+    refresh();
+  },
+  setFinishTone(part, c) {
+    s[part] = c || undefined;
+    refresh();
+  },
   focus(uid) { viewer.focus(uid); },
   rotate(uid) { const it = s.items.find((i) => i.uid === uid); if (it) { rotateItem(s, it); refresh(); } },
   place(uid, fromLeft, fromBack, rot) {
@@ -94,10 +130,11 @@ const actions: UiActions = {
     setPosition(s, it, fromLeft + f.hw, fromBack + f.hd);
     refresh();
   },
-  setStyle(key) { s.style = key; s.floor = undefined; s.accent = undefined; refresh(); },
+  setStyle(key) { s.style = key; s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = undefined; refresh(); },
   setFinish(part, value) {
-    if (part === 'floor') s.floor = (value || undefined) as AppState['floor'];
-    else s.accent = (value || undefined) as AppState['accent'];
+    // Al cambiar el tipo de acabado, vuelve al tono de referencia de ese acabado.
+    if (part === 'floor') { s.floor = (value || undefined) as AppState['floor']; s.floorTone = undefined; }
+    else { s.accent = (value || undefined) as AppState['accent']; s.accentTone = undefined; }
     refresh();
   },
   setFam(f) { s.fam = f; renderFams(s, actions); renderCatalog(s, actions); },
@@ -115,6 +152,13 @@ const actions: UiActions = {
   },
 };
 
+/** Fija la posición actual (la ergonómica) de un accesorio antes de moverlo a mano. */
+function pinDeskAcc(it: AppState['items'][number]) {
+  if (it.lx != null) return;
+  const a = computeRig(s)?.acc.find((x) => x.uid === it.uid);
+  if (a) Object.assign(it, { lx: a.x, lz: a.z });
+}
+
 const viewer = new Viewer($('view'), s, {
   select(uid) {
     s.sel = uid;
@@ -122,6 +166,7 @@ const viewer = new Viewer($('view'), s, {
     viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
   },
   moved() { refresh(); },
+  live() { refresh(); },
 });
 
 function themeBg() {
@@ -300,3 +345,7 @@ preset(p0 && ['sim', 'gamer', 'office', 'studio'].includes(p0) ? p0 : 'studio');
 const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();
+
+// Solo en desarrollo: acceso para pruebas automáticas del manipulador.
+if (import.meta.env.DEV) Object.assign(window, { __avt: { s, viewer, computeRig } });
+

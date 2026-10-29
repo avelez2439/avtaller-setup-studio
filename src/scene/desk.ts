@@ -87,12 +87,12 @@ function mouse(a: Acc, g: THREE.Group) {
 function deskmat(a: Acc, g: THREE.Group) {
   const { w, dp, h } = a;
   if (a.d.brand === 'Orbitkey') {
-    rbox(w, h, dp, 0.012, pbr('leather', '#2f2c29', { rep: [w * 5, dp * 5], rough: 1, normal: 0.3, clearcoat: 0.05 }), 0, h / 2, 0, g);
+    rbox(w, h, dp, 0.012, pbr('leather', a.tone ?? '#2f2c29', { rep: [w * 5, dp * 5], rough: 1, normal: 0.3, clearcoat: 0.05 }), 0, h / 2, 0, g);
   } else if (a.d.brand === 'Oakywood') {
     rbox(w, h * 0.35, dp, 0.01, pbr('felt', '#b0875c', { rep: [w * 4, dp * 4], rough: 1, normal: 0.6 }), 0, h * 0.175, 0, g);
-    rbox(w - 0.002, h * 0.65, dp - 0.002, 0.01, pbr('felt', '#5e5d5b', { rep: [w * 8, dp * 8], rough: 1, normal: 0.35, sheen: 0.5 }), 0, h * 0.35 + h * 0.325, 0, g);
+    rbox(w - 0.002, h * 0.65, dp - 0.002, 0.01, pbr('felt', a.tone ?? '#5e5d5b', { rep: [w * 8, dp * 8], rough: 1, normal: 0.35, sheen: 0.5 }), 0, h * 0.35 + h * 0.325, 0, g);
   } else {
-    rbox(w, h, dp, 0.012, pbr('felt', '#47474a', { rep: [w * 8, dp * 8], rough: 1, normal: 0.35, sheen: 0.5 }), 0, h / 2, 0, g);
+    rbox(w, h, dp, 0.012, pbr('felt', a.tone ?? '#47474a', { rep: [w * 8, dp * 8], rough: 1, normal: 0.35, sheen: 0.5 }), 0, h / 2, 0, g);
   }
   g.children.forEach((c) => (c.castShadow = false));
 }
@@ -101,7 +101,7 @@ function deskmat(a: Acc, g: THREE.Group) {
 function riser(a: Acc, g: THREE.Group, st: StyleDef) {
   const { w, dp, h } = a;
   const t = 0.018;
-  const wood = a.d.brand === 'AV Taller' ? M.oak(st, w) : pbr('wood', '#9b7a58', { rep: [w / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
+  const wood = a.d.brand === 'AV Taller' ? M.oak(st, w, a.tone) : pbr('wood', '#9b7a58', { rep: [w / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
   rbox(w, t, dp, 0.003, wood, 0, h - t / 2, 0, g);
   const legX = a.d.brand === 'Oakywood' ? 0.36 : w / 2 - 0.05;
   for (const sx of [-1, 1]) {
@@ -215,7 +215,7 @@ function organizer(a: Acc, g: THREE.Group) {
     box(w * 0.3, 0.001, dp * 0.6, plain('#2c2c2e', { rough: 0.9 }), w * 0.28, h + 0.0005, 0, g);
     return;
   }
-  const wal = M.walnut(w);
+  const wal = M.walnut(w, a.tone);
   const t = 0.008;
   rbox(w, 0.006, dp, 0.002, wal, 0, 0.003, 0, g);
   rbox(w, h, t, 0.002, wal, 0, h / 2, -dp / 2 + t / 2, g);

@@ -4,6 +4,9 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
+import { itemPrice, panelBox, SLAT_MODULE } from './walls';
+import { resetDeskAcc, turnItem } from './layout';
+import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, workLux } from './lighting';
 import { finishesOf, styleOf } from '../data/styles';
 import { product } from '../data/catalog';
@@ -258,3 +261,98 @@ describe('acabados', () => {
     expect(s.floor).toBeUndefined();
   });
 });
+
+describe('paneles recortables', () => {
+  it('el panel se limita al muro y conserva el catálogo si no se recorta', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-tonor');
+    const d = product('acu-tonor');
+    expect(panelBox(s, p).pw).toBeCloseTo(d.pw!, 6);
+    p.pw = 20;
+    p.ph = 20;
+    const b = panelBox(s, p);
+    expect(b.pw).toBeLessThanOrEqual(s.room.l - 0.1 + 1e-9);
+    expect(b.y0 + b.ph).toBeLessThanOrEqual(s.room.h - 0.02 + 1e-9);
+  });
+  it('el muro de listones se corta en módulos de listón y junta', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-avt');
+    p.pw = 1.23;
+    expect(panelBox(s, p).pw / SLAT_MODULE).toBeCloseTo(Math.round(1.23 / SLAT_MODULE), 9);
+  });
+  it('el precio sigue el área: a medida en proporción, de tienda por paquetes', () => {
+    const s = newState();
+    const avt = addItem(s, 'acu-avt');
+    const d = product('acu-avt');
+    avt.pw = 1.2; avt.ph = 2.5;
+    expect(itemPrice(s, avt)).toBeCloseTo((d.price * panelBox(s, avt).area) / d.area!, 6);
+    const foam = addItem(s, 'acu-foam');
+    const f = product('acu-foam');
+    foam.pw = 3; foam.ph = 2.2;
+    expect(itemPrice(s, foam)).toBeCloseTo(f.price * Math.ceil(panelBox(s, foam).area / f.area!), 6);
+  });
+  it('un panel más grande absorbe más y baja la reverberación', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-tonor');
+    const small = reverb(s);
+    p.pw = 2.4;
+    expect(reverb(s)).toBeLessThan(small);
+  });
+});
+
+describe('accesorios movidos a mano', () => {
+  it('el teclado se mueve sobre el tablero y no se sale de él', () => {
+    const s = deskWith('desk-avt', 'kb-mxkeys', 'ms-mx3s');
+    const kb = s.items.find((i) => i.id === 'kb-mxkeys')!;
+    kb.lx = 5;
+    kb.lz = 0;
+    const rig = computeRig(s)!;
+    const a = rig.acc.find((x) => x.d.kind === 'keyboard')!;
+    expect(a.manual).toBe(true);
+    expect(a.x + a.w / 2).toBeCloseTo(product('desk-avt').dims![0] / 2, 6);
+    // El mouse sigue al teclado.
+    const m = rig.acc.find((x) => x.d.kind === 'mouse')!;
+    expect(m.x - m.w / 2 - (a.x + a.w / 2)).toBeCloseTo(ERGO.mouseGap, 6);
+  });
+  it('se puede girar y volver a la posición ergonómica', () => {
+    const s = deskWith('desk-avt', 'plant-desk');
+    const pl = s.items.find((i) => i.id === 'plant-desk')!;
+    const auto = computeRig(s)!.acc[0];
+    turnItem(s, pl, 30);
+    expect(computeRig(s)!.acc[0].yaw).toBeCloseTo(Math.PI / 6, 9);
+    pl.lx = 0; pl.lz = 0;
+    resetDeskAcc(pl);
+    const back = computeRig(s)!.acc[0];
+    expect(back.x).toBeCloseTo(auto.x, 9);
+    expect(back.yaw).toBe(0);
+  });
+  it('avisa si el teclado queda muy al borde', () => {
+    const s = deskWith('desk-avt', 'kb-mxkeys');
+    const kb = s.items.find((i) => i.id === 'kb-mxkeys')!;
+    kb.lx = 0;
+    kb.lz = 1;
+    expect(rule(s, 'kb-edge')?.status).toBe('warn');
+    kb.lz = product('desk-avt').dims![1] / 2 - 0.1 - product('kb-mxkeys').dims![1] / 2;
+    expect(rule(s, 'kb-edge')?.status).toBe('ok');
+  });
+});
+
+describe('tonos', () => {
+  it('el tono elegido reemplaza el del estilo y el piso vuelve al de referencia sin tono', () => {
+    const s = newState();
+    s.style = 'nordico';
+    const base = finishesOf(s).floorC;
+    s.floorTone = WOOD[4].c;
+    expect(finishesOf(s).floorC).toBe(WOOD[4].c);
+    s.floorTone = undefined;
+    expect(finishesOf(s).floorC).toBe(base);
+  });
+  it('la pintura de muros cambia el acabado liso', () => {
+    const s = newState();
+    s.style = 'minimal';
+    s.wallTone = '#3c5560';
+    expect(finishesOf(s).wallC).toBe('#3c5560');
+    expect(finishesOf(s).accentC).toBe('#3c5560');
+  });
+});
+

@@ -59,6 +59,9 @@ export interface Acc {
   w: number;
   dp: number;
   h: number;
+  /** Movido a mano por el usuario (no por la regla ergonómica). */
+  manual?: boolean;
+  tone?: string;
 }
 
 export interface Panel {
@@ -259,6 +262,25 @@ export function computeRig(s: AppState): Rig | null {
   };
 }
 
+/**
+ * Posición elegida por el usuario: reemplaza la de la regla ergonómica.
+ * El accesorio no se sale del tablero (su huella girada queda dentro).
+ */
+function applyManual(a: Acc, it: Placed, W: number, Dp: number) {
+  if (it.lrot != null) a.yaw = (it.lrot * Math.PI) / 180;
+  if (it.lx == null && it.lz == null) return;
+  const c = Math.abs(Math.cos(a.yaw));
+  const s = Math.abs(Math.sin(a.yaw));
+  const hw = (a.w * c + a.dp * s) / 2;
+  const hd = (a.w * s + a.dp * c) / 2;
+  a.x = Math.max(-W / 2 + hw, Math.min(W / 2 - hw, it.lx ?? a.x));
+  a.z = Math.max(-Dp / 2 + hd, Math.min(Dp / 2 - hd, it.lz ?? a.z));
+  a.manual = true;
+}
+
+/** Accesorios que se ubican sobre el tablero (y se pueden mover a mano), en orden de ubicación. */
+export const DESK_ACC: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger'];
+
 type Slot = 'BL' | 'BR' | 'FR' | 'FL';
 /** Rincones preferidos por tipo de accesorio, en orden. */
 const SLOT_PREF: Partial<Record<Product['kind'], Slot[]>> = {
@@ -280,7 +302,7 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
   const used = new Set<Slot>();
   let kb: Acc | null = null;
   const surf = (k: Product['kind']) => (k === 'keyboard' || k === 'mouse' ? top + matT : top);
-  const order: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger'];
+  const order = DESK_ACC;
   const items = att
     .map((it) => ({ it, d: product(it.id) }))
     .filter((o) => order.includes(o.d.kind))
@@ -310,7 +332,7 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
         kb = kb ?? { uid: it.uid, d, x, y: 0, z, yaw, w, dp, h };
         break;
       case 'mouse':
-        x = (kb ? kb.w / 2 : 0.2) + ERGO.mouseGap + w / 2 + n * (w + 0.04);
+        x = (kb ? kb.x + kb.w / 2 : 0.2) + ERGO.mouseGap + w / 2 + n * (w + 0.04);
         z = kb ? kb.z : front - ERGO.kbFromEdge - dp / 2;
         break;
       case 'backlight': {
@@ -324,7 +346,12 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
         const off = Math.min(0.3, (c?.w ?? 0.6) * 0.4);
         z = Math.max(-Dp / 2 + dp / 2 + 0.01, cz);
         const y = top + riserH;
-        for (let k = 0; k < (d.n ?? 1); k++) out.push({ uid: it.uid, d, x: cx + (k % 2 ? 1 : -1) * off * (1 + Math.floor(k / 2) * 0.6), y, z, yaw, w, dp, h });
+        // Movidas a mano, las barras conservan su separación alrededor del nuevo centro.
+        const c0 = { x: it.lx ?? cx, z: it.lz ?? z };
+        for (let k = 0; k < (d.n ?? 1); k++) {
+          const b: Acc = { uid: it.uid, d, x: c0.x + (k % 2 ? 1 : -1) * off * (1 + Math.floor(k / 2) * 0.6), y, z: c0.z, yaw: it.lrot != null ? (it.lrot * Math.PI) / 180 : yaw, w, dp, h, tone: it.tone, manual: it.lx != null };
+          out.push(b);
+        }
         continue;
       }
       default: {
@@ -340,7 +367,8 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
       }
     }
     const y = d.kind === 'backlight' ? top + riserH : surf(d.kind);
-    const a: Acc = { uid: it.uid, d, x, y, z, yaw, w, dp, h };
+    const a: Acc = { uid: it.uid, d, x, y, z, yaw, w, dp, h, tone: it.tone };
+    applyManual(a, it, W, Dp);
     if (d.kind === 'keyboard' && kb && kb.uid === it.uid) kb = a;
     out.push(a);
   }

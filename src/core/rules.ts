@@ -5,6 +5,7 @@ import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig'
 import { midRt, reverbBands } from './acoustics';
 import { workLux } from './lighting';
 import { n0, n1 } from './format';
+import { itemPrice, panelBox } from './walls';
 import type { AppState, Metrics, Product, Rule, Status } from './types';
 
 /**
@@ -37,6 +38,9 @@ export const K = {
   kbAboveWarn: 0.05,
   /** Iluminancia objetivo de trabajo en pantalla (lux) al regular la luz de tarea. */
   luxGoal: 500,
+  /** Distancia recomendada del teclado al borde del escritorio (m). */
+  kbEdgeMin: 0.05,
+  kbEdgeMax: 0.2,
   /** Margen de carga en repisas de monitor. */
   riserUse: 0.8,
 };
@@ -185,6 +189,17 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
           : dk > 0 ? `La fila guía queda ${cm(dk)} cm alta: baja el escritorio, sube la silla o usa un teclado más delgado.`
             : 'El teclado queda bajo; sube el escritorio o baja la silla.');
     }
+    // Teclado movido a mano: debe quedar espacio para apoyar las muñecas, sin alejarse del borde.
+    const kbA = rig.acc.find((a) => a.d.kind === 'keyboard');
+    if (kbA?.manual) {
+      const D = hd.dims ?? [1, 1, 1];
+      const gap = D[1] / 2 - (kbA.z + kbA.dp / 2);
+      const ok = gap >= K.kbEdgeMin && gap <= K.kbEdgeMax;
+      add('kb-edge', 'Ergonomía', ok ? 'ok' : 'warn', 'Teclado respecto al borde', cm(gap) + ' cm',
+        ok ? 'Espacio para apoyar las muñecas sin estirar los brazos.'
+          : gap < K.kbEdgeMin ? `Muy al borde: deja entre ${cm(K.kbEdgeMin)} y ${cm(K.kbEdgeMax)} cm para las muñecas.`
+            : `Muy adentro: los brazos quedan estirados; acércalo a ${cm(K.kbEdgeMax)} cm del borde o menos.`);
+    }
     const mat = rig.acc.find((a) => a.d.kind === 'deskmat');
     if (mat?.d.dims) {
       const D = hd.dims ?? [1, 1, 1];
@@ -293,10 +308,19 @@ function pointIn(poly: { x: number; z: number }[], p: { x: number; z: number }):
   return inside_;
 }
 
+/** Línea de presupuesto: producto, objeto colocado y precio real (un panel recortado cuesta según su área). */
+export interface BudgetLine { it: AppState['items'][number]; d: Product; price: number; est: boolean; note?: string }
+
 export function budget(s: AppState) {
-  const lines = s.items.map((i) => product(i.id));
-  const total = lines.reduce((t, d) => t + d.price, 0);
-  const avt = lines.filter((d) => d.brand === 'AV Taller').reduce((t, d) => t + d.price, 0);
+  const lines: BudgetLine[] = s.items.map((it) => {
+    const d = product(it.id);
+    const price = itemPrice(s, it);
+    const box = d.kind === 'panel' && d.area ? panelBox(s, it) : null;
+    const note = box ? `${cm(box.pw)} × ${cm(box.ph)} cm · ${n1(box.area)} m²` : undefined;
+    return { it, d, price, est: !!d.est, note };
+  });
+  const total = lines.reduce((t, l) => t + l.price, 0);
+  const avt = lines.filter((l) => l.d.brand === 'AV Taller').reduce((t, l) => t + l.price, 0);
   return { lines, total, avt, avtShare: total ? avt / total : 0 };
 }
 

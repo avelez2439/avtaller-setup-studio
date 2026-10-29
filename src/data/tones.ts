@@ -1,0 +1,72 @@
+import type { AccentKind, FloorKind, Product } from '../core/types';
+
+/** Tono de acabado: nombre comercial y color de referencia. */
+export interface Tone { name: string; c: string }
+
+export const WOOD: Tone[] = [
+  { name: 'Roble natural', c: '#b08a62' },
+  { name: 'Roble claro', c: '#caa77c' },
+  { name: 'Fresno blanqueado', c: '#d9c7aa' },
+  { name: 'Roble ahumado', c: '#7d6650' },
+  { name: 'Nogal', c: '#6e4c38' },
+  { name: 'Roble negro', c: '#2f2925' },
+];
+/** Fieltros, espumas y telas acústicas. */
+export const FELT: Tone[] = [
+  { name: 'Grafito', c: '#2a2826' },
+  { name: 'Gris medio', c: '#6b6966' },
+  { name: 'Arena', c: '#c8bca8' },
+  { name: 'Terracota', c: '#a35a3e' },
+  { name: 'Salvia', c: '#7d8a6e' },
+  { name: 'Azul noche', c: '#2f3a4a' },
+];
+export const PAINT: Tone[] = [
+  { name: 'Blanco cálido', c: '#f1ede4' },
+  { name: 'Hueso', c: '#e6dccb' },
+  { name: 'Greige', c: '#cfc6b8' },
+  { name: 'Salvia', c: '#a9b3a0' },
+  { name: 'Verde bosque', c: '#4a5a4a' },
+  { name: 'Azul petróleo', c: '#3c5560' },
+  { name: 'Grafito', c: '#3b3b38' },
+];
+export const STONE: Tone[] = [
+  { name: 'Travertino claro', c: '#d6cab5' },
+  { name: 'Arena', c: '#c4b49a' },
+  { name: 'Gris piedra', c: '#a8a39b' },
+  { name: 'Grafito', c: '#6a6762' },
+];
+export const BRICK: Tone[] = [
+  { name: 'Rojo tradicional', c: '#9a5841' },
+  { name: 'Rosado', c: '#b07a5a' },
+  { name: 'Oscuro', c: '#6e4334' },
+  { name: 'Blanqueado', c: '#ddd5c8' },
+];
+
+export interface ToneSlot { key: 'tone' | 'tone2'; label: string; list: Tone[] }
+
+/** Tonos que se pueden elegir para un producto (vacío si no tiene). */
+export function tonesFor(d: Product): ToneSlot[] {
+  if (d.kind === 'panel' && d.style === 'slat') return [{ key: 'tone', label: 'Madera', list: WOOD }, { key: 'tone2', label: 'Fondo de fieltro', list: FELT }];
+  if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
+  if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
+  if (d.kind === 'deskmat') return [{ key: 'tone', label: 'Color', list: FELT }];
+  // Piezas AV Taller en madera
+  if (d.brand === 'AV Taller' && ['desk', 'riser', 'shelf', 'organizer', 'cockpit'].includes(d.kind)) return [{ key: 'tone', label: 'Madera', list: WOOD }];
+  return [];
+}
+
+export function floorTones(k: FloorKind): Tone[] {
+  if (k === 'planks' || k === 'chevron') return WOOD;
+  if (k === 'rubber') return [];
+  return STONE;
+}
+
+export function accentTones(k: AccentKind): Tone[] {
+  switch (k) {
+    case 'slats': return WOOD;
+    case 'stone': case 'travertine': case 'microcement': return STONE;
+    case 'brick': return BRICK;
+    case 'panel': return FELT;
+    default: return PAINT;
+  }
+}

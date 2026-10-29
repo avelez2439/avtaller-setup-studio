@@ -9,9 +9,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { product } from '../data/catalog';
 import { styleOf } from '../data/styles';
-import { clampIn, footprint, walkStart, walkStep } from '../core/layout';
+import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
+import { clampAlong, isPanel, panelBox } from '../core/walls';
+import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
-import { snapTo, toWorld } from '../core/geometry';
+import { deg, norm360, snapTo, toWorld } from '../core/geometry';
 import type { Rig } from '../core/rig';
 import type { AppState, Placed } from '../core/types';
 import { buildRoom } from './room';
@@ -29,6 +31,24 @@ export const buzz = (ms = 10) => { try { navigator.vibrate?.(ms); } catch { /* s
 export interface ViewerEvents {
   select(uid: number | null): void;
   moved(): void;
+  /** Durante un arrastre que cambia la geometría (muros, escritorio): redibujar sin cerrar la edición. */
+  live(): void;
+}
+
+/** Arrastre con el manipulador: agarradera, plano de trabajo, punto inicial y valores al empezar. */
+interface HDrag {
+  h: Handle;
+  it: Placed;
+  kind: 'floor' | 'desk' | 'wall';
+  plane: THREE.Plane;
+  p0: THREE.Vector3;
+  center: THREE.Vector3;
+  /** Ejes del manipulador en el mundo: U (x local o a lo largo del muro) y V (z local o vertical). */
+  U: THREE.Vector3;
+  V: THREE.Vector3;
+  a0: number;
+  start: { x: number; z: number; rot: number; w: number; y: number; pw: number; ph: number; lx: number; lz: number; lrot: number };
+  moved: boolean;
 }
 
 /** Escena 3D: render fotométrico con oclusión ambiental, selección, arrastre con imán y cotas. */
@@ -62,7 +82,10 @@ export class Viewer {
   private ray = new THREE.Raycaster();
   private ptr = new THREE.Vector2();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private drag: { it: Placed; ox: number; oz: number; moved: boolean } | null = null;
+  private drag: HDrag | null = null;
+  private gizmo: THREE.Group | null = null;
+  private tip: HTMLDivElement;
+  private liveT = 0;
   private downAt: [number, number] | null = null;
   private dirty = true;
   private rig: Rig | null = null;
@@ -85,6 +108,10 @@ export class Viewer {
     el.appendChild(this.renderer.domElement);
     this.labels.domElement.className = 'labels';
     el.appendChild(this.labels.domElement);
+    this.tip = document.createElement('div');
+    this.tip.className = 'gtip';
+    this.tip.hidden = true;
+    el.appendChild(this.tip);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -140,7 +167,8 @@ export class Viewer {
       }
       if (this.dirty) {
         this.dirty = false;
-        this.selHelper?.update();
+        // Las matrices del mundo deben estar al día antes de medir la caja de selección.
+        if (this.selHelper) { this.scene.updateMatrixWorld(); this.selHelper.update(); }
         if (this.s.quality === 'alta') this.composer.render();
         else this.renderer.render(this.scene, this.camera);
         this.labels.render(this.scene, this.camera);
@@ -353,7 +381,7 @@ export class Viewer {
       const d = product(it.id);
       if (d.mount === 'floor') {
         const isHost = rig?.host === it;
-        const g = buildFloorItem(it, this.itemG, { st, deskTop: isHost && rig?.isDesk ? rig.top : undefined, seatH: d.kind === 'chair' && rig?.isDesk ? rig.seatH : undefined });
+        const g = buildFloorItem(it, this.itemG, { st, tone: it.tone, deskTop: isHost && rig?.isDesk ? rig.top : undefined, seatH: d.kind === 'chair' && rig?.isDesk ? rig.seatH : undefined });
         g.position.set(it.x, 0, it.z);
         g.rotation.y = THREE.MathUtils.degToRad(it.rot);
         if (isHost && rig) buildRig(s, rig, g, st);
@@ -389,14 +417,211 @@ export class Viewer {
       let target: THREE.Object3D | null = null;
       this.itemG.traverse((o) => { if (!target && o.userData.uid === this.s.sel) target = o; });
       if (target) {
+        (target as THREE.Object3D).updateWorldMatrix(true, true);
         this.selHelper = new THREE.BoxHelper(target, 0xd97757);
         (this.selHelper.material as THREE.LineBasicMaterial).depthTest = false;
         this.selHelper.renderOrder = 9;
         this.scene.add(this.selHelper);
       }
     }
+    this.placeGizmo();
     this.updateDims();
     this.dirty = true;
+  }
+
+  /** Punto del cuarto en coordenadas de la ventana (para pruebas automáticas). */
+  project(x: number, y: number, z: number): { x: number; y: number } {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  /** Coloca el manipulador sobre el objeto seleccionado (piso, muro o escritorio). */
+  placeGizmo() {
+    if (this.gizmo) { this.scene.remove(this.gizmo); this.gizmo = null; }
+    const it = this.s.items.find((i) => i.uid === this.s.sel);
+    if (!it || this.view === 'walk') return;
+    const d = product(it.id);
+    const R = this.s.room;
+    const size = (c: THREE.Vector3) => THREE.MathUtils.clamp(this.camera.position.distanceTo(c) / 3.2, 0.45, 2.4);
+    let g: THREE.Group | null = null;
+    if (d.mount === 'floor') {
+      const dm = d.dims ?? [0.5, 0.5, 0.5];
+      const c = new THREE.Vector3(it.x, 0.012, it.z);
+      g = floorGizmo(Math.hypot(dm[0], dm[1]) / 2, size(c));
+      g.position.copy(c);
+      g.rotation.y = THREE.MathUtils.degToRad(it.rot);
+    } else if (isDeskAcc(it) && this.rig) {
+      const a = this.rig.acc.find((x) => x.uid === it.uid);
+      if (!a) return;
+      const w = toWorld(this.rig.host, a.x, a.z);
+      const c = new THREE.Vector3(w.x, a.y + 0.004, w.z);
+      g = floorGizmo(Math.max(a.w, a.dp) / 2, size(c) * 0.6);
+      g.position.copy(c);
+      g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
+    } else if (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding') {
+      const panel = isPanel(d);
+      const box = panel ? panelBox(this.s, it) : { pw: it.len ?? d.pw ?? 0.8, ph: d.ph ?? 0.3, y0: R.h - 0.32 - (d.ph ?? 0.3) / 2 };
+      const yc = box.y0 + box.ph / 2;
+      const c = it.wall === 'left' ? new THREE.Vector3(-R.w / 2 + 0.05, yc, it.w ?? 0) : new THREE.Vector3(it.w ?? 0, yc, -R.l / 2 + 0.05);
+      g = wallGizmo(box.pw, box.ph, size(c), panel, panel);
+      g.position.copy(c);
+      // En el muro izquierdo, +x del manipulador apunta a +z (sentido de w).
+      g.rotation.y = it.wall === 'left' ? -Math.PI / 2 : 0;
+    }
+    if (g) { this.gizmo = g; this.scene.add(g); }
+    this.dirty = true;
+  }
+
+  /** Agarradera del manipulador bajo el puntero, si hay. */
+  private pickHandle(): Handle | null {
+    if (!this.gizmo) return null;
+    const hs = this.ray.intersectObject(this.gizmo, true).map((h) => h.object.userData.h as Handle | undefined).filter((h): h is Handle => !!h);
+    // Las agarraderas de borde y el anillo ganan sobre las flechas que pasan cerca.
+    return hs.find((h) => 'LRTB'.includes(h) && h.length === 1) ?? hs.find((h) => h === 'rot') ?? hs[0] ?? null;
+  }
+
+  /** Empieza a arrastrar una agarradera (o el objeto mismo con 'xz' / 'wv'). */
+  private startHandle(h: Handle, it: Placed): boolean {
+    const d = product(it.id);
+    const R = this.s.room;
+    let kind: HDrag['kind'];
+    let plane: THREE.Plane;
+    let center: THREE.Vector3;
+    let U: THREE.Vector3;
+    let V: THREE.Vector3;
+    let lx = 0, lz = 0, lrot = 0;
+    if (d.mount === 'floor') {
+      kind = 'floor';
+      const r = THREE.MathUtils.degToRad(it.rot);
+      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      center = new THREE.Vector3(it.x, 0, it.z);
+      U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
+      V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+    } else if (isDeskAcc(it) && this.rig) {
+      kind = 'desk';
+      const a = this.rig.acc.find((x) => x.uid === it.uid);
+      if (!a) return false;
+      const r = THREE.MathUtils.degToRad(this.rig.host.rot);
+      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -a.y);
+      const w = toWorld(this.rig.host, a.x, a.z);
+      center = new THREE.Vector3(w.x, a.y, w.z);
+      U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
+      V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+      // Arranca desde donde está (aunque lo haya puesto la regla ergonómica).
+      // Parte de la posición real (ya limitada al tablero), aunque la guardada se haya pasado del borde.
+      lx = a.x;
+      lz = a.z;
+      lrot = it.lrot ?? deg(a.yaw);
+      if (h === 'xz' && it.lx == null) Object.assign(it, { lx, lz });
+    } else if (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding') {
+      kind = 'wall';
+      if (it.wall === 'left') { plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), R.w / 2); U = new THREE.Vector3(0, 0, 1); }
+      else { plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), R.l / 2); U = new THREE.Vector3(1, 0, 0); }
+      V = new THREE.Vector3(0, 1, 0);
+      center = new THREE.Vector3();
+      if (!isPanel(d) && h !== 'w') h = 'w';
+    } else return false;
+    const p0 = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(plane, p0)) return false;
+    const box = isPanel(d) ? panelBox(this.s, it) : { pw: it.len ?? 0.8, ph: 0, y0: 0 };
+    this.drag = {
+      h, it, kind, plane, p0, center, U, V,
+      a0: Math.atan2(-(p0.z - center.z), p0.x - center.x),
+      start: { x: it.x, z: it.z, rot: it.rot, w: it.w ?? 0, y: box.y0, pw: box.pw, ph: box.ph, lx, lz, lrot },
+      moved: false,
+    };
+    return true;
+  }
+
+  /** Aplica el arrastre de la agarradera con imán (5 cm y 15°, o 1 cm y 1° sin imán; 1 cm sobre el escritorio). */
+  private moveHandle(e: PointerEvent) {
+    const dr = this.drag;
+    if (!dr) return;
+    this.setPtr(e);
+    const p = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(dr.plane, p)) return;
+    const dv3 = p.clone().sub(dr.p0);
+    if (!dr.moved && dv3.length() < 0.004) return;
+    dr.moved = true;
+    const { it, start: s0, h } = dr;
+    const snap = this.s.snap;
+    const step = dr.kind === 'desk' ? 0.01 : snap ? 0.05 : 0.01;
+    const sn = (v: number) => snapTo(v, step);
+    const du = sn(dv3.dot(dr.U));
+    const dv = sn(dv3.dot(dr.V));
+    const cmTxt = (m: number) => `${m >= 0 ? '+' : '−'}${Math.round(Math.abs(m) * 100)} cm`;
+    let tip = '';
+    if (h === 'rot') {
+      const a = Math.atan2(-(p.z - dr.center.z), p.x - dr.center.x);
+      let dd = deg(a - dr.a0);
+      dd = snapTo(dd, snap ? 15 : 1);
+      if (dr.kind === 'floor') { setRotation(this.s, it, s0.rot + dd); tip = `${Math.round(it.rot)}°`; }
+      else { it.lrot = norm360(s0.lrot + dd); Object.assign(it, { lx: it.lx ?? s0.lx, lz: it.lz ?? s0.lz }); tip = `${Math.round(it.lrot)}°`; }
+    } else if (dr.kind === 'floor') {
+      const mu = h === 'z' ? 0 : du;
+      const mv = h === 'x' ? 0 : dv;
+      it.x = s0.x + dr.U.x * mu + dr.V.x * mv;
+      it.z = s0.z + dr.U.z * mu + dr.V.z * mv;
+      // Movimiento libre: el borde de la huella queda a múltiplos de 5 cm de los muros.
+      if (h === 'xz') this.snapItem(it);
+      clampIn(this.s, it);
+      tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
+    } else if (dr.kind === 'desk') {
+      const mu = h === 'z' ? 0 : du;
+      const mv = h === 'x' ? 0 : dv;
+      // Limitado al tablero (sin contar el giro: el cálculo final lo ajusta exacto).
+      const a = this.rig?.acc.find((x) => x.uid === it.uid);
+      const D = this.rig?.hd.dims ?? [9, 9, 1];
+      const hw = (a?.w ?? 0) / 2, hd = (a?.dp ?? 0) / 2;
+      it.lx = THREE.MathUtils.clamp(s0.lx + mu, -D[0] / 2 + hw, D[0] / 2 - hw);
+      it.lz = THREE.MathUtils.clamp(s0.lz + mv, -D[1] / 2 + hd, D[1] / 2 - hd);
+      tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
+    } else {
+      const d = product(it.id);
+      if (!isPanel(d)) {
+        it.w = clampAlong(this.s, it, s0.w + du, it.len ?? s0.pw);
+        tip = cmTxt(du);
+      } else {
+        let { w, y, pw, ph } = { w: s0.w, y: s0.y, pw: s0.pw, ph: s0.ph };
+        if (h === 'w' || h === 'wv') w += du;
+        if (h === 'v' || h === 'wv') y += dv;
+        if (h === 'R') { pw = s0.pw + du; w = s0.w + du / 2; }
+        if (h === 'L') { pw = s0.pw - du; w = s0.w + du / 2; }
+        if (h === 'T') ph = s0.ph + dv;
+        if (h === 'B') { ph = s0.ph - dv; y = s0.y + dv; }
+        Object.assign(it, { pw, ph, y });
+        // Se guarda lo que realmente cabe en el muro.
+        const b = panelBox(this.s, it);
+        if (h === 'L' || h === 'R') w = s0.w + ((h === 'R' ? 1 : -1) * (b.pw - s0.pw)) / 2;
+        if (h === 'B') it.y = s0.y + (s0.ph - b.ph);
+        Object.assign(it, { pw: b.pw, ph: b.ph, y: panelBox(this.s, it).y0 });
+        it.w = clampAlong(this.s, it, w, b.pw);
+        tip = h === 'L' || h === 'R' || h === 'T' || h === 'B' ? `${Math.round(b.pw * 100)} × ${Math.round(b.ph * 100)} cm` : `a ${Math.round((it.y ?? 0) * 100)} cm del piso`;
+      }
+    }
+    this.showTip(e, tip);
+    if (dr.kind === 'floor') {
+      // Rápido: solo mueve el grupo y el manipulador; el resto se recalcula al soltar.
+      const grp = this.topGroup(it.uid);
+      grp?.position.set(it.x, 0, it.z);
+      if (grp) grp.rotation.y = THREE.MathUtils.degToRad(it.rot);
+      if (this.gizmo) { this.gizmo.position.set(it.x, 0.012, it.z); this.gizmo.rotation.y = THREE.MathUtils.degToRad(it.rot); }
+      this.selHelper?.update();
+      this.dirty = true;
+    } else {
+      const now = performance.now();
+      if (now - this.liveT > 60) { this.liveT = now; this.ev.live(); }
+    }
+  }
+
+  private showTip(e: PointerEvent, t: string) {
+    if (!t) return;
+    const r = this.el.getBoundingClientRect();
+    this.tip.textContent = t;
+    this.tip.hidden = false;
+    this.tip.style.left = `${e.clientX - r.left + 16}px`;
+    this.tip.style.top = `${e.clientY - r.top - 34}px`;
   }
 
   private setPtr(e: PointerEvent) {
@@ -449,16 +674,24 @@ export class Viewer {
     /** Gesto según la vista: en planta se desplaza, en la vista del usuario se mira, en 3D se orbita. */
     const rotateKind = (): 'orbit' | 'look' | 'pan' => (this.view === 'plan' ? 'pan' : this.view === 'eye' ? 'look' : 'orbit');
 
+    /** Arrastrar el objeto mismo: libre en su plano (piso, tablero o muro). */
     const startObjectDrag = (e: PointerEvent, uid: number): boolean => {
       const it = this.s.items.find((i) => i.uid === uid);
       if (!it) return false;
       const d = product(it.id);
-      const draggable = d.mount === 'floor' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
-      if (!draggable) return false;
-      const p = new THREE.Vector3();
-      this.ray.ray.intersectPlane(this.floor, p);
-      this.drag = { it, ox: it.x - p.x, oz: it.z - p.z, moved: false };
+      const ok = d.mount === 'floor' || isDeskAcc(it) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+      if (!ok || !this.startHandle(d.mount === 'wall' ? 'wv' : 'xz', it)) return false;
       capture(e.pointerId);
+      return true;
+    };
+    /** Agarradera del manipulador bajo el puntero: tiene prioridad sobre todo lo demás. */
+    const startGizmo = (e: PointerEvent): boolean => {
+      this.setPtr(e);
+      const h = this.pickHandle();
+      const it = this.s.items.find((i) => i.uid === this.s.sel);
+      if (!h || !it || !this.startHandle(h, it)) return false;
+      capture(e.pointerId);
+      buzz(6);
       return true;
     };
 
@@ -483,11 +716,12 @@ export class Viewer {
           return;
         }
         if (this.touches.size > 2) return;
+        if (startGizmo(e)) return;
         this.setPtr(e);
         this.downAt = [e.clientX, e.clientY];
         // Un dedo sobre el objeto ya seleccionado lo mueve; en cualquier otro lugar orbita.
         const uid = this.pick();
-        if (uid != null && uid === this.s.sel && this.view !== 'eye' && startObjectDrag(e, uid)) return;
+        if (uid != null && uid === this.s.sel && startObjectDrag(e, uid)) return;
         startGesture(e, rotateKind());
         return;
       }
@@ -495,12 +729,13 @@ export class Viewer {
       if (e.button === 2) { this.rightDown = true; startGesture(e, rotateKind()); return; }
       if (e.button === 1) { e.preventDefault(); startGesture(e, 'pan'); return; }
       if (e.button !== 0) return;
+      if (startGizmo(e)) return;
       this.setPtr(e);
       this.downAt = [e.clientX, e.clientY];
       const uid = this.pick();
       if (uid == null) return;
       if (uid !== this.s.sel) { this.ev.select(uid); buzz(); }
-      if (this.view !== 'eye') startObjectDrag(e, uid);
+      startObjectDrag(e, uid);
     });
 
     cv.addEventListener('pointermove', (e) => {
@@ -552,38 +787,14 @@ export class Viewer {
         this.dirty = true;
         return;
       }
-      if (!this.drag) return;
-      this.setPtr(e);
-      const p = new THREE.Vector3();
-      if (!this.ray.ray.intersectPlane(this.floor, p)) return;
-      this.drag.moved = true;
-      const { it } = this.drag;
-      const d = product(it.id);
-      const R = this.s.room;
-      const grp = this.topGroup(it.uid);
-      if (d.mount === 'floor') {
-        it.x = p.x + this.drag.ox;
-        it.z = p.z + this.drag.oz;
-        this.snapItem(it);
-        clampIn(this.s, it);
-        grp?.position.set(it.x, 0, it.z);
-      } else {
-        const len = it.wall === 'back' ? R.w : R.l;
-        const half = len / 2 - (it.len ?? 0.5) / 2 - 0.05;
-        let w = it.wall === 'back' ? p.x : -p.z;
-        if (this.s.snap) w = snapTo(w + len / 2 - (it.len ?? 0) / 2, 0.05) - len / 2 + (it.len ?? 0) / 2;
-        it.w = Math.max(-half, Math.min(half, w));
-        const inner = grp?.getObjectByName('inner');
-        if (inner) inner.position.x = it.wall === 'back' ? it.w : -it.w;
-      }
-      this.selHelper?.update();
-      this.dirty = true;
+      if (this.drag) this.moveHandle(e);
     });
 
     const endDrag = () => {
       if (!this.drag) return false;
       const moved = this.drag.moved;
       this.drag = null;
+      this.tip.hidden = true;
       if (moved) this.ev.moved();
       return true;
     };

@@ -1,6 +1,7 @@
 import { product } from '../data/catalog';
 import { finishesOf } from '../data/styles';
 import type { AppState } from './types';
+import { panelBox } from './walls';
 
 /** Bandas de octava (Hz). */
 export const BANDS = [125, 250, 500, 1000, 2000, 4000];
@@ -60,7 +61,7 @@ export function reverbBands(s: AppState): number[] {
     const d = product(it.id);
     if (d.kind === 'chair') A = add(A, UNIT_SABINS.chair);
     if (d.kind === 'cockpit') A = add(A, UNIT_SABINS.bucket);
-    if (d.kind === 'panel' && d.bands) A = add(A, d.bands.map((b, i) => b - ALPHA.plaster[i]), d.area ?? 0);
+    if (d.kind === 'panel' && d.bands) A = add(A, d.bands.map((b, i) => b - ALPHA.plaster[i]), panelBox(s, it).area);
     if (d.kind === 'rug') A = add(A, ALPHA.rug.map((b, i) => b - floorA[i]), d.area ?? 0);
     if (d.kind === 'shelf' && d.dims) A = add(A, BOOKS, d.dims[0] * d.dims[2] * (d.style === 'lib' ? 0.8 : 0.35));
   }

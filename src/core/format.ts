@@ -8,7 +8,7 @@ export function money(s: Pick<AppState, 'cur' | 'trm'>, usd: number): string {
   return 'US$ ' + usd.toLocaleString('es-CO', { maximumFractionDigits: 0 });
 }
 
-export function priceText(s: Pick<AppState, 'cur' | 'trm'>, p: Product): string {
+export function priceText(s: Pick<AppState, 'cur' | 'trm'>, p: Pick<Product, 'price' | 'est'>): string {
   if (!p.price) return '—';
   return (p.est ? '≈ ' : '') + money(s, p.price);
 }

@@ -32,18 +32,20 @@ export const ACCENTS: Record<AccentKind, { name: string; color: string }> = {
   microcement: { name: 'Microcemento', color: '#b4ada2' },
 };
 
-export interface Finishes { floor: FloorKind; floorC: string; accent: AccentKind; accentC: string }
+export interface Finishes { floor: FloorKind; floorC: string; accent: AccentKind; accentC: string; wallC: string }
 
-/** Acabados efectivos: los que eligió el usuario o, si no, los del estilo. */
-export function finishesOf(s: Pick<AppState, 'style' | 'floor' | 'accent'>): Finishes {
+/** Acabados efectivos: los que eligió el usuario (tipo y tono) o, si no, los del estilo. */
+export function finishesOf(s: Pick<AppState, 'style' | 'floor' | 'accent' | 'floorTone' | 'accentTone' | 'wallTone'>): Finishes {
   const st = styleOf(s.style);
   const floor = s.floor ?? st.floor;
   const accent = s.accent ?? st.accent;
+  const wallC = s.wallTone ?? st.wall;
   return {
     floor,
-    floorC: floor === st.floor ? st.floorC : FLOORS[floor].color,
+    floorC: s.floorTone ?? (floor === st.floor ? st.floorC : FLOORS[floor].color),
     accent,
-    accentC: accent === 'plain' ? st.wall : ACCENTS[accent].color,
+    accentC: s.accentTone ?? (accent === 'plain' ? wallC : ACCENTS[accent].color),
+    wallC,
   };
 }
 

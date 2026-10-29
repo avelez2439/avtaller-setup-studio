@@ -10,6 +10,8 @@ export interface ModelCtx {
   deskTop?: number;
   /** Altura del asiento ajustada a la estatura. */
   seatH?: number;
+  /** Tono elegido por el usuario (madera de las piezas AV Taller). */
+  tone?: string;
 }
 
 export function group(uid: number, parent: THREE.Object3D): THREE.Group {
@@ -21,8 +23,8 @@ export function group(uid: number, parent: THREE.Object3D): THREE.Group {
 
 /* Paleta de materiales compartidos */
 const M = {
-  oak: (st: StyleDef, len = 1.6) => pbr('wood', st.wood, { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.18 }),
-  walnut: (len = 1.8) => pbr('wood', '#6e4c38', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.2 }),
+  oak: (st: StyleDef, len = 1.6, tone?: string) => pbr('wood', tone ?? st.wood, { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.18 }),
+  walnut: (len = 1.8, tone?: string) => pbr('wood', tone ?? '#6e4c38', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.2 }),
   alu: () => pbr('brushed', '#b9bcbf', { rep: [1, 1], rough: 1, metal: 1, normal: 0.4 }),
   blackMetal: () => plain('#1d1d1c', { rough: 0.38, metal: 0.6 }),
   powder: (c: string) => plain(c, { rough: 0.55, metal: 0.2 }),
@@ -40,7 +42,7 @@ function deskAvt(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
   const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.04;
-  const oak = M.oak(c.st, W);
+  const oak = M.oak(c.st, W, c.tone);
   rbox(W, t, D, 0.006, oak, 0, H - t / 2, 0, g);
   // Caballetes de madera maciza con patas ahusadas.
   for (const sx of [-1, 1]) {
@@ -130,7 +132,7 @@ function cockpit(d: Product, g: THREE.Group, c: ModelCtx) {
     for (const z of [-L / 2 + 0.02, -L / 2 + 0.42, L / 2 - 0.25]) profileBar(W - 0.08, frameM, g, 0, 0.04, z, 'x', Math.PI / 2);
     for (const sx of [-1, 1]) profileBar(0.6, frameM, g, sx * (W / 2 - 0.06), 0.38, -L / 2 + 0.42, 'y');
     profileBar(W - 0.04, frameM, g, 0, 0.66, -L / 2 + 0.42, 'x', Math.PI / 2);
-    if (avt) for (const sx of [-1, 1]) rbox(0.02, 0.28, L * 0.62, 0.006, M.oak(c.st, L), sx * (W / 2 + 0.012), 0.18, L * 0.12, g);
+    if (avt) for (const sx of [-1, 1]) rbox(0.02, 0.28, L * 0.62, 0.006, M.oak(c.st, L, c.tone), sx * (W / 2 + 0.012), 0.18, L * 0.12, g);
   } else {
     // Cockpits plegables: tubo de acero.
     const tm = frameM;
@@ -149,7 +151,7 @@ function cockpit(d: Product, g: THREE.Group, c: ModelCtx) {
 
   // Base directa (direct drive), volante y pedalera
   const wheelZ = -L / 2 + 0.55;
-  rbox(0.32, 0.03, 0.26, 0.004, avt ? M.oak(c.st, 0.3) : frameM, 0, 0.69, -L / 2 + 0.44, g);
+  rbox(0.32, 0.03, 0.26, 0.004, avt ? M.oak(c.st, 0.3, c.tone) : frameM, 0, 0.69, -L / 2 + 0.44, g);
   const base = cyl(0.065, 0.065, 0.2, M.blackMetal(), 0, 0.76, -L / 2 + 0.47, g, 40);
   base.rotation.x = Math.PI / 2 - 0.25;
   for (let i = 0; i < 10; i++) {
@@ -268,14 +270,14 @@ function books(g: THREE.Group, x0: number, x1: number, y: number, z: number, h: 
 function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp, H] = d.dims as number[];
   const lib = d.style === 'lib';
-  const m = lib ? M.walnut(H) : plain(c.st.key === 'motor' ? '#232322' : '#f2efe8', { rough: 0.6 });
+  const m = lib ? M.walnut(H, c.tone) : plain(c.st.key === 'motor' ? '#232322' : '#f2efe8', { rough: 0.6 });
   const outer = lib ? 0.03 : 0.039;
   const inner = lib ? 0.025 : 0.015;
   rbox(W, outer, Dp, 0.002, m, 0, outer / 2, 0, g);
   rbox(W, outer, Dp, 0.002, m, 0, H - outer / 2, 0, g);
   rbox(outer, H, Dp, 0.002, m, -W / 2 + outer / 2, H / 2, 0, g);
   rbox(outer, H, Dp, 0.002, m, W / 2 - outer / 2, H / 2, 0, g);
-  if (lib) rbox(W, H, 0.012, 0.001, M.walnut(H), 0, H / 2, -Dp / 2 + 0.006, g);
+  if (lib) rbox(W, H, 0.012, 0.001, M.walnut(H, c.tone), 0, H / 2, -Dp / 2 + 0.006, g);
   const rows = lib ? 6 : 4;
   const cols = lib ? 3 : 2;
   const cellH = (H - 2 * outer - (rows - 1) * inner) / rows;

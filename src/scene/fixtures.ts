@@ -5,6 +5,7 @@ import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
 import { buildDeskAcc } from './desk';
+import { panelBox } from '../core/walls';
 
 /**
  * Escala fotométrica: las luces se definen en unidades reales (lúmenes, candelas, nits)
@@ -39,18 +40,18 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
   const inner = new THREE.Group();
   inner.name = 'inner';
   g.add(inner);
+  // En el muro izquierdo el grupo gira 90°: x local = −w equivale a z = w en el cuarto.
   inner.position.x = it.wall === 'back' ? (it.w ?? 0) : -(it.w ?? 0);
 
   if (d.kind === 'panel') {
-    const pw = Math.min(d.pw ?? 1, along - 0.2);
-    const ph = Math.min(d.ph ?? 2, R.h - 0.15);
-    const y0 = Math.max(0.12, (R.h - ph) / 2 + 0.05);
+    // Medidas recortadas por el usuario (o las de catálogo), limitadas al muro.
+    const { pw, ph, y0 } = panelBox(s, it);
     if (d.style === 'slat') {
       // Listones de 27 mm con separación de 13 mm sobre fieltro acústico (InstancedMesh).
-      box(pw, ph, 0.012, M.felt('#1d1c1b'), 0, y0 + ph / 2, 0.006, inner);
+      box(pw, ph, 0.012, M.felt(it.tone2 ?? '#1d1c1b'), 0, y0 + ph / 2, 0.006, inner);
       const sw = 0.027, gap = 0.013;
-      const n = Math.floor((pw - gap) / (sw + gap));
-      const woodC = d.brand === 'AV Taller' ? (st.key === 'motor' ? '#7a5236' : '#b98a5c') : '#9c7650';
+      const n = Math.max(1, Math.round(pw / (sw + gap)));
+      const woodC = it.tone ?? (d.brand === 'AV Taller' ? (st.key === 'motor' ? '#7a5236' : '#b98a5c') : '#9c7650');
       const geo = new THREE.BoxGeometry(sw, ph, 0.02);
       const mat = pbr('wood', woodC, { rep: [0.12, ph / 1.2], rot: Math.PI / 2, rough: 1, normal: 0.6, clearcoat: 0.15 });
       const inst = new THREE.InstancedMesh(geo, mat, n);
@@ -61,9 +62,12 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       inner.add(inst);
     } else {
       // Espuma en cuñas: módulos de 30 × 30 cm alternando orientación.
+      // Módulos de 30 cm: se recorta en número entero de módulos.
       const cols = Math.max(1, Math.round(pw / 0.3));
       const rows = Math.max(1, Math.round(ph / 0.3));
-      const foamC = st.key === 'motor' ? '#b8613f' : '#2e2d2b';
+      const mw = pw / cols;
+      const mh = ph / rows;
+      const foamC = it.tone ?? (st.key === 'motor' ? '#b8613f' : '#2e2d2b');
       const wedge = new THREE.Shape();
       for (let k = 0; k < 5; k++) { wedge.lineTo(k * 0.06 + 0.03, 0.045); wedge.lineTo((k + 1) * 0.06, 0.005); }
       wedge.lineTo(0.3, 0); wedge.lineTo(0, 0);
@@ -77,7 +81,7 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       let k = 0;
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         q.setFromEuler(new THREE.Euler(0, 0, (r + c) % 2 ? Math.PI / 2 : 0));
-        m4.compose(new THREE.Vector3(-pw / 2 + c * 0.3 + 0.15, y0 + r * 0.3 + 0.15, 0.0), q, new THREE.Vector3(1, 1, 1));
+        m4.compose(new THREE.Vector3(-pw / 2 + (c + 0.5) * mw, y0 + (r + 0.5) * mh, 0.0), q, new THREE.Vector3(mw / 0.3, mh / 0.3, 1));
         inst.setMatrixAt(k++, m4);
       }
       inst.castShadow = inst.receiveShadow = true;
@@ -105,7 +109,7 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     it.len = along;
   } else if (d.kind === 'molding') {
     inner.position.x = 0;
-    const pm = plain(st.key === 'motor' ? '#242423' : st.key === 'ladrillo' ? '#e3ddd2' : st.wall, { rough: 0.7 });
+    const pm = plain(it.tone ?? (st.key === 'motor' ? '#242423' : st.key === 'ladrillo' ? '#e3ddd2' : st.wall), { rough: 0.7 });
     const hh = 1.0;
     box(along - 0.02, hh, 0.012, pm, 0, hh / 2, 0.006, inner);
     // Moldura de cornisa del friso con perfil escalonado

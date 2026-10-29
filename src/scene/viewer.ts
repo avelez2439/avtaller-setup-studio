@@ -10,7 +10,7 @@ import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { product } from '../data/catalog';
 import { styleOf } from '../data/styles';
 import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
-import { clampAlong, isPanel, panelBox } from '../core/walls';
+import { clampAlong, isDecor, isPanel, panelBox, wallBox } from '../core/walls';
 import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
 import { deg, norm360, snapTo, toWorld } from '../core/geometry';
@@ -223,8 +223,9 @@ export class Viewer {
     } else if (v === 'eye' && this.rig) {
       const r = this.rig;
       const e = toWorld(r.host, r.eye.x, r.eye.z);
-      const center = r.panels[Math.floor(r.panels.length / 2)];
-      const t = center ? toWorld(r.host, center.x, center.z) : toWorld(r.host, 0, r.eye.z - 1);
+      // Mira al frente, a la pantalla que queda sobre el eje de la vista.
+      const center = r.panels.reduce<(typeof r.panels)[number] | undefined>((b, p) => (!b || Math.abs(p.yaw) < Math.abs(b.yaw) ? p : b), undefined);
+      const t = toWorld(r.host, r.eye.x, r.eye.z - (center ? r.dist : 1));
       pos = new THREE.Vector3(e.x, r.eye.y, e.z);
       quat = lookQuat(pos, new THREE.Vector3(t.x, center ? center.y : r.eye.y, t.z));
       fov = 70;
@@ -464,10 +465,11 @@ export class Viewer {
       g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
     } else if (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding') {
       const panel = isPanel(d);
-      const box = panel ? panelBox(this.s, it) : { pw: it.len ?? d.pw ?? 0.8, ph: d.ph ?? 0.3, y0: R.h - 0.32 - (d.ph ?? 0.3) / 2 };
+      const vert = panel || isDecor(d);
+      const box = vert ? wallBox(this.s, it) : { pw: it.len ?? d.pw ?? 0.8, ph: d.ph ?? 0.3, y0: R.h - 0.32 - (d.ph ?? 0.3) / 2 };
       const yc = box.y0 + box.ph / 2;
       const c = it.wall === 'left' ? new THREE.Vector3(-R.w / 2 + 0.05, yc, it.w ?? 0) : new THREE.Vector3(it.w ?? 0, yc, -R.l / 2 + 0.05);
-      g = wallGizmo(box.pw, box.ph, size(c), panel, panel);
+      g = wallGizmo(box.pw, box.ph, size(c), panel, vert);
       g.position.copy(c);
       // En el muro izquierdo, +x del manipulador apunta a +z (sentido de w).
       g.rotation.y = it.wall === 'left' ? -Math.PI / 2 : 0;
@@ -523,11 +525,12 @@ export class Viewer {
       else { plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), R.l / 2); U = new THREE.Vector3(1, 0, 0); }
       V = new THREE.Vector3(0, 1, 0);
       center = new THREE.Vector3();
-      if (!isPanel(d) && h !== 'w') h = 'w';
+      if (!isPanel(d) && !isDecor(d) && h !== 'w') h = 'w';
+      if (isDecor(d) && 'LRTB'.includes(h) && h.length === 1) h = 'wv';
     } else return false;
     const p0 = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(plane, p0)) return false;
-    const box = isPanel(d) ? panelBox(this.s, it) : { pw: it.len ?? 0.8, ph: 0, y0: 0 };
+    const box = isPanel(d) || isDecor(d) ? wallBox(this.s, it) : { pw: it.len ?? 0.8, ph: 0, y0: 0 };
     this.drag = {
       h, it, kind, plane, p0, center, U, V,
       a0: Math.atan2(-(p0.z - center.z), p0.x - center.x),
@@ -582,7 +585,12 @@ export class Viewer {
       tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
     } else {
       const d = product(it.id);
-      if (!isPanel(d)) {
+      if (isDecor(d)) {
+        // Decoración: se mueve a lo largo y en altura, sin recortarse.
+        if (h === 'v' || h === 'wv') { it.y = s0.y + dv; it.y = wallBox(this.s, it).y0; }
+        if (h === 'w' || h === 'wv') it.w = clampAlong(this.s, it, s0.w + du, s0.pw);
+        tip = h === 'w' ? cmTxt(du) : `a ${Math.round((wallBox(this.s, it).y0 + s0.ph / 2) * 100)} cm del piso (centro)`;
+      } else if (!isPanel(d)) {
         it.w = clampAlong(this.s, it, s0.w + du, it.len ?? s0.pw);
         tip = cmTxt(du);
       } else {

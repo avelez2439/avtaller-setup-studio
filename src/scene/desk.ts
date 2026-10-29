@@ -13,6 +13,10 @@ interface KbLook { body: THREE.Material; key: THREE.Material; accent?: THREE.Mat
 function kbLook(brand: string): KbLook {
   if (brand === 'Apple') return { body: plain('#d4d5d7', { rough: 0.32, metal: 0.9 }), key: plain('#f5f5f3', { rough: 0.5 }), bodyFrac: 0.5, pitch: 0.0185 };
   if (brand === 'Keychron') return { body: plain('#55585c', { rough: 0.35, metal: 0.85 }), key: plain('#d8d2c4', { rough: 0.75 }), accent: plain('#3c3e42', { rough: 0.75 }), bodyFrac: 0.55, pitch: 0.019 };
+  // Mode SixtyFive: aluminio anodizado grafito con teclas crema y acentos gris.
+  if (brand === 'Mode Designs') return { body: plain('#2a2b2d', { rough: 0.3, metal: 0.85 }), key: plain('#d9d2c2', { rough: 0.7 }), accent: plain('#6d7074', { rough: 0.7 }), bodyFrac: 0.6, pitch: 0.019 };
+  // Lofree Hyzen: unicuerpo de aluminio plata, perfil bajo, teclas gris claro y Enter en acento.
+  if (brand === 'Lofree') return { body: plain('#c9cacc', { rough: 0.28, metal: 0.9 }), key: plain('#ecebe7', { rough: 0.55 }), accent: plain('#d97757', { rough: 0.6 }), bodyFrac: 0.62, pitch: 0.019 };
   return { body: plain('#2f3033', { rough: 0.55, metal: 0.25 }), key: plain('#1f2023', { rough: 0.6 }), bodyFrac: 0.5, pitch: 0.019 };
 }
 
@@ -140,8 +144,20 @@ function hueGo(a: Acc, g: THREE.Group) {
   g.add(l);
 }
 
+/** FADO: esfera de vidrio opal sobre base corta; luz difusa de acento. */
+function fado(a: Acc, g: THREE.Group) {
+  const r = a.w / 2;
+  cyl(0.05, 0.055, 0.02, plain('#e8e5de', { rough: 0.6 }), 0, 0.01, 0, g, 32);
+  const ball = sphere(r * 0.97, glow('#ffe1bd', 1.5), 0, 0.02 + r * 0.93, 0, g);
+  ball.castShadow = false;
+  const l = pointLm(0xffc890, a.d.lm ?? 470, 4);
+  l.position.set(0, 0.02 + r, 0);
+  g.add(l);
+}
+
 function desklamp(a: Acc, g: THREE.Group, toward: number) {
   if (a.d.style === 'go') { hueGo(a, g); return; }
+  if (a.d.style === 'fado') { fado(a, g); return; }
   const H = a.h;
   const reach = Math.min(a.d.reach ?? 0.4, 0.42);
   const arm = new THREE.Group();

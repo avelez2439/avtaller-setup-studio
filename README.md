@@ -30,10 +30,11 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - **Paneles recortables**: arrastrando sus bordes o escribiendo ancho, alto y altura desde el piso. Los de listones se cortan en módulos de 4 cm; el área recalcula la acústica y el precio (a medida en proporción, de tienda por paquetes).
 - **Convivencia de objetos**: al agregar algo que ya existe (tapete, silla, teclado, escritorio…) pregunta *Reemplazar* (conserva el lugar, la posición a mano y el tono), *Conservar ambos* o *Cancelar*. Los tapetes se apilan (el último queda encima) y cada objeto se apoya sobre el tapete más alto que tenga debajo. Lo automático del escritorio se corre al lugar libre más cercano si choca con la repisa, las bases de pantalla, los parlantes o algo ubicado a mano. Los paneles nuevos buscan un tramo libre del muro (sin quedar detrás de bibliotecas) y la cabeza de la lámpara de pie no puede quedar sobre las pantallas. Reglas que avisan cuando algo queda tapado o encimado.
 - **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
+- **Decoración de muro** (Vestaboard, repisa con libros, lámpara dona) que se mueve a lo largo y en altura y se cuelga sobre los paneles; soportes de parlante que levantan los parlantes; la pantalla dominante queda centrada al frente.
 - Modo de calidad rápida para celulares.
 
 **Precisión**
-- Fuente (ficha o tienda) en 53 de 69 productos: UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
+- Fuente (ficha o tienda) en 74 de 94 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
 - Rotación libre en grados y choques exactos entre huellas rotadas (teorema del eje separador).
 - Posición numérica: distancia libre a los muros izquierdo y de fondo, y giro; imán de 5 cm y 15°.
 - Cotas en 3D: cuarto, objeto seleccionado, distancias a muros, altura del ojo y distancia ojo–pantalla.
@@ -45,7 +46,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Cinco perfiles precargados (Simracing, Gamer, Oficina, Estudio y **Urbano oscuro**, inspirado en el setup *Moody Urban Jungle* de @matdilisio), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 79 productos en 14 familias.
+- Cinco perfiles precargados (Simracing, Gamer, Oficina, Estudio y **Urbano oscuro**, inspirado en el setup *Moody Urban Jungle* de @matdilisio), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 94 productos en 14 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

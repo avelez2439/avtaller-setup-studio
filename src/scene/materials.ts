@@ -520,14 +520,27 @@ export function profile4080(): THREE.Shape {
  * ------------------------------------------------------------------ */
 const screens = new Map<string, THREE.CanvasTexture>();
 /** Contenido de pantalla según el uso: pista de carreras, juego o escritorio de trabajo. */
-export function screenTex(kind: 'sim' | 'gamer' | 'office'): THREE.CanvasTexture {
+export function screenTex(kind: 'sim' | 'gamer' | 'office' | 'edit'): THREE.CanvasTexture {
   const hit = screens.get(kind);
   if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
   const x = c.getContext('2d') as CanvasRenderingContext2D;
-  if (kind === 'office') {
+  if (kind === 'edit') {
+    // Editor de video en modo oscuro: visor con foto cálida y línea de tiempo.
+    x.fillStyle = '#1b1c1e'; x.fillRect(0, 0, 1024, 512);
+    x.fillStyle = '#26272a'; x.fillRect(0, 0, 1024, 24); x.fillRect(0, 24, 170, 300);
+    const g = x.createLinearGradient(300, 40, 300, 300);
+    g.addColorStop(0, '#d9a77a'); g.addColorStop(0.55, '#8a5a3c'); g.addColorStop(1, '#2c2620');
+    x.fillStyle = g; x.fillRect(300, 40, 520, 270);
+    x.fillStyle = '#3f5a35'; x.beginPath(); x.ellipse(720, 240, 70, 90, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#2a2b2e'; x.fillRect(0, 340, 1024, 172);
+    const clips = ['#5a7fa6', '#8a7a64', '#a4553b', '#5d6b52'];
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { x.fillStyle = clips[(r + k) % 4]; x.fillRect(190 + k * 135 + (r % 2) * 30, 360 + r * 36, 110 - (k % 3) * 18, 26); }
+    x.fillStyle = '#d97757'; x.fillRect(520, 340, 3, 172);
+    for (let i = 0; i < 8; i++) { x.fillStyle = '#3a3b3f'; x.fillRect(16, 44 + i * 32, 136, 20); }
+  } else if (kind === 'office') {
     x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 1024, 512);
     x.fillStyle = '#22221f'; x.fillRect(0, 0, 1024, 28);
     x.fillStyle = '#e6e2d8'; x.fillRect(0, 28, 200, 484);

@@ -1,6 +1,6 @@
 import { product } from '../data/catalog';
 import type { AppState, Kind, Placed } from './types';
-import { panelBox, wallLength } from './walls';
+import { panelBox, wallBox, wallLength } from './walls';
 
 /* ------------------------------------------------------------------ *
  * Convivencia de objetos: qué hacer cuando dos cosas ocupan el mismo  *
@@ -115,12 +115,16 @@ export function freeSpot(r: Rect, obstacles: Rect[], W: number, Dp: number, step
 /** Tramo que ocupa algo en un muro: a lo largo (coordenada w del muro) y en altura (m). */
 export interface Span { a0: number; a1: number; y0: number; y1: number; it: Placed }
 
-/** Tramo de un objeto de pared (paneles y aire acondicionado); el resto no ocupa tramo. */
+/** Tramo de un objeto de pared (paneles, decoración y aire acondicionado); el resto no ocupa tramo. */
 export function wallSpan(s: Pick<AppState, 'room'>, it: Placed): Span | null {
   const d = product(it.id);
   const w = it.w ?? 0;
   if (d.kind === 'panel') {
     const b = panelBox(s, it);
+    return { a0: w - b.pw / 2, a1: w + b.pw / 2, y0: b.y0, y1: b.y0 + b.ph, it };
+  }
+  if (d.kind === 'walldecor') {
+    const b = wallBox(s, it);
     return { a0: w - b.pw / 2, a1: w + b.pw / 2, y0: b.y0, y1: b.y0 + b.ph, it };
   }
   if (d.kind === 'split') {
@@ -162,8 +166,11 @@ export const spansOverlap = (a: Span, b: Span, tol = 0.01) => a.a0 < b.a1 - tol 
 export function wallConflicts(s: Pick<AppState, 'room' | 'items'>, it: Placed, outline: (it: Placed) => { x: number; z: number }[]): Placed[] {
   const me = wallSpan(s, it);
   if (!me || !it.wall) return [];
+  // La decoración se cuelga sobre los paneles (va por delante): entre ellos no hay conflicto.
+  const k0 = product(it.id).kind;
+  const layered = (o: Placed) => { const k = product(o.id).kind; return (k0 === 'walldecor' && k === 'panel') || (k0 === 'panel' && k === 'walldecor'); };
   const others = s.items
-    .filter((o) => o !== it && o.wall === it.wall && product(o.id).mount === 'wall')
+    .filter((o) => o !== it && o.wall === it.wall && product(o.id).mount === 'wall' && !layered(o))
     .map((o) => wallSpan(s, o))
     .filter((x): x is Span => !!x);
   return [...others, ...floorSpans(s, it.wall, outline)].filter((o) => spansOverlap(me, o)).map((o) => o.it);

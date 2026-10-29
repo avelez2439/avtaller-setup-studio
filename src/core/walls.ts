@@ -19,6 +19,10 @@ export interface PanelBox {
 }
 
 export const isPanel = (d: Product) => d.kind === 'panel';
+/** Decoración de muro (tableros, repisas, lámparas de pared): tamaño fijo, se mueve en el plano del muro. */
+export const isDecor = (d: Product) => d.kind === 'walldecor';
+/** Altura por defecto del centro de una decoración de muro: sobre el borde de las pantallas (m). */
+export const DECOR_Y = 1.6;
 
 /** Largo del muro donde está el objeto (m). */
 export const wallLength = (s: Pick<AppState, 'room'>, it: Placed) => (it.wall === 'left' ? s.room.l : s.room.w);
@@ -43,6 +47,19 @@ export function panelBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
   const ph = Math.max(PANEL_MIN.h, Math.min(it.ph ?? d.ph ?? 2, R.h - TOP_GAP));
   const yDef = Math.max(0.12, (R.h - ph) / 2 + 0.05);
   const y0 = Math.max(0, Math.min(it.y ?? yDef, R.h - TOP_GAP - ph));
+  return { pw, ph, y0, area: pw * ph };
+}
+
+/**
+ * Caja de cualquier objeto de muro que se mueve en altura: panel (recortable) o decoración
+ * (tamaño de catálogo). La decoración queda centrada a DECOR_Y salvo que el usuario la mueva.
+ */
+export function wallBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
+  const d = product(it.id);
+  if (isPanel(d)) return panelBox(s, it);
+  const pw = d.pw ?? 0.5;
+  const ph = d.ph ?? 0.3;
+  const y0 = Math.max(0.1, Math.min(it.y ?? DECOR_Y - ph / 2, s.room.h - TOP_GAP - ph));
   return { pw, ph, y0, area: pw * ph };
 }
 

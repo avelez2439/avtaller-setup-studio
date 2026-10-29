@@ -88,7 +88,10 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       flux += lm * (d.n ?? 1);
     } else if (d.kind === 'lightbar') {
       task = Math.max(task, d.lux ?? 0);
-    } else if (d.kind === 'desklamp' && d.style === 'go') {
+    } else if (d.kind === 'walldecor') {
+      // Lámparas de pared decorativas (dona VARMBLIXT): solo luz ambiente.
+      flux += lm;
+    } else if (d.kind === 'desklamp' && (d.style === 'go' || d.style === 'fado')) {
       // Luz de acento: no ilumina la tarea, suma al ambiente.
       flux += lm;
     } else if (d.kind === 'desklamp') {

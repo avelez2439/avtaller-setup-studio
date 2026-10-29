@@ -1,6 +1,6 @@
 import './styles.css';
 import { addItem, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setRotation, turnItem } from './core/layout';
-import { clampAlong, panelBox } from './core/walls';
+import { clampAlong, panelBox, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
 import { analyze } from './core/rules';
@@ -119,7 +119,7 @@ const actions: UiActions = {
       it.lz = (it.lz ?? 0) + (dx * Math.sin(r) + dz * Math.cos(r)) * k;
     } else if (d.mount === 'wall') {
       // En el muro izquierdo, w crece hacia +z.
-      const len = d.kind === 'panel' ? panelBox(s, it).pw : it.len ?? 0.5;
+      const len = d.kind === 'panel' || d.kind === 'walldecor' ? wallBox(s, it).pw : it.len ?? 0.5;
       it.w = clampAlong(s, it, (it.w ?? 0) + (it.wall === 'back' ? dx : dz), len);
     }
     refresh();

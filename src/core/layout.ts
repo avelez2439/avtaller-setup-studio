@@ -226,7 +226,10 @@ export function loadPreset(s: AppState, p: Profile): void {
   s.room = { ...P.room };
   s.items = [];
   s.sel = null;
-  P.items.forEach((id) => addItem(s, id, false));
+  for (const x of P.items) {
+    const { id, ...set } = typeof x === 'string' ? { id: x } : x;
+    Object.assign(addItem(s, id, false), set);
+  }
 }
 
 export function newState(): AppState {

@@ -95,22 +95,42 @@ Siguiente paso: costear la repisa y la bandeja con el esquema de costeo de AV Ta
 - **Tres estilos nuevos**: Nórdico cálido, Travertino y nogal, y Cal y roble ahumado.
 - **Render más fotográfico**: mapeo tonal AgX, que respeta el color de maderas y piedras con luz cálida.
 
-## 6. Perfil "Urbano oscuro" — inspirado en @matdilisio
+## 6. Perfil "Urbano oscuro" — equipo verificado de @matdilisio
 
 [Mattia Di Lisio (@matdilisio)](https://www.instagram.com/matdilisio/) hace videos de setups de escritorio ([YouTube](https://www.youtube.com/@matdilisio)). Su setup más documentado es el *Moody Urban Jungle* de Tenerife, que [BALOLO publicó como caso](https://www.balolo.de/en/blogs/news/moody-urban-jungle-creator-setup-auf-teneriffa-spanien): un cuarto de 1,9 × 3 m con muros oscuros, nogal americano y muchas plantas.
 
-**Cómo se armó.** Desde esta sesión no se pueden abrir Instagram, su web ni la de BALOLO, así que los datos salen de lo que muestran los buscadores sobre esas páginas y su página de enlaces. Las **posiciones** son una interpretación: con dos o tres fotos del setup se ajustan al centímetro.
+**Cómo se armó (v0.9).** Instagram no deja leer perfiles ajenos por API, así que el equipo se tomó de las fuentes que él mismo publica: las páginas de productos de [matdilisio.com](https://matdilisio.com/products/home-office/my-current-setup) (setup actual, [iluminación](https://matdilisio.com/products/home-office/lighting) y [decoración](https://matdilisio.com/products/home-office/decor)) y el caso de BALOLO. Las medidas vienen de las fichas de los fabricantes; donde no hay ficha, el producto queda marcado como estimado (≈). Las **posiciones** siguen siendo una interpretación de las fotos públicas.
 
-| Elemento | En su setup (fuente pública) | En el estudio |
+### 6.1 Moody Urban Jungle (perfil "Urbano oscuro")
+
+| Elemento | En su setup | En el estudio |
 | --- | --- | --- |
-| Muros | Oscuros, para que las pantallas no reflejen; su lista cita la pintura TITAN PRO TP-408 (color sin confirmar) | Pintura mate verde carbón `#2f3a33` |
-| Escritorio | [BALOLO Desk Cockpit](https://www.balolo.de/en/products/desk-cockpit) en nogal americano, 160 × 80 cm, marco LINAK | `desk-balolo` (rango de altura estimado) |
-| Repisa | BALOLO Setup Cockpit en nogal con bandejas y portalápices | `riser-balolo` (medidas estimadas) |
-| Pantallas | Apple Studio Display y LG UltraGear | `mon-studio` + `mon-27` (LG 27GP850 UltraGear) |
-| Luz | BenQ ScreenBar Halo; Philips Hue (tira, Go) y WiZ | `bar-halo`, `hue-desk` (tira detrás del escritorio), `hue-go` |
-| Periféricos | Teclado mecánico Mode, MX Master 3S, Stream Deck MK.2 | `kb-mode`, `ms-mx3s`, `gd-streamdeck` |
-| Audio | Parlantes Edifier, soportes y soporte de audífonos en nogal | `spk-edifier` (MR4, estimado), `gd-headphones` |
-| Carga | Nomad Stand One Max | `chg-nomad` |
-| Plantas | "Urban jungle": plantas grandes y de escritorio | Monstera y ficus lyrata en los rincones, planta en el escritorio |
+| Muros | Oscuros, para que las pantallas no reflejen | Pintura mate verde carbón `#2f3a33` |
+| Escritorio | IKEA KARLBY en nogal (186 × 63,5 cm) sobre base eléctrica UPPSPEL | `desk-karlby`, 76–124 cm con el tablero (precio ≈) |
+| Silla | Steelcase Gesture | `ch-gesture` |
+| Pantallas | LG UltraGear 45" OLED curvo 800R (45GS95QE) al centro y Apple Studio Display con base de altura al lado | `mon-lg45` + `mon-studio-h`; la pantalla dominante queda centrada al frente |
+| Repisa | BALOLO Setup Cockpit en nogal | `riser-balolo` |
+| Escritorio | Desk pad de cuero BALOLO (80 × 30 cm) | `mat-balolo` (precio ≈) |
+| Periféricos | Mode SixtyFive, MX Master 3S, Stream Deck | `kb-mode` (aluminio grafito, teclas crema), `ms-mx3s`, `gd-streamdeck` |
+| Luz | BenQ ScreenBar Halo y tira Hue detrás del escritorio | `bar-halo`, `hue-desk` |
+| Audio | Edifier QR65 sobre soportes BALOLO en nogal; soporte de audífonos en nogal con Sony XM3 | `spk-edifier` (ficha real 14,2 × 21,3 × 21,7 cm), `stand-spk-balolo` (levanta 12 cm), `gd-headphones` |
+| Acústica | Paneles de listones *Acupanel Luxe* en nogal (The Wood Veneer Hub) detrás del escritorio | `acu-wvh` recortado a 200 × 240 cm (NRC y precio ≈) |
+| Plantas | "Urban jungle" | Monstera y ficus en los rincones, planta en el escritorio |
 
-**Lo que muestra la validación** en este perfil: la reverberación sale alta (≈ 0,9 s), porque es un cuarto pequeño de superficies duras. Se corrige con un panel de listones o espuma detrás de la silla, que además encaja con la estética.
+### 6.2 Setup actual (matdilisio.com) — productos sueltos en el catálogo
+
+| Producto | Id | Nota |
+| --- | --- | --- |
+| Grovemade Solid Walnut Standing Desk 147 × 71 cm | `desk-grove` | nogal macizo de 19 mm |
+| Meirro Pro Display 32" 6K | `mon-meirro` | 3,83 kg sin base |
+| Lofree Hyzen 65 % en aluminio | `kb-hyzen` | unicuerpo CNC, 3,1 kg (precio ≈) |
+| BenQ ScreenBar Halo 2 | `bar-halo2` | > 1.000 lux al centro (precio ≈) |
+| BenQ Ergo Monitor Arm | `arm-benq` | 2–20 kg |
+| Vestaboard Note | `wd-vestaboard` | tablero split-flap 15 × 3; en el estudio muestra "AV TALLER" |
+| Repisa de pared en madera con libros y planta | `wd-shelf` | genérica (precio ≈) |
+| IKEA VARMBLIXT (dona de pared) | `wd-donut` | luz de acento (lúmenes ≈) |
+| IKEA FADO | `lamp-fado` | esfera opal, luz de acento |
+
+**Decoración de muro.** Los objetos de tipo `walldecor` se mueven a lo largo del muro y en altura (no se recortan), quedan centrados a 1,60 m por defecto —sobre el borde de las pantallas— y se pueden colgar sobre los paneles de listones (van por delante); dos decoraciones no pueden ocupar el mismo sitio.
+
+**Lo que muestra la validación** en este perfil: con los paneles de nogal la reverberación baja de ≈ 0,9 s a ≈ 0,3 s. El KARLBY sobre UPPSPEL no baja de 76 cm, así que para una persona de 1,75 m la regla pide subir la silla y usar reposapiés.

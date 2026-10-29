@@ -5,7 +5,8 @@ import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
 import { buildDeskAcc } from './desk';
-import { panelBox } from '../core/walls';
+import { panelBox, wallBox } from '../core/walls';
+import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
  * Escala fotométrica: las luces se definen en unidades reales (lúmenes, candelas, nits)
@@ -88,6 +89,18 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       inner.add(inst);
     }
     it.len = pw;
+  } else if (d.kind === 'walldecor') {
+    const b = wallBox(s, it);
+    // Si cuelga sobre un panel de listones, se adelanta lo que mide el panel.
+    const me = wallSpan(s, it);
+    const onPanel = !!me && s.items.some((o) => o.wall === it.wall && product(o.id).kind === 'panel' && spansOverlap(me, wallSpan(s, o) ?? me));
+    const dec = new THREE.Group();
+    dec.position.set(0, b.y0, onPanel ? 0.034 : 0);
+    inner.add(dec);
+    if (d.style === 'vestaboard') vestaboard(b.pw, b.ph, dec);
+    else if (d.style === 'wallshelf') wallShelf(b.pw, b.ph, dec, it.tone);
+    else if (d.style === 'donut') donut(b.pw, d.lm ?? 400, dec);
+    it.len = b.pw;
   } else if (d.kind === 'split') {
     const pw = d.pw ?? 0.8;
     const ph = d.ph ?? 0.28;
@@ -130,6 +143,92 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
   return g;
 }
 
+/* ------------------------------ Decoración de muro ------------------------------ */
+let flapTex: THREE.CanvasTexture | null = null;
+
+/** Tablero split-flap de 15 × 3 fichas (Vestaboard Note) con el mensaje de AV Taller. */
+function vestaboard(pw: number, ph: number, g: THREE.Group) {
+  const D = 0.099;
+  rbox(pw, ph, D, 0.004, plain('#141414', { rough: 0.45, metal: 0.3 }), 0, ph / 2, D / 2, g);
+  if (!flapTex) {
+    const cols = 15, rows = 3, cw = 64, ch = 96;
+    const c = document.createElement('canvas');
+    c.width = cols * cw;
+    c.height = rows * ch;
+    const x = c.getContext('2d') as CanvasRenderingContext2D;
+    x.fillStyle = '#0b0b0b';
+    x.fillRect(0, 0, c.width, c.height);
+    const lines = ['', '   AV TALLER   ', '  DISEÑO VIVO  '];
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = '600 60px Poppins, sans-serif';
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      const x0 = k * cw, y0 = r * ch;
+      x.fillStyle = '#1a1a1a';
+      x.fillRect(x0 + 4, y0 + 4, cw - 8, ch - 8);
+      // Línea de la ficha partida (split-flap).
+      x.fillStyle = '#050505';
+      x.fillRect(x0 + 4, y0 + ch / 2 - 1, cw - 8, 2);
+      const chr = (lines[r] ?? '')[k] ?? ' ';
+      if (chr !== ' ') { x.fillStyle = '#f1efe9'; x.fillText(chr, x0 + cw / 2, y0 + ch / 2 + 3); }
+    }
+    // Fichas de color en la fila superior, como suele usarse el tablero.
+    ['#d97757', '#e8c26a', '#f1efe9'].forEach((col, i) => { x.fillStyle = col; x.fillRect((6 + i) * cw + 4, 4, cw - 8, ch - 8); });
+    flapTex = new THREE.CanvasTexture(c);
+    flapTex.colorSpace = THREE.SRGBColorSpace;
+    flapTex.anisotropy = 8;
+  }
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.03, ph - 0.03), new THREE.MeshStandardMaterial({ map: flapTex, roughness: 0.55 }));
+  face.position.set(0, ph / 2, D + 0.0005);
+  g.add(face);
+}
+
+/** Repisa flotante de madera con libros, una planta y un jarrón de cerámica. */
+function wallShelf(pw: number, ph: number, g: THREE.Group, tone?: string) {
+  const t = 0.03, dp = 0.2;
+  rbox(pw, t, dp, 0.003, M.walnut(pw, tone), 0, t / 2, dp / 2, g);
+  const books = ['#2d2a26', '#8a7a64', '#c9bfae', '#4a4b45', '#a4553b'];
+  let x = -pw / 2 + 0.05;
+  books.forEach((c, i) => {
+    const bw = 0.025 + (i % 3) * 0.008;
+    const bh = ph - t - 0.03 - (i % 2) * 0.025;
+    rbox(bw, bh, 0.15, 0.002, plain(c, { rough: 0.8 }), x + bw / 2, t + bh / 2, 0.1, g);
+    x += bw + 0.002;
+  });
+  // Libro acostado de apoyo y objeto sobre él.
+  rbox(0.16, 0.03, 0.12, 0.002, plain('#e3dccd', { rough: 0.8 }), x + 0.1, t + 0.015, 0.1, g);
+  sphere(0.025, plain('#2a2a28', { rough: 0.3, metal: 0.6 }), x + 0.1, t + 0.055, 0.1, g);
+  // Jarrón de cerámica mate.
+  const vx = pw / 2 - 0.25;
+  const vase = sphere(0.045, plain('#d8d0c2', { rough: 0.9 }), vx, t + 0.07, 0.1, g, 1.4);
+  vase.castShadow = true;
+  // Planta colgante en matera.
+  const px = pw / 2 - 0.09;
+  cyl(0.05, 0.04, 0.08, plain('#1e1e1d', { rough: 0.7 }), px, t + 0.04, 0.1, g, 28);
+  const leaf = plain('#3f5a35', { rough: 0.7 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const l = sphere(0.03, leaf, px + Math.cos(a) * 0.045, t + 0.085 + (i % 3) * 0.015, 0.1 + Math.sin(a) * 0.045, g, 0.5);
+    l.castShadow = true;
+  }
+  // Ramas que caen por delante de la repisa.
+  for (const [ox, len] of [[-0.03, 0.22], [0.02, 0.3], [0.05, 0.16]] as const)
+    for (let k = 0; k < 6; k++) sphere(0.016, leaf, px + ox, t - (k / 6) * len, dp + 0.005, g, 0.6);
+}
+
+/** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */
+function donut(pw: number, lm: number, g: THREE.Group) {
+  const r = pw / 2;
+  const tubeR = r * 0.24;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r - tubeR, tubeR, 24, 64), glow('#ffd9b0', 1.6));
+  ring.position.set(0, r, tubeR + 0.01);
+  g.add(ring);
+  cyl(0.03, 0.03, 0.02, plain('#e9e4da', { rough: 0.5 }), 0, r, 0.01, g, 24).rotation.x = Math.PI / 2;
+  const l = pointLm(0xffc890, lm, 4);
+  l.position.set(0, r, tubeR + 0.06);
+  g.add(l);
+}
+
 /* ------------------------------ Cielo raso ------------------------------ */
 export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D): THREE.Group {
   const d = product(it.id);
@@ -156,7 +255,7 @@ export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D
 /** Pantallas con carcasa de aluminio (Apple, Samsung ViewFinity). */
 const aluShell = (d: Product) => d.brand === 'Apple' || d.id === 'mon-s9';
 
-function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind: 'sim' | 'gamer' | 'office') {
+function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind: 'sim' | 'gamer' | 'office' | 'edit') {
   const tex = screenTex(kind);
   const screenM = new THREE.MeshPhysicalMaterial({ map: tex, emissive: new THREE.Color('#ffffff'), emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.2, clearcoat: 0.6 });
   const shell = aluShell(d) ? plain('#c7c8ca', { rough: 0.35, metal: 0.9 }) : plain('#151515', { rough: 0.45 });
@@ -173,10 +272,15 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
     const phi = Math.asin(Math.min(1, w / 2 / R));
     const phiB = Math.asin(Math.min(1, bodyW / 2 / (R + 0.012)));
     const scrGeo = new THREE.CylinderGeometry(R, R, h, 96, 1, true, Math.PI - phi, 2 * phi);
+    // Se ve por dentro del cilindro: normales hacia el usuario, triángulos invertidos y textura
+    // sin espejo. Así la pantalla es opaca y refleja el cuarto, no lo que tiene detrás.
+    const nrm = scrGeo.attributes.normal;
+    for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
+    const uv = scrGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    const idx = scrGeo.index as THREE.BufferAttribute;
+    for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i); idx.setX(i, idx.getX(i + 2)); idx.setX(i + 2, a); }
     const scr = new THREE.Mesh(scrGeo, screenM);
-    scr.material = screenM.clone();
-    (scr.material as THREE.MeshPhysicalMaterial).side = THREE.BackSide;
-    scr.scale.x = -1;
     scr.position.z = R;
     g.add(scr);
     const backGeo = new THREE.CylinderGeometry(R + 0.012, R + 0.012, bodyH, 96, 1, true, Math.PI - phiB, 2 * phiB);
@@ -190,7 +294,7 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
 
 /** Pantallas, bases o brazos y accesorios, en coordenadas locales del escritorio o cockpit. */
 export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: StyleDef): void {
-  const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : 'office';
+  const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : s.profile === 'moody' ? 'edit' : 'office';
   const st = _st;
   const metal = plain('#1e1e1d', { rough: 0.35, metal: 0.6 });
   const alu = M.alu();
@@ -262,6 +366,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
       continue;
     }
     if (d.kind === 'speaker') {
+      const standTone = att.find((x) => product(x.id).kind === 'spkstand')?.tone;
       rig.speakers.forEach((sp) => {
         const sg = new THREE.Group();
         const [sw, sd, sh] = d.spk ?? [0.1, 0.1, 0.15];
@@ -269,7 +374,32 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
         sg.rotation.y = sp.yaw;
         g.add(sg);
         if (!rig.isDesk) cyl(0.012, 0.012, sp.y, metal, 0, -sp.y / 2, 0, sg, 12);
-        if (d.brand === 'Creative') {
+        if (sp.stand > 0) {
+          // Soporte BALOLO: bandeja de nogal sobre patas de acero negro.
+          const H = sp.stand;
+          const wal = M.walnut(0.3, standTone);
+          rbox(sw + 0.01, 0.018, sd + 0.01, 0.004, wal, 0, -0.009, 0, sg);
+          const steel = M.powder('#161615');
+          for (const sx of [-1, 1]) {
+            rbox(0.008, H - 0.018, sd * 0.8, 0.002, steel, sx * (sw / 2 - 0.01), -0.018 - (H - 0.018) / 2, 0, sg);
+            rbox(0.03, 0.006, sd * 0.8, 0.002, steel, sx * (sw / 2 - 0.022), -H + 0.003, 0, sg);
+          }
+        }
+        if (d.brand === 'Edifier') {
+          // QR65: cuerpo gris grafito redondeado, frente con woofer, anillo de luz tenue y tweeter arriba.
+          rbox(sw, sh, sd, 0.03, plain('#2b2c2e', { rough: 0.55, metal: 0.2 }), 0, sh / 2, 0, sg);
+          const front = sd / 2;
+          const wy = sh * 0.36;
+          const cone = cyl(sw * 0.36, sw * 0.12, 0.022, plain('#171718', { rough: 0.7 }), 0, wy, front - 0.008, sg, 48);
+          cone.rotation.x = -Math.PI / 2;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(sw * 0.4, 0.004, 10, 64), glow('#f2d6b4', 0.6));
+          ring.position.set(0, wy, front + 0.002);
+          sg.add(ring);
+          sphere(sw * 0.06, plain('#3a3b3d', { rough: 0.4, metal: 0.6 }), 0, wy, front - 0.006, sg);
+          const tw = cyl(sw * 0.14, sw * 0.14, 0.006, plain('#1d1d1e', { rough: 0.5 }), 0, sh * 0.78, front, sg, 32);
+          tw.rotation.x = Math.PI / 2;
+          sphere(sw * 0.08, plain('#8a8b8d', { rough: 0.25, metal: 0.8 }), 0, sh * 0.78, front - 0.004, sg, 0.6);
+        } else if (d.brand === 'Creative') {
           const body = sphere(sw / 2, plain('#ece9e2', { rough: 0.5 }), 0, sh / 2, 0, sg, 0.95);
           body.scale.z = 0.95;
           const drv = cyl(0.03, 0.03, 0.006, plain('#c8a24a', { rough: 0.3, metal: 0.8 }), 0, sh / 2 + 0.015, sw / 2 - 0.02, sg, 32);

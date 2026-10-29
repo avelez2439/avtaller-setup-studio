@@ -4,7 +4,7 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
-import { itemPrice, panelBox, SLAT_MODULE } from './walls';
+import { DECOR_Y, itemPrice, panelBox, SLAT_MODULE, wallBox } from './walls';
 import { headClash, outline, resetDeskAcc, turnItem } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
@@ -31,7 +31,7 @@ describe('catálogo', () => {
     CATALOG.filter((p) => !p.source && p.brand !== 'AV Taller' && p.brand !== 'Cliente').forEach((p) => expect(p.est, p.id).toBe(true));
   });
   it('los presets solo usan productos existentes', () => {
-    Object.values(PRESETS).forEach((p) => p.items.forEach((id) => expect(() => product(id)).not.toThrow()));
+    Object.values(PRESETS).forEach((p) => p.items.forEach((x) => expect(() => product(typeof x === 'string' ? x : x.id)).not.toThrow()));
   });
 });
 
@@ -429,3 +429,82 @@ describe('convivencia de objetos', () => {
   });
 });
 
+
+describe('equipo de @matdilisio', () => {
+  it('la decoración de muro queda centrada a la altura por defecto y dentro del muro', () => {
+    const s = newState();
+    const v = addItem(s, 'wd-vestaboard');
+    const b = wallBox(s, v);
+    expect(b.y0 + b.ph / 2).toBeCloseTo(DECOR_Y, 6);
+    v.y = 9;
+    expect(wallBox(s, v).y0 + wallBox(s, v).ph).toBeLessThanOrEqual(s.room.h);
+  });
+  it('la decoración se cuelga sobre los paneles, pero no sobre otra decoración', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-wvh');
+    const v = addItem(s, 'wd-vestaboard');
+    expect(v.w).toBe(p.w);
+    expect(wallConflicts(s, v, outline)).toEqual([]);
+    const sh = addItem(s, 'wd-shelf');
+    sh.w = v.w; sh.y = wallBox(s, v).y0;
+    expect(wallConflicts(s, sh, outline)).toContain(v);
+  });
+  it('los soportes levantan los parlantes su altura', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    addItem(s, 'mon-27');
+    addItem(s, 'spk-edifier');
+    const y0 = computeRig(s)!.speakers[0].y;
+    addItem(s, 'stand-spk-balolo');
+    const sp = computeRig(s)!.speakers[0];
+    expect(sp.y - y0).toBeCloseTo(0.12, 6);
+    expect(sp.stand).toBeCloseTo(0.12, 6);
+  });
+  it('con pantallas muy anchas los parlantes quedan sobre el tablero, no al lado de la cabeza', () => {
+    const s = newState();
+    loadPreset(s, 'moody');
+    const r = computeRig(s)!;
+    const D = r.hd.dims!;
+    r.speakers.forEach((sp) => {
+      expect(Math.abs(sp.x)).toBeLessThanOrEqual(D[0] / 2);
+      expect(Math.abs(sp.z)).toBeLessThanOrEqual(D[1] / 2);
+      expect(sp.angle).toBeLessThan(60);
+    });
+  });
+  it('una pantalla dominante queda centrada al frente y la otra a su lado', () => {
+    const s = newState();
+    loadPreset(s, 'moody');
+    const r = computeRig(s)!;
+    const lg = r.panels.find((p) => p.d.id === 'mon-lg45')!;
+    expect(lg.yaw).toBeCloseTo(0, 6);
+    expect(lg.x).toBeCloseTo(r.eye.x, 6);
+    expect(r.panels.find((p) => p.d.id === 'mon-studio-h')!.x).toBeGreaterThan(lg.x + lg.w / 2);
+  });
+  it('dos pantallas iguales quedan centradas como grupo', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    addItem(s, 'mon-27');
+    addItem(s, 'mon-27');
+    const [a, b] = computeRig(s)!.panels;
+    expect(a.x + b.x).toBeCloseTo(0, 6);
+  });
+  it('la FADO y la dona de pared suman luz ambiente, no luz de tarea', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const base = workLux(s, computeRig(s));
+    addItem(s, 'lamp-fado');
+    addItem(s, 'wd-donut');
+    const l = workLux(s, computeRig(s));
+    expect(l.task).toBe(base.task);
+    expect(l.indirect).toBeGreaterThan(base.indirect);
+  });
+  it('el perfil Urbano oscuro aplica las medidas de los paneles de nogal', () => {
+    const s = newState();
+    loadPreset(s, 'moody');
+    const p = s.items.find((i) => i.id === 'acu-wvh')!;
+    const b = panelBox(s, p);
+    expect(b.pw).toBeCloseTo(2.0, 6);
+    expect(b.ph).toBeCloseTo(2.4, 6);
+    expect(rule(s, 'wall-hit')).toBeUndefined();
+  });
+});

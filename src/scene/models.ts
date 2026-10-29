@@ -64,7 +64,8 @@ function deskLift(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
   const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.025;
-  const balolo = d.brand === 'BALOLO';
+  // Tableros en nogal: BALOLO, KARLBY en nogal y Grovemade, todos con base negra.
+  const balolo = d.brand === 'BALOLO' || d.brand === 'Grovemade' || d.id === 'desk-karlby';
   const premium = d.brand === 'UPLIFT' || balolo;
   const topM = balolo ? M.walnut(W, c.tone) : premium ? M.oak(c.st, W, c.tone) : plain('#e6e1d6', { rough: 0.55 });
   rbox(W, t, D, 0.004, topM, 0, H - t / 2, 0, g);

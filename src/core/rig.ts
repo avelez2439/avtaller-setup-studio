@@ -83,7 +83,11 @@ export interface Panel {
   span: number;
 }
 
-export interface Speaker { x: number; y: number; z: number; yaw: number; angle: number }
+/** Ángulo máximo de un parlante respecto al eje de la vista sobre un escritorio (rad, 50°). */
+const SPK_MAX = (50 * Math.PI) / 180;
+
+/** Parlante: y es la base del parlante; stand, la altura del soporte bajo él (0 si no hay). */
+export interface Speaker { x: number; y: number; z: number; yaw: number; angle: number; stand: number }
 
 export interface Rig {
   host: Placed;
@@ -164,6 +168,9 @@ export function computeRig(s: AppState): Rig | null {
   /** Altura de la fila guía sobre el tablero: el codo debe quedar a esta altura. */
   const kbHome = kbIt ? matT + dimsOr(product(kbIt.id), [0.43, 0.13, 0.02])[2] * ERGO.kbHome : 0;
   const riserH = riserIt ? dimsOr(product(riserIt.id), [1, 0.23, 0.11])[2] : 0;
+  // Soportes de parlante (par): levantan los tweeters hacia la altura del oído.
+  const standIt = isDesk ? first('spkstand') : undefined;
+  const standH = standIt ? dimsOr(product(standIt.id), [0.14, 0.16, 0.12])[2] : 0;
 
   const idealSeat = ANTHRO.popliteal * S;
   const idealDesk = idealSeat + ANTHRO.elbowSeated * S;
@@ -204,7 +211,11 @@ export function computeRig(s: AppState): Rig | null {
   const bezel = 0.01;
   const spans = items.map(({ d }) => panelSpan(d, dist) + bezel / dist);
   const total = spans.reduce((a, b) => a + b, 0);
-  let phi = -total / 2;
+  // Si una pantalla domina (p. ej. 45" junto a una de 27"), va centrada al frente y las demás a su lado;
+  // si son parecidas, el grupo queda centrado.
+  const k = spans.indexOf(Math.max(...spans));
+  const main = spans.every((sp, i) => i === k || spans[k] > 1.3 * sp);
+  let phi = main ? -spans.slice(0, k).reduce((a, b) => a + b, 0) - spans[k] / 2 : -total / 2;
   const panels: Panel[] = [];
   let topY = 0;
   items.forEach(({ m, d }, i) => {
@@ -241,6 +252,13 @@ export function computeRig(s: AppState): Rig | null {
         if (Math.abs(x) > lim) { x = Math.sign(x) * lim; a = Math.asin(Math.max(-1, Math.min(1, (x - eye.x) / r))); }
       }
       let sz = eye.z - r * Math.cos(a);
+      // Pantallas muy anchas (45" o dos monitores) llevarían los parlantes al lado de la cabeza:
+      // entonces van en las esquinas de atrás del tablero, girados hacia el oído.
+      if (isDesk && Math.abs(a) > SPK_MAX) {
+        x = sgn * (D[0] / 2 - 0.1);
+        sz = -D[1] / 2 + 0.12;
+        a = Math.atan2(x - eye.x, eye.z - sz);
+      }
       let sy = y;
       // Si hay repisa de monitores y el parlante cae sobre ella, se apoya encima.
       if (riserIt && isDesk) {
@@ -248,7 +266,7 @@ export function computeRig(s: AppState): Rig | null {
         const rz = -D[1] / 2 + rd / 2 + 0.03;
         if (Math.abs(x) < Math.min(rw, D[0] - 0.04) / 2 - 0.04 && sz < rz + rd / 2 + 0.1) { sy = top + riserH; sz = Math.min(sz, rz); }
       }
-      speakers.push({ x, y: sy, z: sz, yaw: -a, angle: Math.abs(deg(Math.atan2(x - eye.x, eye.z - sz))) });
+      speakers.push({ x, y: sy + standH, z: sz, yaw: -a, angle: Math.abs(deg(Math.atan2(x - eye.x, eye.z - sz))), stand: standH });
     }
   }
 
@@ -408,7 +426,7 @@ function settleDesk(acc: Acc[], D: number[], top: number, riserH: number, panels
   if (riser) fixed.push(riser);
   // Bases propias de las pantallas sobre el tablero (si no hay brazo ni repisa).
   if (!hasArm && !riserH) for (const p of panels) fixed.push({ x: p.x, z: p.z - 0.05, w: 0.26, dp: 0.22, yaw: p.yaw });
-  for (const sp of speakers) if (Math.abs(sp.y - top) < 1e-6) fixed.push({ x: sp.x, z: sp.z, w: 0.16, dp: 0.18, yaw: sp.yaw });
+  for (const sp of speakers) if (Math.abs(sp.y - sp.stand - top) < 1e-6) fixed.push({ x: sp.x, z: sp.z, w: 0.16, dp: 0.18, yaw: sp.yaw });
 
   const solids = acc.filter((a) => SOLID.includes(a.d.kind));
   const placed: Acc[] = solids.filter((a) => a.manual);

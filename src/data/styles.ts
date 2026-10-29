@@ -1,4 +1,4 @@
-import type { AccentKind, AppState, FloorKind, Profile, Room, StyleDef } from '../core/types';
+import type { AccentKind, AppState, FloorKind, Placed, Profile, Room, StyleDef } from '../core/types';
 
 export const STYLES: StyleDef[] = [
   { key: 'roble', name: 'Roble y piedra', wall: '#e7e2d6', accent: 'stone', floor: 'planks', floorC: '#a3896c', wood: '#b08a62', metal: '#2a2928', fabric: '#cfc6b8', led: '#ffd3a0' },
@@ -54,7 +54,9 @@ export function styleOf(key: string): StyleDef {
   return STYLES.find((s) => s.key === key) ?? STYLES[0];
 }
 
-export interface Preset { style: string; room: Room; items: string[] }
+/** Objeto de un perfil: solo el id, o el id con medidas, altura, tono o muro ya definidos. */
+export type PresetItem = string | (Partial<Omit<Placed, 'uid' | 'id'>> & { id: string });
+export interface Preset { style: string; room: Room; items: PresetItem[] }
 
 export const PRESETS: Record<Profile, Preset> = {
   sim: {
@@ -70,15 +72,21 @@ export const PRESETS: Record<Profile, Preset> = {
     items: ['desk-uplift', 'ch-aeron', 'mon-27', 'mon-27', 'arm-huanuo', 'kb-mxkeys', 'ms-mx3s', 'mat-orbit', 'cam-logi', 'bar-benq', 'spk-kef', 'org-avt', 'ceil-led', 'lamp-floor', 'lib-avt', 'rug', 'molding', 'ac-split'],
   },
   /**
-   * Inspirado en el setup "Moody Urban Jungle" de Mattia Di Lisio (@matdilisio) en Tenerife:
-   * cuarto de 1,9 × 3 m, muros oscuros, escritorio y repisa BALOLO en nogal, Studio Display y
-   * LG UltraGear, ScreenBar Halo, teclado Mode, MX Master 3S, Stream Deck, parlantes Edifier,
-   * soporte de audífonos en nogal, Nomad, luces Hue y muchas plantas. Las posiciones son una
-   * interpretación a partir de las fichas públicas; se ajustan con fotos del setup.
+   * Setup "Moody Urban Jungle" de Mattia Di Lisio (@matdilisio) en Tenerife, según el caso
+   * publicado por BALOLO y las fichas de matdilisio.com: cuarto de 1,9 × 3 m con muros oscuros,
+   * KARLBY en nogal sobre base UPPSPEL, Steelcase Gesture, LG UltraGear 45" curvo y Studio Display
+   * sobre el Setup Cockpit, desk pad de cuero, Mode SixtyFive, MX Master 3S, ScreenBar Halo,
+   * Edifier QR65 sobre soportes de nogal, Stream Deck, soporte de audífonos en nogal, paneles de
+   * listones de nogal detrás del escritorio y plantas grandes.
    */
   moody: {
     style: 'moody', room: { w: 3.0, l: 1.9, h: 2.5 },
-    items: ['desk-balolo', 'ch-aeron', 'mon-studio', 'mon-27', 'riser-balolo', 'kb-mode', 'ms-mx3s', 'mat-grove', 'bar-halo', 'hue-desk', 'spk-edifier', 'gd-streamdeck', 'gd-headphones', 'chg-nomad', 'hue-go', 'plant-desk', 'plant-monstera', 'plant-ficus', 'rug'],
+    items: [
+      { id: 'acu-wvh', pw: 2.0, ph: 2.4, y: 0.06 },
+      'desk-karlby', 'ch-gesture', 'mon-lg45', 'mon-studio-h', 'riser-balolo', 'mat-balolo', 'kb-mode', 'ms-mx3s',
+      'bar-halo', 'hue-desk', 'spk-edifier', 'stand-spk-balolo', 'gd-streamdeck', 'gd-headphones',
+      'plant-desk', 'plant-monstera', 'plant-ficus', 'rug',
+    ],
   },
   studio: {
     style: 'nordico', room: { w: 3.4, l: 3.8, h: 2.6 },

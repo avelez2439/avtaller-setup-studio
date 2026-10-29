@@ -8,6 +8,8 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 29 oct | v0.2: render físico, modelos detallados, medidas de fabricante, ergonomía por estatura, cotas, vista del usuario, acústica por bandas | Hecho |
 | 29 oct | v0.3: perfil Estudio, 27 productos de referentes elegantes (periféricos, tapetes, repisas, lámparas, luz de fondo), accesorios ubicados por ergonomía, acabados reales de piso y muro, render AgX | Hecho |
 | 29 oct | v0.4: interfaz de juego en celular (pantalla completa, barra inferior, hojas, barra de acciones, flechas, vibración, guía) y recorrido en primera persona con joystick | Hecho |
+| 29 oct | Fase 1 de control: navegación tipo D5 en computador y celular | Hecho |
+| Próximo | Fase 2: manipulador para mover objetos (también los del escritorio). Fase 3: convivencia de objetos (tapetes apilados, reemplazar o conservar). Fase 4: muros por capas (zócalo, boiserie, paneles). Fase 5: pulido visual | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace; exportar el presupuesto como imagen o PDF | Pendiente |
 | 1 nov | Botón "Solicitar cotización": el cliente envía su setup y llega a AV Taller como cliente potencial | Pendiente |

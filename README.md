@@ -24,7 +24,8 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Modelos detallados: cockpit en perfil de aluminio 40×80 con ranuras, butaca envolvente, base directa, volante y pedalera; sillas con respaldo curvo y malla; pantallas curvas 1000R; escritorios elevables con columnas telescópicas; bibliotecas con libros; muros de listones y espuma con instancias; teclados con teclas instanciadas, mouse ergonómico, tapetes de fieltro, corcho o cuero, repisas de monitores, lámparas de escritorio con foco real, barras Hue que bañan el muro, cargador, organizador y planta.
 - Cuatro vistas: 3D, planta, **vista del usuario** (desde sus ojos) y **recorrido en primera persona**: se camina por el cuarto con joystick en el celular o W A S D en el computador, sin atravesar muros ni muebles.
 - **Celular como juego**: 3D a pantalla completa, barra inferior (Catálogo, Espacio, Validar, Presupuesto) con hojas deslizables, barra de acciones del objeto seleccionado (girar 15°, mover con flechas de 5 cm que repiten al mantener, ficha, quitar), vibración al tocar, aviso al agregar y guía de gestos la primera vez.
-- Un dedo gira la vista; dos dedos acercan. En pantalla táctil, el primer toque selecciona y el arrastre posterior mueve: así no se corren muebles por accidente.
+- **Navegación tipo D5 Render.** Computador: clic izquierdo selecciona y arrastra; clic derecho orbita alrededor del punto bajo el cursor (se marca en pantalla); rueda acerca hacia el cursor sin tope; botón central desplaza; clic derecho + W A S D vuela (Q/E bajar y subir, Mayús rápido, rueda cambia la velocidad); F o doble clic enfoca el objeto. Celular: un dedo orbita alrededor del punto tocado, dos dedos desplazan y el pellizco acerca hacia el centro de los dedos; doble toque enfoca. Las vistas cambian con transición suave y la cámara se queda donde el usuario la deja.
+- En pantalla táctil el primer toque selecciona y el arrastre posterior mueve: así no se corren muebles por accidente.
 - Modo de calidad rápida para celulares.
 
 **Precisión**
@@ -70,6 +71,7 @@ src/
     rules.ts      validación técnica
   data/        catálogo con fuentes, estilos y perfiles
   scene/       escena 3D: materiales, cuarto, modelos, pantallas, accesorios de escritorio, cotas, visor
+    nav.ts        navegación de cámara tipo D5 (orbitar, mirar, desplazar, acercar, transiciones), con pruebas
   ui/          paneles: catálogo, validación, presupuesto, indicadores
   main.ts      arranque y eventos
 docs/

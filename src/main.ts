@@ -83,6 +83,7 @@ const actions: UiActions = {
     buzz(collides(s, it) ? 35 : 5);
   },
   details() { document.body.classList.toggle('details'); },
+  focus(uid) { viewer.focus(uid); },
   rotate(uid) { const it = s.items.find((i) => i.uid === uid); if (it) { rotateItem(s, it); refresh(); } },
   place(uid, fromLeft, fromBack, rot) {
     const it = s.items.find((i) => i.uid === uid);
@@ -249,6 +250,8 @@ document.querySelectorAll<HTMLElement>('[data-close]').forEach((el) => {
   joy.addEventListener('pointerup', stop);
   joy.addEventListener('pointercancel', stop);
 }
+if (store.get('avt-navhint')) $('navHint').hidden = true;
+$('navHintX').onclick = () => { $('navHint').hidden = true; store.set('avt-navhint', '1'); };
 if (narrow && !store.get('avt-coach')) {
   $('coach').hidden = false;
   $('coachOk').onclick = () => { $('coach').hidden = true; store.set('avt-coach', '1'); };

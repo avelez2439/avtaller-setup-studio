@@ -78,7 +78,14 @@
       <div class="walkhint" id="walkHint" hidden>Arrastra para mirar · joystick o W A S D para caminar · toca un objeto para seleccionarlo</div>
       <div class="actbar" id="actbar" hidden></div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
-      <div class="hint">Arrastra para girar. Toca un objeto para seleccionarlo y arrástralo para moverlo. R gira 90°, Mayús+R 15°, Supr quita.</div>
+      <div class="hint" id="navHint"><b>Navegación tipo D5</b>
+        <span><kbd>Clic izq.</kbd> seleccionar y arrastrar</span>
+        <span><kbd>Clic der.</kbd> orbitar alrededor del punto</span>
+        <span><kbd>Rueda</kbd> acercar hacia el cursor</span>
+        <span><kbd>Botón central</kbd> desplazar</span>
+        <span><kbd>Clic der. + W A S D</kbd> volar · <kbd>Q E</kbd> bajar y subir · <kbd>Mayús</kbd> rápido</span>
+        <span><kbd>F</kbd> o doble clic enfocar · <kbd>R</kbd> girar 90° · <kbd>Supr</kbd> quitar</span>
+        <button class="x" id="navHintX" aria-label="Ocultar ayuda">×</button></div>
       <div class="selcard" id="selcard" hidden></div>
       <div class="kpis" id="kpis"></div>
     </main>
@@ -131,8 +138,9 @@
     <div class="coach-card">
       <h2>Arma tu setup</h2>
       <ul>
-        <li><b>Un dedo</b> gira la vista; <b>dos dedos</b> acercan y desplazan.</li>
-        <li><b>Toca</b> un objeto para seleccionarlo; <b>arrástralo</b> después para moverlo.</li>
+        <li><b>Un dedo</b> gira la vista alrededor del punto que tocas.</li>
+        <li><b>Dos dedos</b> desplazan; <b>pellizca</b> para acercar o alejar.</li>
+        <li><b>Toca</b> un objeto para seleccionarlo; <b>arrástralo</b> después para moverlo. <b>Doble toque</b> lo enfoca.</li>
         <li>Usa las <b>flechas</b> para ajustes finos de 5 cm y <b>↻</b> para girar.</li>
         <li>Abajo están el catálogo, el espacio, la validación y el presupuesto.</li>
         <li><b>Recorrer</b> te deja caminar por el cuarto con el joystick.</li>

@@ -25,6 +25,8 @@ export interface UiActions {
   nudge(uid: number, right: number, up: number): void;
   /** Muestra u oculta la ficha completa del objeto seleccionado (celular). */
   details(): void;
+  /** Centra la cámara en el objeto. */
+  focus(uid: number): void;
 }
 
 const tierCls = (t: Tier) => (t === 'AV Taller' ? 'tier avt' : 'tier');
@@ -185,6 +187,7 @@ const ICON = {
   del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   wall: '<svg viewBox="0 0 24 24"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 13h8M8 17h8"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  focus: '<svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="2.5"/></svg>',
 };
 
 let moving = false;
@@ -216,6 +219,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
       <button data-a="cw" aria-label="Girar 15° a la derecha">${ICON.cw}<span>15°</span></button>` : ''}
       ${wall ? `<button data-a="wall">${ICON.wall}<span>Muro</span></button>` : ''}
       ${floor || wall ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}
+      <button data-a="focus">${ICON.focus}<span>Enfocar</span></button>
       <button data-a="info">${ICON.info}<span>Ficha</span></button>
       <button data-a="del" class="danger">${ICON.del}<span>Quitar</span></button>
     </div>`;
@@ -225,6 +229,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     else if (k === 'cw') a.turn(it.uid, -15);
     else if (k === 'wall') a.rotate(it.uid);
     else if (k === 'move') { moving = !moving; renderActbar(s, a); }
+    else if (k === 'focus') a.focus(it.uid);
     else if (k === 'info') a.details();
     else if (k === 'del') a.remove(it.uid);
   }));

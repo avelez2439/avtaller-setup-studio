@@ -1,5 +1,5 @@
 import './styles.css';
-import { addItem, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setRotation, turnItem } from './core/layout';
+import { addItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
@@ -82,7 +82,13 @@ const actions: UiActions = {
     const nOld = product(old.id).name;
     const nNew = product(id).name;
     choose(`Ya hay ${rivals.length > 1 ? rivals.length + ' de este tipo' : 'uno de este tipo'}: ${nOld}`, `¿Qué hacemos con ${nNew}?`, [
-      { label: `Reemplazar ${nOld}`, primary: true, run: () => { replaceWith(s, old, id); done('Reemplazado por ' + nNew); } },
+      { label: `Reemplazar ${nOld}`, primary: true, run: () => {
+        const it = replaceWith(s, old, id);
+        // Un escritorio más grande no puede salirse del cuarto; el flotante queda anclado al muro.
+        if (product(id).mount === 'floor') clampIn(s, it);
+        if (product(id).style === 'float') anchorToWall(s, it);
+        done('Reemplazado por ' + nNew);
+      } },
       { label: keepBothLabel(id), run: () => { addItem(s, id); done('Agregado: ' + nNew); } },
       { label: 'Cancelar', run: () => {} },
     ]);
@@ -158,6 +164,18 @@ const actions: UiActions = {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
     it.ph = clampBoiserie(h);
+    refresh();
+  },
+  setSize(uid, w, dp) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    setDeskSize(s, it, w, dp);
+    refresh();
+  },
+  wallToWall(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    wallToWall(s, it);
     refresh();
   },
   setZocalo(on) {

@@ -1,4 +1,4 @@
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import { deg } from './geometry';
 import { hostOf } from './layout';
 import { freeSpot, rectsOverlap, stackMats, surfaceAt, type Rect } from './coexist';
@@ -151,7 +151,7 @@ export function panelSpan(d: Product, r: number): number {
 export function computeRig(s: AppState): Rig | null {
   const host = hostOf(s);
   if (!host) return null;
-  const hd = product(host.id);
+  const hd = itemProduct(host);
   const D = hd.dims ?? [1, 1, 1];
   const S = s.stature / 100;
   const isDesk = hd.kind === 'desk';

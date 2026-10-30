@@ -4,8 +4,8 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
-import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
-import { headClash, outline, resetDeskAcc, turnItem } from './layout';
+import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
+import { headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, workLux } from './lighting';
@@ -579,5 +579,58 @@ describe('muros por capas', () => {
     const top = Math.max(...r.panels.map((p) => p.y + p.h / 2));
     expect(wallBox(s, v).y0).toBeGreaterThan(top);
     expect(rule(s, 'wall-hit')).toBeUndefined();
+  });
+});
+
+describe('escritorios largos y a medida', () => {
+  it('el largo y fondo a medida se limitan al rango de fabricación y al muro', () => {
+    const s = newState();
+    const d = addItem(s, 'desk-med-acero');
+    setDeskSize(s, d, 9, 0.2);
+    expect(d.size![0]).toBeCloseTo(Math.min(4.0, s.room.w), 6);
+    expect(d.size![1]).toBeCloseTo(0.6, 6);
+    expect(inside(s, d)).toBe(true);
+  });
+  it('de muro a muro ocupa todo el muro y queda dentro del cuarto', () => {
+    const s = newState();
+    const d = addItem(s, 'desk-med-flotante');
+    wallToWall(s, d);
+    const g = wallGaps(s, d);
+    expect(g.left).toBeCloseTo(0, 6);
+    expect(g.right).toBeCloseTo(0, 6);
+    expect(g.back).toBeCloseTo(0, 6);
+    expect(inside(s, d)).toBe(true);
+  });
+  it('el precio a medida es una base fija más el tablero por área', () => {
+    const s = newState();
+    const it = addItem(s, 'desk-med-roble');
+    const d = product(it.id);
+    expect(itemPrice(s, it)).toBe(d.price);
+    setDeskSize(s, it, d.dims![0] * 1.5, d.dims![1]);
+    expect(itemPrice(s, it)).toBeCloseTo(d.price * (CUSTOM_FIXED + (1 - CUSTOM_FIXED) * 1.5), 6);
+  });
+  it('la ergonomía y el espacio usan las medidas elegidas', () => {
+    const s = newState();
+    const it = addItem(s, 'desk-med-roble');
+    setDeskSize(s, it, 3.2, 0.8);
+    expect(computeRig(s)!.hd.dims![0]).toBeCloseTo(3.2, 6);
+    expect(footprint(it).hw).toBeCloseTo(1.6, 6);
+  });
+  it('los escritorios de línea no cambian de medida', () => {
+    const s = newState();
+    const it = addItem(s, 'desk-karlby246');
+    setDeskSize(s, it, 3, 0.8);
+    expect(it.size).toBeUndefined();
+    expect(product(it.id).dims![0]).toBeCloseTo(2.46, 6);
+  });
+});
+
+describe('escritorio flotante', () => {
+  it('queda anclado al muro al cambiar su fondo', () => {
+    const s = newState();
+    const d = addItem(s, 'desk-med-flotante');
+    d.z += 0.3;
+    setDeskSize(s, d, 2, 0.7);
+    expect(wallGaps(s, d).back).toBeCloseTo(0, 6);
   });
 });

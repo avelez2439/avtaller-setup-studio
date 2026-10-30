@@ -318,3 +318,4 @@ body.walking .kpis,body.walking .hint{display:none}
 .pbase .btn{flex:1}
 .pbase .btn[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .tg.zoc{margin:10px 0 2px}
+.posgrid.two{grid-template-columns:repeat(2,1fr)}

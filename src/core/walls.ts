@@ -110,6 +110,12 @@ export function clampAlong(s: Pick<AppState, 'room'>, it: Placed, w: number, len
   return Math.max(-half, Math.min(half, w));
 }
 
+/** Parte fija del precio de un mueble a medida (patas, herrajes, armado); el resto va por área del tablero. */
+export const CUSTOM_FIXED = 0.4;
+
+/** Precio de un mueble a medida con otra área de tablero: base fija + tablero proporcional al área. */
+export const customPrice = (price: number, area0: number, area: number) => price * (CUSTOM_FIXED + (1 - CUSTOM_FIXED) * (area / area0));
+
 /**
  * Precio de un objeto colocado. Un panel recortado cuesta según su área:
  * los productos a medida (AV Taller) en proporción al área, y los paquetes de tienda
@@ -117,6 +123,7 @@ export function clampAlong(s: Pick<AppState, 'room'>, it: Placed, w: number, len
  */
 export function itemPrice(s: Pick<AppState, 'room'>, it: Placed): number {
   const d = product(it.id);
+  if (d.custom && it.size && d.dims) return customPrice(d.price, d.dims[0] * d.dims[1], it.size[0] * it.size[1]);
   if (!isPanel(d) || !d.area) return d.price;
   const a = panelBox(s, it).area;
   if (d.brand === 'AV Taller') return (d.price * a) / d.area;

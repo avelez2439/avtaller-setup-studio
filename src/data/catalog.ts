@@ -1,4 +1,4 @@
-import type { FamKey, Product } from '../core/types';
+import type { FamKey, Placed, Product } from '../core/types';
 
 export const FAMS: Record<FamKey, string> = {
   mob: 'Mobiliario', sil: 'Sillas', pan: 'Pantallas', sop: 'Soportes', per: 'Periféricos', esc: 'Sobre el escritorio', aud: 'Audio', vid: 'Video',
@@ -21,6 +21,13 @@ export const CATALOG: Product[] = [
   { id: 'desk-balolo', fam: 'mob', kind: 'desk', name: 'Desk Cockpit en nogal americano 160 × 80 cm', brand: 'BALOLO', tier: 'Premium', price: 2700, est: true, mount: 'floor', dims: [1.6, 0.8, 0.74], kg: 50, load: 120, lift: true, spec: 'Madera maciza · marco LINAK de dos motores · rejilla de montaje · €2.499,90 (rango de altura y carga estimados)', source: 'https://www.balolo.de/en/products/desk-cockpit', hMin: 0.62, hMax: 1.27, top: 0.03 },
   { id: 'desk-karlby', fam: 'mob', kind: 'desk', name: 'KARLBY en nogal 186 cm sobre UPPSPEL eléctrico', brand: 'IKEA', tier: 'Media', price: 830, est: true, mount: 'floor', dims: [1.86, 0.635, 0.758], kg: 45, load: 70, lift: true, spec: 'Encimera chapa de nogal 186 × 63,5 × 3,8 cm · base 72–120 cm (carga estimada)', source: 'https://www.balolo.de/en/blogs/news/moody-urban-jungle-creator-setup-auf-teneriffa-spanien', hMin: 0.758, hMax: 1.238, top: 0.038 },
   { id: 'desk-grove', fam: 'mob', kind: 'desk', name: 'Solid Walnut Standing Desk', brand: 'Grovemade', tier: 'Premium', price: 3500, mount: 'floor', dims: [1.473, 0.711, 0.74], kg: 55, load: 100, lift: true, spec: '147 × 71 cm · nogal macizo de 19 mm · 64–128 cm (carga estimada)', source: 'https://matdilisio.com/products/home-office/my-current-setup', hMin: 0.641, hMax: 1.283, top: 0.019 },
+  { id: 'desk-uplift203', fam: 'mob', kind: 'desk', name: 'Escritorio elevable V3 203 × 76 cm', brand: 'UPLIFT', tier: 'Premium', price: 1050, est: true, mount: 'floor', dims: [2.032, 0.762, 0.74], kg: 62, load: 161, lift: true, spec: 'Tablero de 80 × 30" · base V3 de dos motores · 57–124 cm · carga 161 kg (precio estimado)', source: 'https://www.content.upliftdesk.com/content/pdfs/desks-and-frames/FV3-200T-v3-standing-desk-frame-specs.pdf', hMin: 0.574, hMax: 1.237, top: 0.025 },
+  { id: 'desk-karlby246', fam: 'mob', kind: 'desk', style: 'drawers', name: 'KARLBY en nogal 246 cm sobre dos cajoneras ALEX', brand: 'IKEA', tier: 'Media', price: 480, est: true, mount: 'floor', dims: [2.46, 0.635, 0.738], kg: 70, load: 50, spec: 'Encimera chapa de nogal 246 × 63,5 × 3,8 cm · cajoneras ALEX 36 × 58 × 70 cm de 5 cajones · altura fija 74 cm', top: 0.038 },
+  { id: 'desk-med-roble', fam: 'mob', kind: 'desk', name: 'Escritorio a medida en roble macizo con caballetes', brand: 'AV Taller', tier: 'AV Taller', price: 1950, est: true, mount: 'floor', dims: [2.4, 0.75, 0.74], kg: 60, load: 150, custom: { w: [1.2, 3.6], d: [0.6, 0.9] }, spec: 'A medida: 120–360 × 60–90 cm · tablero de 40 mm · pasacables en fieltro', top: 0.04 },
+  { id: 'desk-med-acero', fam: 'mob', kind: 'desk', style: 'steel', name: 'Escritorio a medida en nogal con patas de acero', brand: 'AV Taller', tier: 'AV Taller', price: 2600, est: true, mount: 'floor', dims: [2.8, 0.8, 0.74], kg: 75, load: 150, custom: { w: [1.4, 4.0], d: [0.6, 0.9] }, spec: 'A medida: 140–400 × 60–90 cm · tablero de nogal de 40 mm · marcos de acero negro 60 × 20 mm · viga trasera desde 260 cm', top: 0.04 },
+  { id: 'desk-med-flotante', fam: 'mob', kind: 'desk', style: 'float', name: 'Escritorio flotante de muro a muro', brand: 'AV Taller', tier: 'AV Taller', price: 1150, est: true, mount: 'floor', dims: [3.0, 0.6, 0.74], kg: 45, load: 80, custom: { w: [1.0, 4.0], d: [0.45, 0.75] }, spec: 'A medida: 100–400 × 45–75 cm · anclado al muro con ménsulas ocultas · sin patas · faldón con canaleta de cables', top: 0.05 },
+  { id: 'desk-med-cajones', fam: 'mob', kind: 'desk', style: 'drawers', name: 'Escritorio a medida con dos cajoneras', brand: 'AV Taller', tier: 'AV Taller', price: 2300, est: true, mount: 'floor', dims: [2.4, 0.7, 0.74], kg: 85, load: 120, custom: { w: [1.6, 3.4], d: [0.6, 0.8] }, spec: 'A medida: 160–340 × 60–80 cm · cajoneras de 40 cm con 3 cajones de cierre suave', top: 0.04 },
+  { id: 'desk-med-elevable', fam: 'mob', kind: 'desk', name: 'Escritorio elevable a medida en roble', brand: 'AV Taller', tier: 'AV Taller', price: 2200, est: true, mount: 'floor', dims: [2.0, 0.8, 0.74], kg: 65, load: 120, lift: true, custom: { w: [1.4, 2.4], d: [0.6, 0.9] }, spec: 'A medida: 140–240 × 60–90 cm · base de dos motores 62–127 cm (rango típico) · tablero de roble de 30 mm', hMin: 0.62, hMax: 1.27, top: 0.03 },
   { id: 'cock-avt', fam: 'mob', kind: 'cockpit', name: 'Cockpit en roble y aluminio', brand: 'AV Taller', tier: 'AV Taller', price: 1990, est: true, mount: 'floor', dims: [0.66, 1.45, 1.0], kg: 55, stand: true, torque: 25, spec: 'Perfil 40/80 · soporte de pantalla integrado' },
   { id: 'cock-ares', fam: 'mob', kind: 'cockpit', name: 'Cockpit con soporte de monitor', brand: 'ARES WING', tier: 'Media', price: 339.99, mount: 'floor', dims: [0.6, 1.4, 1.0], kg: 32, stand: true, torque: 15, spec: 'Incluye asiento y soporte de monitor', source: AZ + 'playseat-challenge' },
   { id: 'cock-nlr', fam: 'mob', kind: 'cockpit', name: 'GT Lite plegable', brand: 'Next Level Racing', tier: 'Entrada', price: 199.99, mount: 'floor', dims: [0.93, 1.76, 0.95], kg: 14.4, stand: false, torque: 8, spec: '176 × 93 × 95 cm · sin soporte de monitor', source: AZ + 'playseat-challenge' },
@@ -132,4 +139,11 @@ export function product(id: string): Product {
   const p = BY_ID[id];
   if (!p) throw new Error(`Producto desconocido: ${id}`);
   return p;
+}
+
+/** Producto con las medidas del objeto colocado: un mueble a medida usa el largo y fondo elegidos. */
+export function itemProduct(it: Pick<Placed, 'id' | 'size'>): Product {
+  const d = product(it.id);
+  if (!it.size || !d.custom || !d.dims) return d;
+  return { ...d, dims: [it.size[0], it.size[1], d.dims[2]] };
 }

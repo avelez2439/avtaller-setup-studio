@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { product } from '../data/catalog';
+import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
@@ -60,13 +60,80 @@ function deskAvt(d: Product, g: THREE.Group, c: ModelCtx) {
   rbox(W * 0.7, 0.08, 0.12, 0.01, M.felt(), 0, H - t - 0.05, -D / 2 + 0.09, g);
 }
 
+/** Tablero de nogal (o el tono elegido) sobre marcos cerrados de acero negro; viga trasera en los largos. */
+function deskSteel(d: Product, g: THREE.Group, c: ModelCtx) {
+  const [W, D] = d.dims as number[];
+  const H = c.deskTop ?? (d.dims as number[])[2];
+  const t = d.top ?? 0.04;
+  rbox(W, t, D, 0.004, M.walnut(W, c.tone), 0, H - t / 2, 0, g);
+  const steel = M.powder('#141414');
+  const lh = H - t;
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - 0.08);
+    // Marco cerrado de 60 × 20 mm: dos montantes, travesaño superior y patín inferior.
+    for (const sz of [-1, 1]) rbox(0.02, lh, 0.06, 0.002, steel, x, lh / 2, sz * (D / 2 - 0.07), g);
+    rbox(0.02, 0.06, D - 0.08, 0.002, steel, x, lh - 0.03, 0, g);
+    rbox(0.02, 0.02, D - 0.08, 0.002, steel, x, 0.01, 0, g);
+    for (const sz of [-1, 1]) cyl(0.012, 0.012, 0.006, M.rubber(), x, 0.003, sz * (D / 2 - 0.07), g, 12);
+  }
+  // Desde 2,6 m una viga trasera evita que el tablero se arquee.
+  if (W >= 2.6) rbox(W - 0.2, 0.06, 0.02, 0.002, steel, 0, lh - 0.03, -D / 2 + 0.06, g);
+  rbox(Math.min(1.2, W * 0.5), 0.08, 0.12, 0.01, M.felt(), 0, H - t - 0.05, -D / 2 + 0.09, g);
+}
+
+/** Tablero flotante anclado al muro: faldón trasero con canaleta y ménsulas ocultas, sin patas. */
+function deskFloat(d: Product, g: THREE.Group, c: ModelCtx) {
+  const [W, D] = d.dims as number[];
+  const H = (d.dims as number[])[2];
+  const t = d.top ?? 0.05;
+  const wood = M.oak(c.st, W, c.tone);
+  rbox(W, t, D, 0.004, wood, 0, H - t / 2, 0, g);
+  // Faldón con canaleta de cables pegado al muro.
+  rbox(W - 0.02, 0.12, 0.02, 0.003, wood, 0, H - t - 0.06, -D / 2 + 0.01, g);
+  rbox(W * 0.8, 0.07, 0.1, 0.01, M.felt(), 0, H - t - 0.04, -D / 2 + 0.07, g);
+  // Ménsulas de acero escondidas bajo el tablero (se ven solo de cerca).
+  const n = Math.max(2, Math.ceil(W / 0.8));
+  for (let i = 0; i < n; i++) {
+    const x = -W / 2 + 0.1 + (i * (W - 0.2)) / (n - 1);
+    rbox(0.012, 0.012, D * 0.7, 0.002, M.powder('#1a1a1a'), x, H - t - 0.006, -D / 2 + D * 0.35, g);
+  }
+}
+
+/** Tablero sobre dos cajoneras en los extremos (ALEX de IKEA o cajoneras AV Taller). */
+function deskDrawers(d: Product, g: THREE.Group, c: ModelCtx) {
+  const [W, D] = d.dims as number[];
+  const H = (d.dims as number[])[2];
+  const t = d.top ?? 0.04;
+  const ikea = d.brand === 'IKEA';
+  rbox(W, t, D, 0.004, ikea ? M.walnut(W, c.tone) : M.oak(c.st, W, c.tone), 0, H - t / 2, 0, g);
+  const cw = ikea ? 0.36 : 0.4;
+  const cd = Math.min(D - 0.03, ikea ? 0.58 : D - 0.05);
+  const ch = H - t;
+  const body = ikea ? plain('#efede8', { rough: 0.5 }) : M.oak(c.st, 0.6, c.tone);
+  const n = ikea ? 5 : 3;
+  const handle = ikea ? plain('#efede8', { rough: 0.5 }) : M.powder('#1c1c1c');
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - cw / 2 - 0.02);
+    const z = -D / 2 + cd / 2 + 0.005;
+    rbox(cw, ch, cd, 0.003, body, x, ch / 2, z, g);
+    // Frentes de cajón con junta de 3 mm.
+    const fh = (ch - 0.04) / n;
+    for (let k = 0; k < n; k++) {
+      const y = 0.03 + fh * (k + 0.5);
+      rbox(cw - 0.01, fh - 0.004, 0.012, 0.002, body, x, y, z + cd / 2 + 0.004, g);
+      if (ikea) box(cw * 0.5, 0.012, 0.004, plain('#d9d6cf', { rough: 0.6 }), x, y + fh / 2 - 0.02, z + cd / 2 + 0.011, g);
+      else rbox(cw * 0.35, 0.01, 0.012, 0.004, handle, x, y + fh * 0.25, z + cd / 2 + 0.016, g);
+    }
+  }
+}
+
 function deskLift(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
   const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.025;
   // Tableros en nogal: BALOLO, KARLBY en nogal y Grovemade, todos con base negra.
   const balolo = d.brand === 'BALOLO' || d.brand === 'Grovemade' || d.id === 'desk-karlby';
-  const premium = d.brand === 'UPLIFT' || balolo;
+  const premium = d.brand === 'UPLIFT' || d.brand === 'AV Taller' || balolo;
   const topM = balolo ? M.walnut(W, c.tone) : premium ? M.oak(c.st, W, c.tone) : plain('#e6e1d6', { rough: 0.55 });
   rbox(W, t, D, 0.004, topM, 0, H - t / 2, 0, g);
   const frame = balolo ? M.powder('#161615') : premium ? M.powder(c.st.key === 'minimal' ? '#e9e7e2' : '#1e1e1d') : M.powder('#2b2b2a');
@@ -419,10 +486,14 @@ function floorPlant(d: Product, g: THREE.Group) {
 
 /** Modelo de un objeto de piso; devuelve el grupo seleccionable. */
 export function buildFloorItem(it: Placed, parent: THREE.Object3D, c: ModelCtx): THREE.Group {
-  const d = product(it.id);
+  const d = itemProduct(it);
   const g = group(it.uid, parent);
   switch (d.kind) {
-    case 'desk': (d.brand === 'AV Taller' ? deskAvt : deskLift)(d, g, c); break;
+    case 'desk': {
+      const f = d.style === 'steel' ? deskSteel : d.style === 'float' ? deskFloat : d.style === 'drawers' ? deskDrawers : d.lift ? deskLift : deskAvt;
+      f(d, g, c);
+      break;
+    }
     case 'cockpit': cockpit(d, g, c); break;
     case 'chair': officeChair(d, g, c); break;
     case 'shelf': shelf(d, g, c); break;

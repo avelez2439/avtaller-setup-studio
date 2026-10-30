@@ -1,4 +1,4 @@
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import { collides, footprint, hostOf, inside, outline } from './layout';
 import { wallConflicts } from './coexist';
 import { toWorld } from './geometry';
@@ -67,10 +67,10 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   const add = (key: string, a: string, status: Status, title: string, value: string, detail: string) =>
     out.push({ key, area: a, status, title, value, detail });
 
-  const its: Entry[] = s.items.map((it) => ({ it, d: product(it.id) }));
+  const its: Entry[] = s.items.map((it) => ({ it, d: itemProduct(it) }));
   const of = (k: Product['kind']) => its.filter((o) => o.d.kind === k);
   const host = hostOf(s);
-  const hd = host ? product(host.id) : null;
+  const hd = host ? itemProduct(host) : null;
   const rig = computeRig(s);
   const mons = of('monitor');
   const screens = mons.reduce((t, m) => t + (m.d.n ?? 1), 0);
@@ -337,7 +337,8 @@ export function budget(s: AppState) {
     const d = product(it.id);
     const price = itemPrice(s, it);
     const box = d.kind === 'panel' && d.area ? panelBox(s, it) : null;
-    const note = box ? `${cm(box.pw)} × ${cm(box.ph)} cm · ${n1(box.area)} m²` : undefined;
+    const sz = d.custom ? itemProduct(it).dims : null;
+    const note = box ? `${cm(box.pw)} × ${cm(box.ph)} cm · ${n1(box.area)} m²` : sz ? `a medida ${cm(sz[0])} × ${cm(sz[1])} cm` : undefined;
     return { it, d, price, est: !!d.est, note };
   });
   const total = lines.reduce((t, l) => t + l.price, 0);

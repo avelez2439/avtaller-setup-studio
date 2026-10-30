@@ -1,8 +1,8 @@
-import { CATALOG, FAMS, product } from '../data/catalog';
+import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
 import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
-import { BOISERIE_H, itemPrice, panelBox, panelRaw } from '../core/walls';
+import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw } from '../core/walls';
 import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
@@ -37,6 +37,10 @@ export interface UiActions {
   setPanel(uid: number, pw: number, ph: number, y: number): void;
   /** Panel sobre el zócalo o desde el piso. */
   setPanelBase(uid: number, base: 'zocalo' | 'piso'): void;
+  /** Largo y fondo de un mueble a medida (m). */
+  setSize(uid: number, w: number, dp: number): void;
+  /** Lleva un mueble a medida de muro a muro. */
+  wallToWall(uid: number): void;
   /** Altura del boiserie (m). */
   setBoiserie(uid: number, h: number): void;
   /** Pone o quita el zócalo de los muros. */
@@ -132,11 +136,12 @@ export function renderSelection(s: AppState, a: UiActions) {
   const rot = canRotate(it);
   const floor = d.mount === 'floor';
   const g = floor ? wallGaps(s, it) : null;
-  const dims = d.dims ? `${Math.round(d.dims[0] * 100)} × ${Math.round(d.dims[1] * 100)} × ${Math.round(d.dims[2] * 100)} cm · ` : '';
+  const dd = itemProduct(it).dims;
+  const dims = dd ? `${Math.round(dd[0] * 100)} × ${Math.round(dd[1] * 100)} × ${Math.round(dd[2] * 100)} cm · ` : '';
   el.hidden = false;
   el.innerHTML = `<div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
     <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, { price: itemPrice(s, it), est: d.est })}</div>
-    ${panelHtml(s, it)}
+    ${panelHtml(s, it)}${sizeHtml(it)}
     ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
     ${floor && g ? `<div class="posgrid">
       <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
@@ -159,6 +164,15 @@ export function renderSelection(s: AppState, a: UiActions) {
     };
     ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
     el.querySelectorAll<HTMLButtonElement>('[data-base]').forEach((b) => (b.onclick = () => a.setPanelBase(it.uid, b.dataset.base as 'piso')));
+  }
+  if (d.custom) {
+    const apply = () => {
+      const w = parseFloat(($('szW') as HTMLInputElement).value) / 100;
+      const dp = parseFloat(($('szD') as HTMLInputElement).value) / 100;
+      if (!Number.isNaN(w) && !Number.isNaN(dp)) a.setSize(it.uid, w, dp);
+    };
+    ['szW', 'szD'].forEach((id) => $(id).addEventListener('change', apply));
+    $('szWall').onclick = () => a.wallToWall(it.uid);
   }
   if (d.kind === 'molding') {
     $('bsH').addEventListener('change', () => {
@@ -306,6 +320,21 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
   });
+}
+
+/** Campos de un mueble a medida: largo y fondo dentro de su rango de fabricación, y de muro a muro. */
+function sizeHtml(it: AppState['items'][number]): string {
+  const d = product(it.id);
+  if (!d.custom) return '';
+  const [W, D] = itemProduct(it).dims as number[];
+  const c = d.custom;
+  const r = (v: [number, number]) => `${Math.round(v[0] * 100)}–${Math.round(v[1] * 100)}`;
+  return `<div class="posgrid two">
+      <div class="field"><label for="szW">Largo (cm)</label><input id="szW" type="number" step="5" min="${Math.round(c.w[0] * 100)}" max="${Math.round(c.w[1] * 100)}" value="${Math.round(W * 100)}"></div>
+      <div class="field"><label for="szD">Fondo (cm)</label><input id="szD" type="number" step="5" min="${Math.round(c.d[0] * 100)}" max="${Math.round(c.d[1] * 100)}" value="${Math.round(D * 100)}"></div>
+    </div>
+    <div class="row"><button class="btn" id="szWall">De muro a muro</button></div>
+    <div class="note">A medida: largo ${r(c.w)} cm, fondo ${r(c.d)} cm. El precio es ${Math.round(CUSTOM_FIXED * 100)} % fijo (base, herrajes, armado) y el resto según el área del tablero.</div>`;
 }
 
 /** Campos para recortar un panel de muro: ancho, alto y altura desde el piso. */

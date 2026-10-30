@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import { toWorld } from '../core/geometry';
 import { outline, wallGaps } from '../core/layout';
 import type { Rig } from '../core/rig';
@@ -46,7 +46,7 @@ export function buildDims(s: AppState, rig: Rig | null): THREE.Group {
 
   const it = s.items.find((i) => i.uid === s.sel);
   if (it && product(it.id).mount === 'floor') {
-    const d = product(it.id);
+    const d = itemProduct(it);
     const pts = outline(it);
     const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0.015, p.z))),
       new THREE.LineDashedMaterial({ color: c, dashSize: 0.04, gapSize: 0.03, depthTest: false }));

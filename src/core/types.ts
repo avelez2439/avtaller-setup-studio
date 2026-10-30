@@ -41,6 +41,8 @@ export interface Product {
   // Escritorios y cockpits
   load?: number;
   lift?: boolean;
+  /** Mueble a medida: rango de largo y fondo que se puede pedir (m). */
+  custom?: { w: [number, number]; d: [number, number] };
   /** Rango de altura del tablero (m) en escritorios elevables. */
   hMin?: number;
   hMax?: number;
@@ -87,7 +89,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut';
+  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers';
   pw?: number;
   ph?: number;
   // Acústica
@@ -121,6 +123,8 @@ export interface Placed {
   pw?: number;
   ph?: number;
   y?: number;
+  /** Mueble a medida: largo y fondo elegidos (m). */
+  size?: [number, number];
   /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */
   base?: 'zocalo' | 'piso';
   /** Tono elegido (color principal y secundario, p. ej. madera y fieltro). */

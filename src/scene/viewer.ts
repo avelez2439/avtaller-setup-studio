@@ -7,7 +7,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import { styleOf } from '../data/styles';
 import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
 import { clampAlong, isDecor, isPanel, panelBox, panelRaw, wallBox } from '../core/walls';
@@ -450,7 +450,7 @@ export class Viewer {
     const size = (c: THREE.Vector3) => THREE.MathUtils.clamp(this.camera.position.distanceTo(c) / 3.2, 0.45, 2.4);
     let g: THREE.Group | null = null;
     if (d.mount === 'floor') {
-      const dm = d.dims ?? [0.5, 0.5, 0.5];
+      const dm = itemProduct(it).dims ?? [0.5, 0.5, 0.5];
       const c = new THREE.Vector3(it.x, 0.012, it.z);
       g = floorGizmo(Math.hypot(dm[0], dm[1]) / 2, size(c));
       g.position.copy(c);

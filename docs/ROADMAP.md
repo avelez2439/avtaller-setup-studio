@@ -14,6 +14,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 29 oct | Perfil "Urbano oscuro" inspirado en @matdilisio: estilo de muros oscuros y nogal, BALOLO, Mode, Stream Deck, Edifier, Hue, plantas de piso | Hecho |
 | 29 oct | Equipo verificado de @matdilisio (v0.9): 15 productos con ficha (LG 45" OLED, KARLBY, QR65, Mode, Lofree, Meirro, Vestaboard…), decoración de muro, soportes de parlante, pantalla dominante centrada, pantalla curva opaca | Hecho |
 | 30 oct | Fase 4: muros por capas (zócalo de 8 cm opcional, paneles sobre el zócalo o desde el piso cortándolo, boiserie de 90 cm por defecto que recorta los paneles del mismo muro) y perfil "Creador" con el setup actual de @matdilisio | Hecho |
+| 30 oct | Escritorios largos: 2 de línea (UPLIFT 203 cm, KARLBY 246 cm + ALEX) y 5 a medida AV Taller con largo y fondo editables, de muro a muro y precio por área | Hecho |
 | Próximo | Fase 5: pulido visual | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace; exportar el presupuesto como imagen o PDF | Pendiente |

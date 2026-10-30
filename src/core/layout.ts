@@ -1,4 +1,4 @@
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { aabbHalf, corners, norm360, overlap, toLocal, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
@@ -6,7 +6,7 @@ import { DESK_ACC } from './rig';
 import { freeAlong, lampHead, MONITOR_ZONE } from './coexist';
 
 export function dimsOf(it: Placed): [number, number, number] {
-  return product(it.id).dims ?? [0.1, 0.1, 0.1];
+  return itemProduct(it).dims ?? [0.1, 0.1, 0.1];
 }
 
 /** Medio ancho (x) y medio fondo (z) de la caja que envuelve la huella rotada. */
@@ -48,7 +48,7 @@ export function collides(s: AppState, it: Placed): boolean {
  */
 export function headClash(lamp: Placed, desk: Placed): boolean {
   const h = lampHead(lamp);
-  const dd = product(desk.id);
+  const dd = itemProduct(desk);
   if (!h || dd.kind !== 'desk' || !dd.dims) return false;
   const top = dd.dims[2];
   if (h.y1 <= top || h.y0 >= top + MONITOR_ZONE) return false;
@@ -123,9 +123,10 @@ export function place(s: AppState, it: Placed): void {
   let z = 0;
   const hd = h ? product(h.id) : null;
   switch (d.kind) {
-    case 'desk': z = -R.l / 2 + (d.dims?.[1] ?? 0.7) / 2 + 0.04; break;
+    // Los flotantes van anclados al muro; los demás, separados 4 cm.
+    case 'desk': z = -R.l / 2 + (d.dims?.[1] ?? 0.7) / 2 + (d.style === 'float' ? 0 : 0.04); break;
     case 'cockpit': z = 0.1; break;
-    case 'chair': if (h && hd?.kind === 'desk') { x = h.x; z = h.z + (hd.dims?.[1] ?? 0.7) / 2 + 0.22; } break;
+    case 'chair': if (h && hd?.kind === 'desk') { x = h.x; z = h.z + (dimsOf(h)[1]) / 2 + 0.22; } break;
     case 'shelf': it.rot = 90; x = -R.w / 2 + (d.dims?.[1] ?? 0.4) / 2 + 0.03; z = R.l / 2 - (d.dims?.[0] ?? 1) / 2 - 0.5; break;
     case 'tower': if (h) { x = h.x + footprint(h).hw + 0.18; z = h.z - 0.05; } break;
     case 'ups': if (h) { x = h.x + footprint(h).hw + 0.42; z = h.z - 0.1; } break;
@@ -284,3 +285,37 @@ export function distTo(it: Placed, x: number, z: number): number {
   return Math.hypot(Math.max(0, Math.abs(l.x) - d[0] / 2), Math.max(0, Math.abs(l.z) - d[1] / 2));
 }
 
+
+/**
+ * Cambia el largo y el fondo de un mueble a medida, dentro de su rango de fabricación y del
+ * muro donde se recuesta; lo mantiene dentro del cuarto.
+ */
+export function setDeskSize(s: AppState, it: Placed, w: number, dp: number): void {
+  const d = product(it.id);
+  if (!d.custom) return;
+  const along = Math.abs(Math.sin((it.rot * Math.PI) / 180)) > 0.5 ? s.room.l : s.room.w;
+  const cl = (v: number, [a, b]: [number, number], max = Infinity) => Math.max(a, Math.min(b, max, v));
+  it.size = [cl(w, d.custom.w, along), cl(dp, d.custom.d)];
+  clampIn(s, it);
+  if (d.style === 'float') anchorToWall(s, it);
+}
+
+/** Un escritorio flotante va anclado: se pega al muro hacia el que mira su espalda. */
+export function anchorToWall(s: AppState, it: Placed): void {
+  const f = footprint(it);
+  const r = norm360(it.rot);
+  if (r === 0) it.z = -s.room.l / 2 + f.hd;
+  else if (r === 90) it.x = -s.room.w / 2 + f.hw;
+  else if (r === 180) it.z = s.room.l / 2 - f.hd;
+  else if (r === 270) it.x = s.room.w / 2 - f.hw;
+}
+
+/** Lleva un mueble a medida de muro a muro (el largo del muro, si cabe en su rango) y lo recuesta en él. */
+export function wallToWall(s: AppState, it: Placed): void {
+  const d = product(it.id);
+  if (!d.custom) return;
+  const side = Math.abs(Math.sin((it.rot * Math.PI) / 180)) > 0.5;
+  setDeskSize(s, it, side ? s.room.l : s.room.w, it.size?.[1] ?? d.dims?.[1] ?? 0.7);
+  if (side) it.z = 0; else it.x = 0;
+  clampIn(s, it);
+}

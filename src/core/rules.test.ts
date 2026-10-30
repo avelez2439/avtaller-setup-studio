@@ -682,3 +682,33 @@ describe('parlantes independientes', () => {
     expect(rule(s, 'spk-clash')?.status).toBe('warn');
   });
 });
+
+describe('impresoras', () => {
+  it('tienen medidas, peso y fuente de fábrica', () => {
+    CATALOG.filter((p) => p.kind === 'printer').forEach((p) => {
+      expect(p.dims, p.id).toBeDefined();
+      expect(p.kg, p.id).toBeGreaterThan(0);
+      expect(p.source, p.id).toMatch(/^https:/);
+    });
+  });
+  it('van a un rincón de atrás del escritorio, dentro del tablero, y se pueden mover a mano', () => {
+    const s = newState();
+    addItem(s, 'desk-med-roble');
+    const p = addItem(s, 'prn-hl2350');
+    const r = computeRig(s)!;
+    const a = r.acc.find((x) => x.uid === p.uid)!;
+    const [W, D] = r.hd.dims!;
+    expect(a.z).toBeLessThan(0);
+    expect(Math.abs(a.x) + a.w / 2).toBeLessThanOrEqual(W / 2 + 1e-9);
+    expect(Math.abs(a.z) + a.dp / 2).toBeLessThanOrEqual(D / 2 + 1e-9);
+    p.lx = -0.8; p.lz = 0;
+    expect(computeRig(s)!.acc.find((x) => x.uid === p.uid)!.x).toBeCloseTo(-0.8, 6);
+  });
+  it('su peso cuenta en la carga del escritorio', () => {
+    const s = newState();
+    addItem(s, 'desk-ergear');
+    const before = rule(s, 'load-desk')?.value;
+    addItem(s, 'prn-l8900');
+    expect(rule(s, 'load-desk')?.value).not.toBe(before);
+  });
+});

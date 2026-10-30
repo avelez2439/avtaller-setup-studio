@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Acc, Rig } from '../core/rig';
-import type { StyleDef } from '../core/types';
+import type { Product, StyleDef } from '../core/types';
 import { DESK_LAMP_BEAM } from '../core/lighting';
 import { box, cyl, glow, pbr, plain, rbox, sphere, tube } from './materials';
 import { M } from './models';
@@ -343,6 +343,77 @@ function headphoneStand(a: Acc, g: THREE.Group) {
   }
 }
 
+/* ------------------------------ Impresoras ------------------------------ */
+interface PrnLook { body: THREE.Material; trim: THREE.Material; dark: THREE.Material }
+
+function prnLook(brand: string, style: Product['style']): PrnLook {
+  const white = brand === 'HP' || brand === 'Kyocera' || (brand === 'Brother' && style === 'mfp');
+  const body = white ? plain('#e7e6e2', { rough: 0.5 }) : plain(style === 'tank' ? '#1c1c1e' : '#3a3c3f', { rough: 0.55 });
+  return { body, trim: white ? plain('#4a4c50', { rough: 0.5 }) : plain('#141415', { rough: 0.45 }), dark: plain('#0e0e0f', { rough: 0.6 }) };
+}
+
+/** Panel de control: pantalla inclinada con botones o fila de botones con LED. */
+function prnPanel(g: THREE.Group, w: number, y: number, z: number, x: number, L: PrnLook, screen: boolean) {
+  const p = new THREE.Group();
+  p.position.set(x, y, z);
+  p.rotation.x = -0.5;
+  g.add(p);
+  rbox(w, 0.012, 0.075, 0.004, L.trim, 0, 0, 0, p);
+  if (screen) box(w * 0.55, 0.002, 0.05, glow('#8fb7d9', 0.5), -w * 0.12, 0.007, 0, p);
+  for (let i = 0; i < 3; i++) cyl(0.006, 0.006, 0.004, L.dark, w * 0.28 + (i - 1) * 0.018, 0.007, 0.012, p, 16);
+  sphere(0.0025, glow('#7cd67c', 1.5), w * 0.42, 0.008, -0.02, p);
+}
+
+/** Impresora con medidas reales: láser compacta, de tanques de tinta o multifunción con alimentador. */
+function printer(a: Acc, g: THREE.Group) {
+  const { w, dp, h } = a;
+  const L = prnLook(a.d.brand, a.d.style);
+  const st = a.d.style;
+  const f = dp / 2;
+  if (st === 'laser') {
+    // Cuerpo con bandeja de salida hundida arriba y casete de papel abajo.
+    rbox(w, h, dp, 0.012, L.body, 0, h / 2, 0, g);
+    const tray = rbox(w * 0.7, 0.01, dp * 0.55, 0.004, L.dark, 0, h - 0.006, -dp * 0.08, g);
+    tray.rotation.x = 0.08;
+    box(w - 0.02, 0.003, 0.004, L.dark, 0, 0.065, f + 0.001, g); // junta del casete
+    rbox(w * 0.32, 0.012, 0.012, 0.004, L.trim, 0, 0.04, f + 0.004, g); // agarradera
+    box(w - 0.04, 0.002, 0.004, L.dark, 0, h - 0.045, f + 0.001, g); // tapa frontal del tóner
+    prnPanel(g, w * 0.32, h - 0.01, f - 0.05, w * 0.3, L, false);
+    return;
+  }
+  if (st === 'tank') {
+    // Cuerpo bajo, tapa de escáner y tanques de tinta visibles al frente.
+    rbox(w, h * 0.78, dp, 0.01, L.body, 0, h * 0.39, 0, g);
+    rbox(w - 0.004, h * 0.2, dp - 0.004, 0.008, L.body, 0, h * 0.88, 0, g);
+    box(w - 0.01, 0.002, dp - 0.01, L.dark, 0, h * 0.78, 0, g); // junta de la tapa
+    box(w * 0.55, 0.006, 0.004, L.dark, -w * 0.05, h * 0.22, f + 0.001, g); // ranura de salida
+    const inks = ['#111111', '#16a3d8', '#d23c8c', '#f2d21b'];
+    const tx = a.d.brand === 'Epson' ? 0 : w / 2 - 0.06;
+    inks.forEach((c, i) => {
+      const x = tx + (i - 1.5) * 0.018;
+      box(0.014, h * 0.32, 0.004, plain('#cfd3d6', { rough: 0.1, opacity: 0.6 }), x, h * 0.42, f + 0.002, g);
+      box(0.01, h * 0.22, 0.003, plain(c, { rough: 0.3 }), x, h * 0.37, f + 0.001, g);
+    });
+    prnPanel(g, w * 0.3, h * 0.72, f - 0.03, -w * 0.3, L, a.d.brand === 'Canon');
+    return;
+  }
+  // Multifunción: cuerpo de impresión, escáner con alimentador automático y pantalla táctil.
+  const bodyH = h * 0.66;
+  rbox(w, bodyH, dp, 0.012, L.body, 0, bodyH / 2, 0, g);
+  const nDr = h > 0.5 ? 2 : 1;
+  for (let k = 0; k < nDr; k++) box(w - 0.03, 0.003, 0.004, L.dark, 0, 0.09 + k * 0.1, f + 0.001, g);
+  rbox(w * 0.3, 0.012, 0.012, 0.004, L.trim, 0, 0.05, f + 0.004, g);
+  // Hueco de salida entre cuerpo y escáner.
+  box(w * 0.75, 0.05, dp * 0.6, L.dark, -w * 0.05, bodyH + 0.025, 0.02, g);
+  rbox(w, h * 0.12, dp, 0.008, L.body, 0, bodyH + 0.05 + h * 0.06, 0, g); // escáner
+  const top = bodyH + 0.05 + h * 0.12;
+  // Alimentador de documentos con bandeja inclinada.
+  rbox(w * 0.85, 0.05, dp * 0.75, 0.01, L.trim, -w * 0.04, top + 0.025, -dp * 0.08, g);
+  const adf = rbox(w * 0.5, 0.008, dp * 0.4, 0.004, L.dark, -w * 0.04, top + 0.06, -dp * 0.1, g);
+  adf.rotation.x = 0.18;
+  prnPanel(g, w * 0.45, top - 0.02, f + 0.02, w * 0.18, L, true);
+}
+
 /** Dibuja un accesorio de escritorio en coordenadas locales del anfitrión. */
 export function buildDeskAcc(a: Acc, parent: THREE.Object3D, rig: Rig, st: StyleDef): void {
   const g = new THREE.Group();
@@ -366,6 +437,7 @@ export function buildDeskAcc(a: Acc, parent: THREE.Object3D, rig: Rig, st: Style
     case 'charger': charger(a, g); break;
     case 'organizer': organizer(a, g); break;
     case 'plant': plant(a, g); break;
+    case 'printer': printer(a, g); break;
     case 'gadget': (a.d.style === 'headphones' ? headphoneStand : streamDeck)(a, g); break;
     default: break;
   }

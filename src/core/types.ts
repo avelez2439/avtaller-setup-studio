@@ -9,7 +9,7 @@ export type Kind =
   // Accesorios sobre el escritorio
   | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant' | 'gadget' | 'spkstand'
   // Decoración de muro (tableros, repisas, lámparas de pared)
-  | 'walldecor'
+  | 'walldecor' | 'printer'
   // Plantas grandes de piso
   | 'floorplant';
 
@@ -89,7 +89,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers';
+  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank';
   pw?: number;
   ph?: number;
   // Acústica

@@ -347,11 +347,13 @@ function applyManual(a: Acc, it: Placed, W: number, Dp: number) {
 }
 
 /** Accesorios que se ubican sobre el tablero (y se pueden mover a mano), en orden de ubicación. */
-export const DESK_ACC: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'desklamp', 'organizer', 'plant', 'charger', 'gadget'];
+export const DESK_ACC: Product['kind'][] = ['deskmat', 'riser', 'keyboard', 'mouse', 'backlight', 'printer', 'desklamp', 'organizer', 'plant', 'charger', 'gadget'];
 
 type Slot = 'BL' | 'BR' | 'FR' | 'FL';
 /** Rincones preferidos por tipo de accesorio, en orden. */
 const SLOT_PREF: Partial<Record<Product['kind'], Slot[]>> = {
+  // Las impresoras van a un rincón de atrás, lejos del teclado.
+  printer: ['BR', 'BL', 'FR', 'FL'],
   desklamp: ['BL', 'BR', 'FL'],
   plant: ['BR', 'BL', 'FL', 'FR'],
   organizer: ['BR', 'BL', 'FR', 'FL'],
@@ -449,7 +451,7 @@ function layoutDesk(att: Placed[], D: number[], top: number, matT: number, riser
 const rad30 = () => Math.PI / 6;
 
 /** Accesorios que ocupan lugar en el tablero (el tapete va debajo y las barras de luz detrás de la pantalla). */
-const SOLID: Product['kind'][] = ['keyboard', 'mouse', 'desklamp', 'organizer', 'plant', 'charger', 'gadget'];
+const SOLID: Product['kind'][] = ['keyboard', 'mouse', 'desklamp', 'organizer', 'plant', 'charger', 'gadget', 'printer'];
 
 /**
  * Acomoda lo que hay sobre el tablero para que nada se pise:

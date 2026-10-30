@@ -86,8 +86,22 @@ export interface Panel {
 /** Ángulo máximo de un parlante respecto al eje de la vista sobre un escritorio (rad, 50°). */
 const SPK_MAX = (50 * Math.PI) / 180;
 
-/** Parlante: y es la base del parlante; stand, la altura del soporte bajo él (0 si no hay). */
-export interface Speaker { x: number; y: number; z: number; yaw: number; angle: number; stand: number }
+/**
+ * Parlante: y es la base del parlante; stand, la altura del soporte bajo él (0 si no hay);
+ * side −1 izquierdo y 1 derecho; manual si el usuario lo ubicó a mano; w, dp y h, su caja (m).
+ */
+export interface Speaker { x: number; y: number; z: number; yaw: number; angle: number; stand: number; side: -1 | 1; manual: boolean; w: number; dp: number; h: number }
+
+/**
+ * ¿La caja de un parlante (en planta, sin giro) se cruza con una pantalla? La pantalla ocupa su
+ * ancho girado y 8 cm de fondo detrás del vidrio, en la franja de alto del panel.
+ */
+export function spkHitsPanel(b: { x: number; z: number; w: number; dp: number; y0: number; y1: number }, panels: Panel[]): boolean {
+  return panels.some((p) => {
+    if (b.y1 <= p.y - p.h / 2 || b.y0 >= p.y + p.h / 2) return false;
+    return rectsOverlap({ x: b.x, z: b.z, w: b.w, dp: b.dp, yaw: 0 }, { x: p.x - Math.sin(p.yaw) * 0.04, z: p.z - Math.cos(p.yaw) * 0.04, w: p.w, dp: 0.08, yaw: p.yaw });
+  });
+}
 
 export interface Rig {
   host: Placed;
@@ -122,6 +136,8 @@ export interface Rig {
   kbHomeY?: number;
   /** Accesorios ubicados a mano que quedaron encima de otra cosa (pares de nombres). */
   clashes: [string, string][];
+  /** Parlantes (lado −1 / 1) que se cruzan con una pantalla. */
+  spkClash: (-1 | 1)[];
 }
 
 const dimsOr = (d: Product, def: [number, number, number]): [number, number, number] => d.dims ?? def;
@@ -240,35 +256,63 @@ export function computeRig(s: AppState): Rig | null {
 
   // Parlantes: triángulo estéreo a ±30° del eje, justo detrás del arco de pantallas.
   const speakers: Speaker[] = [];
-  if (att.some((i) => product(i.id).kind === 'speaker')) {
+  const spkIt = att.find((i) => product(i.id).kind === 'speaker');
+  if (spkIt) {
+    const sd = product(spkIt.id);
+    const [sw, sdp, sh] = sd.spk ?? [0.1, 0.1, 0.15];
     const half = Math.max(rad30(), total / 2 + 0.08);
     const r = isDesk ? Math.min(dist + 0.02, eye.z - (-D[1] / 2 + 0.08)) : dist + 0.05;
     const y = isDesk ? top : eye.y - 0.35;
-    for (const sgn of [-1, 1]) {
-      let a = sgn * half;
-      let x = eye.x + r * Math.sin(a);
-      if (isDesk) {
-        const lim = D[0] / 2 - 0.08;
-        if (Math.abs(x) > lim) { x = Math.sign(x) * lim; a = Math.asin(Math.max(-1, Math.min(1, (x - eye.x) / r))); }
-      }
-      let sz = eye.z - r * Math.cos(a);
-      // Pantallas muy anchas (45" o dos monitores) llevarían los parlantes al lado de la cabeza:
-      // entonces van en las esquinas de atrás del tablero, girados hacia el oído.
-      if (isDesk && Math.abs(a) > SPK_MAX) {
-        x = sgn * (D[0] / 2 - 0.1);
-        sz = -D[1] / 2 + 0.12;
-        a = Math.atan2(x - eye.x, eye.z - sz);
-      }
-      let sy = y;
-      // Si hay repisa de monitores y el parlante cae sobre ella, se apoya encima.
+    const lim = D[0] / 2 - sw / 2 - 0.02;
+    const limZ = D[1] / 2 - sdp / 2 - 0.02;
+    /** Base del parlante en (x, z): sobre la repisa de pantallas si cae encima, si no sobre el tablero. */
+    const baseAt = (x: number, z: number) => {
       if (riserIt && isDesk) {
         const [rw, rd] = dimsOr(product(riserIt.id), [1, 0.23, 0.11]);
         const rz = -D[1] / 2 + rd / 2 + 0.03;
-        if (Math.abs(x) < Math.min(rw, D[0] - 0.04) / 2 - 0.04 && sz < rz + rd / 2 + 0.1) { sy = top + riserH; sz = Math.min(sz, rz); }
+        if (Math.abs(x) < Math.min(rw, D[0] - 0.04) / 2 - 0.04 && Math.abs(z - rz) < rd / 2 + 0.02) return top + riserH;
       }
-      speakers.push({ x, y: sy + standH, z: sz, yaw: -a, angle: Math.abs(deg(Math.atan2(x - eye.x, eye.z - sz))), stand: standH });
+      return y;
+    };
+    for (const sgn of [-1, 1] as const) {
+      const man = sgn < 0 ? spkIt.spL : spkIt.spR;
+      let x: number;
+      let sz: number;
+      let sy: number;
+      if (isDesk && man) {
+        // Ubicado a mano: dentro del tablero y girado hacia el oído.
+        x = Math.max(-lim, Math.min(lim, man[0]));
+        sz = Math.max(-limZ, Math.min(limZ, man[1]));
+        sy = baseAt(x, sz);
+      } else {
+        let a = sgn * half;
+        x = eye.x + r * Math.sin(a);
+        if (isDesk && Math.abs(x) > lim) { x = Math.sign(x) * lim; a = Math.asin(Math.max(-1, Math.min(1, (x - eye.x) / r))); }
+        sz = eye.z - r * Math.cos(a);
+        // Pantallas muy anchas (45" o dos monitores) llevarían los parlantes al lado de la cabeza:
+        // entonces van en las esquinas de atrás del tablero, girados hacia el oído.
+        if (isDesk && Math.abs(a) > SPK_MAX) { x = sgn * lim; sz = -D[1] / 2 + 0.12; }
+        sy = y;
+        // Si hay repisa de monitores y el parlante cae sobre ella, se apoya encima.
+        if (riserIt && isDesk) {
+          const [rw, rd] = dimsOr(product(riserIt.id), [1, 0.23, 0.11]);
+          const rz = -D[1] / 2 + rd / 2 + 0.03;
+          if (Math.abs(x) < Math.min(rw, D[0] - 0.04) / 2 - 0.04 && sz < rz + rd / 2 + 0.1) { sy = top + riserH; sz = Math.min(sz, rz); }
+        }
+        // No se cruza con las pantallas: se corre hacia afuera hasta salir de ellas (o al rincón).
+        if (isDesk) {
+          const hit = (px: number) => spkHitsPanel({ x: px, z: sz, w: sw, dp: sdp, y0: sy + standH, y1: sy + standH + sh }, panels);
+          let px = x;
+          while (hit(px) && Math.abs(px) < lim) px += sgn * 0.01;
+          x = Math.max(-lim, Math.min(lim, px));
+          if (hit(x)) { x = sgn * lim; sz = -D[1] / 2 + sdp / 2 + 0.03; sy = baseAt(x, sz); }
+        }
+      }
+      const a = Math.atan2(x - eye.x, eye.z - sz);
+      speakers.push({ x, y: sy + standH, z: sz, yaw: -a, angle: Math.abs(deg(a)), stand: standH, side: sgn, manual: !!(isDesk && man), w: sw, dp: sdp, h: sh });
     }
   }
+  const spkClash = isDesk ? speakers.filter((sp) => spkHitsPanel({ x: sp.x, z: sp.z, w: sp.w, dp: sp.dp, y0: sp.y, y1: sp.y + sp.h }, panels)).map((sp) => sp.side) : [];
 
   const acc = isDesk ? layoutDesk(att, D, top, matT, riserH, panels, speakers) : [];
   const clashes = isDesk ? settleDesk(acc, D, top, riserH, panels, speakers, hasArm) : [];
@@ -279,7 +323,7 @@ export function computeRig(s: AppState): Rig | null {
     topVsEye: panels.length ? topY - eye.y : 0,
     idealDesk, idealSeat, hasArm,
     mountKind: isDesk ? (hasArm ? 'brazo' : 'base') : 'cockpit',
-    wheelZ, speakers, acc, clashes,
+    wheelZ, speakers, acc, clashes, spkClash,
     standY: top + riserH,
     elbowY: seatH + ANTHRO.elbowSeated * S,
     kbHomeY: kbAcc ? kbAcc.y + kbAcc.h * ERGO.kbHome : undefined,

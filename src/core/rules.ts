@@ -123,6 +123,11 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
     add('wall-hit', 'Espacio', 'warn', 'Panel tapado en el muro', String(wallHits.length),
       `${o.d.name} queda detrás o encima de ${by}. Córrelo a lo largo del muro, recórtalo o cámbialo de muro.`);
   }
+  if (rig?.spkClash.length) {
+    const sides = rig.spkClash.map((s) => (s < 0 ? 'izquierdo' : 'derecho')).join(' y ');
+    add('spk-clash', 'Escritorio', 'warn', 'Parlante cruzado con la pantalla', String(rig.spkClash.length),
+      `El parlante ${sides} atraviesa una pantalla. Muévelo hacia afuera o súbelo a un soporte que quede bajo el panel.`);
+  }
   if (rig?.clashes.length) {
     const [a, b] = rig.clashes[0];
     add('desk-clash', 'Escritorio', 'warn', 'Objetos encimados en el escritorio', String(rig.clashes.length),

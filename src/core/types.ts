@@ -123,6 +123,9 @@ export interface Placed {
   pw?: number;
   ph?: number;
   y?: number;
+  /** Parlantes ubicados a mano: posición local sobre el tablero (m) del izquierdo y del derecho. */
+  spL?: [number, number];
+  spR?: [number, number];
   /** Mueble a medida: largo y fondo elegidos (m). */
   size?: [number, number];
   /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */
@@ -179,6 +182,8 @@ export interface AppState {
   floorTone?: string;
   accentTone?: string;
   wallTone?: string;
+  /** Parlante seleccionado del par (−1 izquierdo, 1 derecho). */
+  selSide?: -1 | 1;
   /** Sin zócalo (guardaescobas) en los muros; por defecto sí lleva. */
   noZocalo?: boolean;
 }

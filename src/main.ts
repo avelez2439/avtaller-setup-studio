@@ -123,6 +123,15 @@ const actions: UiActions = {
       const k = 0.01 / step;
       it.lx = (it.lx ?? 0) + (dx * Math.cos(r) - dz * Math.sin(r)) * k;
       it.lz = (it.lz ?? 0) + (dx * Math.sin(r) + dz * Math.cos(r)) * k;
+    } else if (d.kind === 'speaker') {
+      // Parlante elegido del par: se fija donde está y se mueve 1 cm en los ejes del tablero.
+      const rig = computeRig(s);
+      const sp = rig?.speakers.find((x) => x.side === (s.selSide ?? -1));
+      if (!rig?.isDesk || !sp) return;
+      const r = (rig.host.rot * Math.PI) / 180;
+      const k = 0.01 / step;
+      const p: [number, number] = [sp.x + (dx * Math.cos(r) - dz * Math.sin(r)) * k, sp.z + (dx * Math.sin(r) + dz * Math.cos(r)) * k];
+      if (sp.side < 0) it.spL = p; else it.spR = p;
     } else if (d.mount === 'wall') {
       // En el muro izquierdo, w crece hacia +z.
       const len = d.kind === 'panel' || d.kind === 'walldecor' ? wallBox(s, it).pw : it.len ?? 0.5;
@@ -176,6 +185,18 @@ const actions: UiActions = {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
     wallToWall(s, it);
+    refresh();
+  },
+  setSide(side) {
+    s.selSide = side;
+    viewer.updateSelection();
+    renderSelection(s, actions);
+  },
+  resetSpeakers(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    delete it.spL;
+    delete it.spR;
     refresh();
   },
   setZocalo(on) {

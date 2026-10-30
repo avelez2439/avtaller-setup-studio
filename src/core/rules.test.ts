@@ -634,3 +634,51 @@ describe('escritorio flotante', () => {
     expect(wallGaps(s, d).back).toBeCloseTo(0, 6);
   });
 });
+
+describe('parlantes independientes', () => {
+  it('cada parlante se mueve por separado y sigue girado hacia el oído', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    addItem(s, 'mon-27');
+    const sp = addItem(s, 'spk-edifier');
+    const r0 = computeRig(s)!;
+    const R0 = r0.speakers.find((x) => x.side === 1)!;
+    sp.spL = [-0.6, 0.0];
+    const r = computeRig(s)!;
+    const L = r.speakers.find((x) => x.side === -1)!;
+    const R = r.speakers.find((x) => x.side === 1)!;
+    expect(L.x).toBeCloseTo(-0.6, 6);
+    expect(L.manual).toBe(true);
+    expect(R.x).toBeCloseTo(R0.x, 6);
+    // Girado hacia el ojo: el eje del parlante pasa por el ojo.
+    const a = Math.atan2(L.x - r.eye.x, r.eye.z - L.z);
+    expect(L.yaw).toBeCloseTo(-a, 6);
+  });
+  it('a mano no se sale del tablero', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const sp = addItem(s, 'spk-edifier');
+    sp.spR = [5, 5];
+    const r = computeRig(s)!;
+    const R = r.speakers.find((x) => x.side === 1)!;
+    expect(R.x + R.w / 2).toBeLessThanOrEqual(r.hd.dims![0] / 2);
+    expect(R.z + R.dp / 2).toBeLessThanOrEqual(r.hd.dims![1] / 2);
+  });
+  it('en automático no se cruzan con las pantallas', () => {
+    for (const p of ['office', 'studio', 'moody', 'creator', 'gamer'] as Profile[]) {
+      const s = newState();
+      loadPreset(s, p);
+      const r = computeRig(s);
+      if (r?.speakers.length) expect(r.spkClash, p).toEqual([]);
+    }
+  });
+  it('avisa si se pone un parlante a mano atravesando una pantalla', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    addItem(s, 'mon-27');
+    const sp = addItem(s, 'spk-kef');
+    const m = computeRig(s)!.panels[0];
+    sp.spL = [m.x, m.z];
+    expect(rule(s, 'spk-clash')?.status).toBe('warn');
+  });
+});

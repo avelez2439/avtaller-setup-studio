@@ -374,6 +374,8 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
         const [sw, sd, sh] = d.spk ?? [0.1, 0.1, 0.15];
         sg.position.set(sp.x, sp.y, sp.z);
         sg.rotation.y = sp.yaw;
+        // Cada parlante del par se selecciona y se mueve por separado.
+        sg.userData.side = sp.side;
         g.add(sg);
         if (!rig.isDesk) cyl(0.012, 0.012, sp.y, metal, 0, -sp.y / 2, 0, sg, 12);
         if (sp.stand > 0) {

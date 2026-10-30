@@ -39,7 +39,7 @@ export interface ViewerEvents {
 interface HDrag {
   h: Handle;
   it: Placed;
-  kind: 'floor' | 'desk' | 'wall';
+  kind: 'floor' | 'desk' | 'wall' | 'spk';
   plane: THREE.Plane;
   p0: THREE.Vector3;
   center: THREE.Vector3;
@@ -420,6 +420,8 @@ export class Viewer {
     if (this.s.sel != null) {
       let target: THREE.Object3D | null = null;
       this.itemG.traverse((o) => { if (!target && o.userData.uid === this.s.sel) target = o; });
+      // De un par de parlantes se resalta solo el elegido.
+      if (target) (target as THREE.Object3D).traverse((o) => { if (o.userData.side && o.userData.side === (this.s.selSide ?? -1)) target = o; });
       if (target) {
         (target as THREE.Object3D).updateWorldMatrix(true, true);
         this.selHelper = new THREE.BoxHelper(target, 0xd97757);
@@ -455,6 +457,16 @@ export class Viewer {
       g = floorGizmo(Math.hypot(dm[0], dm[1]) / 2, size(c));
       g.position.copy(c);
       g.rotation.y = THREE.MathUtils.degToRad(it.rot);
+    } else if (d.kind === 'speaker' && this.rig?.isDesk) {
+      const sp = this.speakerOf();
+      if (!sp) return;
+      const w = toWorld(this.rig.host, sp.x, sp.z);
+      const c = new THREE.Vector3(w.x, sp.y + 0.004, w.z);
+      g = floorGizmo(Math.max(sp.w, sp.dp) / 2, size(c) * 0.6);
+      // Sin anillo de giro: el parlante siempre apunta al oído.
+      g.children.filter((o) => o.userData.h === 'rot').forEach((o) => g!.remove(o));
+      g.position.copy(c);
+      g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
     } else if (isDeskAcc(it) && this.rig) {
       const a = this.rig.acc.find((x) => x.uid === it.uid);
       if (!a) return;
@@ -476,6 +488,12 @@ export class Viewer {
     }
     if (g) { this.gizmo = g; this.scene.add(g); }
     this.dirty = true;
+  }
+
+  /** Parlante seleccionado del par (el izquierdo si no se ha tocado ninguno). */
+  private speakerOf() {
+    const sps = this.rig?.speakers ?? [];
+    return sps.find((s) => s.side === (this.s.selSide ?? -1)) ?? sps[0];
   }
 
   /** Agarradera del manipulador bajo el puntero, si hay. */
@@ -503,6 +521,18 @@ export class Viewer {
       center = new THREE.Vector3(it.x, 0, it.z);
       U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
       V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+    } else if (d.kind === 'speaker' && this.rig?.isDesk) {
+      const sp = this.speakerOf();
+      if (!sp || h === 'rot') return false;
+      kind = 'spk';
+      const r = THREE.MathUtils.degToRad(this.rig.host.rot);
+      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -sp.y);
+      const w = toWorld(this.rig.host, sp.x, sp.z);
+      center = new THREE.Vector3(w.x, sp.y, w.z);
+      U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
+      V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+      lx = sp.x;
+      lz = sp.z;
     } else if (isDeskAcc(it) && this.rig) {
       kind = 'desk';
       const a = this.rig.acc.find((x) => x.uid === it.uid);
@@ -553,7 +583,7 @@ export class Viewer {
     dr.moved = true;
     const { it, start: s0, h } = dr;
     const snap = this.s.snap;
-    const step = dr.kind === 'desk' ? 0.01 : snap ? 0.05 : 0.01;
+    const step = dr.kind === 'desk' || dr.kind === 'spk' ? 0.01 : snap ? 0.05 : 0.01;
     const sn = (v: number) => snapTo(v, step);
     const du = sn(dv3.dot(dr.U));
     const dv = sn(dv3.dot(dr.V));
@@ -573,6 +603,13 @@ export class Viewer {
       // Movimiento libre: el borde de la huella queda a múltiplos de 5 cm de los muros.
       if (h === 'xz') this.snapItem(it);
       clampIn(this.s, it);
+      tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
+    } else if (dr.kind === 'spk') {
+      const mu = h === 'z' ? 0 : du;
+      const mv = h === 'x' ? 0 : dv;
+      const D = this.rig?.hd.dims ?? [9, 9, 1];
+      const p: [number, number] = [THREE.MathUtils.clamp(s0.lx + mu, -D[0] / 2, D[0] / 2), THREE.MathUtils.clamp(s0.lz + mv, -D[1] / 2, D[1] / 2)];
+      if ((this.s.selSide ?? -1) < 0) it.spL = p; else it.spR = p;
       tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
     } else if (dr.kind === 'desk') {
       const mu = h === 'z' ? 0 : du;
@@ -648,8 +685,13 @@ export class Viewer {
     for (const h of this.ray.intersectObject(this.itemG, true)) {
       if (!(h.object as THREE.Mesh).isMesh && !(h.object as THREE.InstancedMesh).isInstancedMesh) continue;
       let o: THREE.Object3D | null = h.object;
-      while (o && o.userData.uid == null) o = o.parent;
-      if (o) return o.userData.uid as number;
+      let side: -1 | 1 | undefined;
+      while (o && o.userData.uid == null) { if (o.userData.side) side = o.userData.side; o = o.parent; }
+      if (o) {
+        // Parlantes: recuerda cuál del par se tocó.
+        if (side && side !== this.s.selSide) { this.s.selSide = side; if (o.userData.uid === this.s.sel) this.updateSelection(); }
+        return o.userData.uid as number;
+      }
     }
     return null;
   }
@@ -693,7 +735,7 @@ export class Viewer {
       const it = this.s.items.find((i) => i.uid === uid);
       if (!it) return false;
       const d = product(it.id);
-      const ok = d.mount === 'floor' || isDeskAcc(it) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+      const ok = d.mount === 'floor' || isDeskAcc(it) || (d.kind === 'speaker' && !!this.rig?.isDesk) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
       if (!ok || !this.startHandle(d.mount === 'wall' ? 'wv' : 'xz', it)) return false;
       capture(e.pointerId);
       return true;

@@ -37,6 +37,10 @@ export interface UiActions {
   setPanel(uid: number, pw: number, ph: number, y: number): void;
   /** Panel sobre el zócalo o desde el piso. */
   setPanelBase(uid: number, base: 'zocalo' | 'piso'): void;
+  /** Elige cuál parlante del par se mueve (−1 izquierdo, 1 derecho). */
+  setSide(side: -1 | 1): void;
+  /** Devuelve los parlantes a su posición automática. */
+  resetSpeakers(uid: number): void;
   /** Largo y fondo de un mueble a medida (m). */
   setSize(uid: number, w: number, dp: number): void;
   /** Lleva un mueble a medida de muro a muro. */
@@ -141,7 +145,11 @@ export function renderSelection(s: AppState, a: UiActions) {
   el.hidden = false;
   el.innerHTML = `<div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
     <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, { price: itemPrice(s, it), est: d.est })}</div>
-    ${panelHtml(s, it)}${sizeHtml(it)}
+    ${panelHtml(s, it)}${sizeHtml(it)}${d.kind === 'speaker' ? `<div class="pbase" role="group" aria-label="Parlante a mover">
+      <button class="btn" data-side="-1" aria-pressed="${(s.selSide ?? -1) < 0}">Izquierdo</button>
+      <button class="btn" data-side="1" aria-pressed="${s.selSide === 1}">Derecho</button></div>
+      <div class="note">Arrastra cada parlante sobre el tablero; siempre queda girado hacia el oído.${it.spL || it.spR ? '' : ' Ahora están en su posición automática, sin cruzarse con las pantallas.'}</div>
+      ${it.spL || it.spR ? '<div class="row"><button class="btn" id="spReset">Volver a la posición automática</button></div>' : ''}` : ''}
     ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
     ${floor && g ? `<div class="posgrid">
       <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
@@ -165,6 +173,8 @@ export function renderSelection(s: AppState, a: UiActions) {
     ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
     el.querySelectorAll<HTMLButtonElement>('[data-base]').forEach((b) => (b.onclick = () => a.setPanelBase(it.uid, b.dataset.base as 'piso')));
   }
+  el.querySelectorAll<HTMLButtonElement>('[data-side]').forEach((b) => (b.onclick = () => a.setSide(Number(b.dataset.side) as -1 | 1)));
+  el.querySelector<HTMLButtonElement>('#spReset')?.addEventListener('click', () => a.resetSpeakers(it.uid));
   if (d.custom) {
     const apply = () => {
       const w = parseFloat(($('szW') as HTMLInputElement).value) / 100;
@@ -280,10 +290,11 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
   const floor = d.mount === 'floor' || isDeskAcc(it);
+  const spk = d.kind === 'speaker';
   const wall = d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding';
   el.hidden = false;
   el.innerHTML = `<div class="ab-head"><b>${esc(d.name)}</b><span>${esc(d.brand)} · ${priceText(s, d)}</span></div>
-    ${moving && (floor || wall) ? `<div class="pad">
+    ${moving && (floor || wall || spk) ? `<div class="pad">
       <button data-n="0,1" aria-label="Mover arriba">${ICON.up}</button>
       <button data-n="-1,0" aria-label="Mover a la izquierda" class="l">${ICON.up}</button>
       <button data-n="1,0" aria-label="Mover a la derecha" class="r">${ICON.up}</button>
@@ -292,7 +303,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
       ${floor ? `<button data-a="ccw" aria-label="Girar 15° a la izquierda">${ICON.ccw}<span>15°</span></button>
       <button data-a="cw" aria-label="Girar 15° a la derecha">${ICON.cw}<span>15°</span></button>` : ''}
       ${wall ? `<button data-a="wall">${ICON.wall}<span>Muro</span></button>` : ''}
-      ${floor || wall ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}
+      ${floor || wall || spk ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}
       <button data-a="focus">${ICON.focus}<span>Enfocar</span></button>
       <button data-a="info">${ICON.info}<span>Ficha</span></button>
       <button data-a="del" class="danger">${ICON.del}<span>Quitar</span></button>

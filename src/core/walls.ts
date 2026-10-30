@@ -5,6 +5,12 @@ import type { AppState, Placed, Product } from './types';
 export const PANEL_MIN = { w: 0.2, h: 0.2 };
 /** Módulo de un panel de listones: listón de 27 mm + junta de 13 mm. */
 export const SLAT_MODULE = 0.04;
+/** Zócalo (guardaescobas) de 8 cm. */
+export const ZOCALO_H = 0.08;
+/** Altura por defecto del boiserie (m): un tercio largo del muro, la proporción clásica del friso. */
+export const BOISERIE_H = 0.9;
+/** Cornisa del boiserie sobre su altura nominal (m). */
+export const BOISERIE_CAP = 0.03;
 /** Holguras: 5 cm a cada lado del muro y 2 cm bajo el cielo raso. */
 const SIDE_GAP = 0.05;
 const TOP_GAP = 0.02;
@@ -16,6 +22,24 @@ export interface PanelBox {
   y0: number;
   /** Área real del panel (m²). */
   area: number;
+  /** El boiserie del mismo muro recortó el borde inferior del panel. */
+  cut?: boolean;
+}
+
+type WallState = Pick<AppState, 'room'> & Partial<Pick<AppState, 'items' | 'noZocalo'>>;
+
+/** Altura del zócalo (0 si el cuarto no lleva). */
+export const zocaloH = (s: Partial<Pick<AppState, 'noZocalo'>>) => (s.noZocalo ? 0 : ZOCALO_H);
+
+/** Altura del boiserie de un muro, con su cornisa (0 si ese muro no tiene). */
+export function boiserieTop(s: WallState, wall: Placed['wall']): number {
+  const m = s.items?.find((o) => o.wall === wall && product(o.id).kind === 'molding');
+  return m ? (m.ph ?? BOISERIE_H) + BOISERIE_CAP : 0;
+}
+
+/** Piso efectivo de un panel en su muro: zócalo o piso, y encima de eso el boiserie si lo hay. */
+export function panelFloor(s: WallState, it: Placed): { floor: number; boiserie: number } {
+  return { floor: it.base === 'piso' ? 0 : zocaloH(s), boiserie: boiserieTop(s, it.wall) };
 }
 
 export const isPanel = (d: Product) => d.kind === 'panel';
@@ -31,7 +55,22 @@ export const wallLength = (s: Pick<AppState, 'room'>, it: Placed) => (it.wall ==
  * Medidas efectivas de un panel de muro: las del catálogo o las recortadas por el usuario,
  * limitadas al muro. Por defecto queda centrado en la altura, a 12 cm del piso como mínimo.
  */
-export function panelBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
+export function panelBox(s: WallState, it: Placed): PanelBox {
+  const raw = panelRaw(s, it);
+  const { boiserie } = panelFloor(s, it);
+  // El boiserie va por delante: el panel se recorta y arranca sobre su cornisa, sin mover el borde de arriba.
+  if (boiserie <= raw.y0) return raw;
+  const top = raw.y0 + raw.ph;
+  const y0 = Math.min(boiserie, s.room.h - TOP_GAP - PANEL_MIN.h);
+  const ph = Math.max(PANEL_MIN.h, top - y0);
+  return { pw: raw.pw, ph, y0, area: raw.pw * ph, cut: true };
+}
+
+/**
+ * Medidas del panel antes del recorte del boiserie: es lo que se guarda en el objeto,
+ * para que al quitar o bajar el boiserie el panel recupere su tamaño.
+ */
+export function panelRaw(s: WallState, it: Placed): PanelBox {
   const d = product(it.id);
   const R = s.room;
   const along = wallLength(s, it);
@@ -44,9 +83,11 @@ export function panelBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
     pw = Math.max(SLAT_MODULE, pw);
   }
   pw = Math.max(PANEL_MIN.w, pw);
-  const ph = Math.max(PANEL_MIN.h, Math.min(it.ph ?? d.ph ?? 2, R.h - TOP_GAP));
-  const yDef = Math.max(0.12, (R.h - ph) / 2 + 0.05);
-  const y0 = Math.max(0, Math.min(it.y ?? yDef, R.h - TOP_GAP - ph));
+  const { floor } = panelFloor(s, it);
+  const ph = Math.max(PANEL_MIN.h, Math.min(it.ph ?? d.ph ?? 2, R.h - TOP_GAP - floor));
+  // Por defecto: centrado en la altura, apoyado como mínimo sobre el zócalo (o el piso).
+  const yDef = Math.max(floor, (R.h - ph) / 2 + 0.05);
+  const y0 = Math.max(floor, Math.min(it.y ?? yDef, R.h - TOP_GAP - ph));
   return { pw, ph, y0, area: pw * ph };
 }
 
@@ -81,3 +122,42 @@ export function itemPrice(s: Pick<AppState, 'room'>, it: Placed): number {
   if (d.brand === 'AV Taller') return (d.price * a) / d.area;
   return d.price * Math.max(1, Math.ceil(a / d.area - 1e-6));
 }
+
+/**
+ * Tramos del zócalo a lo largo de un muro (m, desde el centro): el muro completo menos
+ * lo que ocupan los paneles que arrancan desde el piso. Vacío si el cuarto no lleva zócalo.
+ */
+export function zocaloRuns(s: WallState, wall: 'back' | 'left'): [number, number][] {
+  if (s.noZocalo) return [];
+  const half = (wall === 'left' ? s.room.l : s.room.w) / 2;
+  const cuts = (s.items ?? [])
+    // Solo los paneles que de verdad llegan al piso (no los que el boiserie recortó por encima).
+    .filter((it) => it.wall === wall && it.base === 'piso' && isPanel(product(it.id)) && panelBox(s, it).y0 < ZOCALO_H)
+    .map((it) => { const b = panelBox(s, it); const w = it.w ?? 0; return [w - b.pw / 2, w + b.pw / 2] as [number, number]; })
+    .sort((a, b) => a[0] - b[0]);
+  const runs: [number, number][] = [];
+  let a = -half;
+  for (const [c0, c1] of cuts) {
+    if (c0 > a + 1e-6) runs.push([a, Math.min(c0, half)]);
+    a = Math.max(a, c1);
+  }
+  if (a < half - 1e-6) runs.push([a, half]);
+  return runs;
+}
+
+/**
+ * Cambia el apoyo de un panel conservando su borde superior: desde el piso (corta el zócalo
+ * y baja hasta el piso) o sobre el zócalo (sube hasta apoyarse en él).
+ */
+export function setPanelBase(s: WallState, it: Placed, base: 'zocalo' | 'piso'): void {
+  const b = panelRaw(s, it);
+  const top = b.y0 + b.ph;
+  it.base = base;
+  it.y = base === 'piso' ? 0 : zocaloH(s);
+  it.ph = top - it.y;
+  const n = panelRaw(s, it);
+  Object.assign(it, { pw: n.pw, ph: n.ph, y: n.y0 });
+}
+
+/** Altura del boiserie limitada a un rango razonable de friso (60–150 cm). */
+export const clampBoiserie = (h: number) => Math.max(0.6, Math.min(1.5, h));

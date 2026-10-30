@@ -123,7 +123,7 @@ export const CATALOG: Product[] = [
   { id: 'plant-ficus', fam: 'aca', kind: 'floorplant', style: 'ficus', name: 'Ficus lyrata en matera negra', brand: 'Genérico', tier: 'Media', price: 150, est: true, mount: 'floor', dims: [0.55, 0.55, 1.6], kg: 18, spec: 'Matera Ø 30 cm · 1,6 m de alto' },
   // Acabados
   { id: 'rug', fam: 'aca', kind: 'rug', name: 'Tapete 2,4 × 1,7 m', brand: 'Genérico', tier: 'Media', price: 180, est: true, mount: 'floor', dims: [2.4, 1.7, 0.01], kg: 6, area: 4.08, spec: 'Lana · ayuda a la acústica' },
-  { id: 'molding', fam: 'aca', kind: 'molding', name: 'Boiserie en muro de fondo', brand: 'AV Taller', tier: 'AV Taller', price: 650, est: true, mount: 'wall', wall: 'back', spec: 'Molduras pintadas hasta 1,0 m' },
+  { id: 'molding', fam: 'aca', kind: 'molding', name: 'Boiserie en muro de fondo', brand: 'AV Taller', tier: 'AV Taller', price: 650, est: true, mount: 'wall', wall: 'back', spec: 'Molduras pintadas · 90 cm por defecto, de 60 a 150 cm' },
 ];
 
 export const BY_ID: Record<string, Product> = Object.fromEntries(CATALOG.map((p) => [p.id, p]));

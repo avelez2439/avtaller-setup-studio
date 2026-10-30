@@ -2,7 +2,7 @@ import { CATALOG, FAMS, product } from '../data/catalog';
 import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
-import { itemPrice, panelBox } from '../core/walls';
+import { BOISERIE_H, itemPrice, panelBox, panelRaw } from '../core/walls';
 import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
@@ -35,6 +35,12 @@ export interface UiActions {
   setTone(uid: number, key: 'tone' | 'tone2', c: string): void;
   /** Recorta un panel de muro: ancho, alto y altura del borde inferior (m). */
   setPanel(uid: number, pw: number, ph: number, y: number): void;
+  /** Panel sobre el zócalo o desde el piso. */
+  setPanelBase(uid: number, base: 'zocalo' | 'piso'): void;
+  /** Altura del boiserie (m). */
+  setBoiserie(uid: number, h: number): void;
+  /** Pone o quita el zócalo de los muros. */
+  setZocalo(on: boolean): void;
   /** Tono de piso, muro de fondo o muros laterales. */
   setFinishTone(part: 'floorTone' | 'accentTone' | 'wallTone', c: string): void;
 }
@@ -75,6 +81,9 @@ export function renderStyles(s: AppState, a: UiActions) {
     (ft.length ? `<div class="tl">Tono del piso · <em>${esc(toneName(ft, s.floorTone))}</em></div>${swatches(ft, s.floorTone, 'data-p="floorTone"')}` : '') +
     (at.length && accK !== 'plain' ? `<div class="tl">Tono del muro de fondo · <em>${esc(toneName(at, s.accentTone))}</em></div>${swatches(at, s.accentTone, 'data-p="accentTone"')}` : '') +
     `<div class="tl">Pintura de muros · <em>${esc(toneName(PAINT, s.wallTone))}</em></div>${swatches(PAINT, s.wallTone, 'data-p="wallTone"')}`;
+  const z = $<HTMLInputElement>('fZocalo');
+  z.checked = !s.noZocalo;
+  z.onchange = () => a.setZocalo(z.checked);
   $('fTones').querySelectorAll<HTMLButtonElement>('.tn').forEach((b) => (b.onclick = () => a.setFinishTone(b.dataset.p as 'floorTone', b.dataset.c ?? '')));
 }
 
@@ -149,6 +158,13 @@ export function renderSelection(s: AppState, a: UiActions) {
       a.setPanel(it.uid, pw, ph, y);
     };
     ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
+    el.querySelectorAll<HTMLButtonElement>('[data-base]').forEach((b) => (b.onclick = () => a.setPanelBase(it.uid, b.dataset.base as 'piso')));
+  }
+  if (d.kind === 'molding') {
+    $('bsH').addEventListener('change', () => {
+      const h = parseFloat(($('bsH') as HTMLInputElement).value) / 100;
+      if (!Number.isNaN(h)) a.setBoiserie(it.uid, h);
+    });
   }
   if (floor && g) {
     const apply = () => {
@@ -295,14 +311,26 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
 /** Campos para recortar un panel de muro: ancho, alto y altura desde el piso. */
 function panelHtml(s: AppState, it: AppState['items'][number]): string {
   const d = product(it.id);
+  if (d.kind === 'molding') return `<div class="posgrid">
+      <div class="field"><label for="bsH">Altura del boiserie (cm)</label><input id="bsH" type="number" step="5" min="60" max="150" value="${Math.round((it.ph ?? BOISERIE_H) * 100)}"></div>
+    </div>
+    <div class="note">Los paneles del mismo muro se recortan y arrancan sobre su cornisa.</div>`;
   if (d.kind !== 'panel') return '';
   const b = panelBox(s, it);
+  // Los campos muestran el panel sin el recorte del boiserie; la nota dice dónde arranca de verdad.
+  const r = panelRaw(s, it);
   const slat = d.style === 'slat';
-  return `<div class="posgrid">
-      <div class="field"><label for="pnW">Ancho (cm)</label><input id="pnW" type="number" step="${slat ? 4 : 5}" min="20" value="${Math.round(b.pw * 100)}"></div>
-      <div class="field"><label for="pnH">Alto (cm)</label><input id="pnH" type="number" step="5" min="20" value="${Math.round(b.ph * 100)}"></div>
-      <div class="field"><label for="pnY">Desde el piso (cm)</label><input id="pnY" type="number" step="5" min="0" value="${Math.round(b.y0 * 100)}"></div>
+  const piso = it.base === 'piso';
+  const zoc = !s.noZocalo;
+  return `${zoc ? `<div class="pbase" role="group" aria-label="Apoyo del panel">
+      <button class="btn" data-base="zocalo" aria-pressed="${!piso}">Sobre el zócalo</button>
+      <button class="btn" data-base="piso" aria-pressed="${piso}">Desde el piso</button>
+    </div>` : ''}
+    <div class="posgrid">
+      <div class="field"><label for="pnW">Ancho (cm)</label><input id="pnW" type="number" step="${slat ? 4 : 5}" min="20" value="${Math.round(r.pw * 100)}"></div>
+      <div class="field"><label for="pnH">Alto (cm)</label><input id="pnH" type="number" step="5" min="20" value="${Math.round(r.ph * 100)}"></div>
+      <div class="field"><label for="pnY">Desde el piso (cm)</label><input id="pnY" type="number" step="5" min="0" value="${Math.round(r.y0 * 100)}"></div>
     </div>
-    <div class="note">${n1(b.area)} m² · ${slat ? 'se corta en módulos de 4 cm (listón + junta)' : 'arrastra los bordes del panel para recortarlo'}${d.area && d.brand !== 'AV Taller' ? ` · ${Math.max(1, Math.ceil(b.area / d.area - 1e-6))} paquete(s) de ${n1(d.area)} m²` : ''}</div>`;
+    <div class="note">${n1(b.area)} m² · ${slat ? 'se corta en módulos de 4 cm (listón + junta)' : 'arrastra los bordes del panel para recortarlo'}${b.cut ? ` · recortado por el boiserie: arranca a ${Math.round(b.y0 * 100)} cm` : ''}${piso && zoc ? (b.cut ? ' · llega al piso si quitas el boiserie' : ' · el zócalo se corta detrás del panel') : ''}${d.area && d.brand !== 'AV Taller' ? ` · ${Math.max(1, Math.ceil(b.area / d.area - 1e-6))} paquete(s) de ${n1(d.area)} m²` : ''}</div>`;
 }
 

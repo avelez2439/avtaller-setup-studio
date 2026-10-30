@@ -312,3 +312,9 @@ body.walking .kpis,body.walking .hint{display:none}
 .choice-btns{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .choice-btns .btn{padding:11px 14px;font-size:13px;text-align:left;border-radius:10px}
 @media (max-width:900px){.choice{align-items:flex-end;padding-bottom:calc(var(--dock) + var(--safe-b) + 12px)}}
+
+/* Muros por capas: apoyo del panel y zócalo */
+.pbase{display:flex;gap:6px;margin:8px 0 4px}
+.pbase .btn{flex:1}
+.pbase .btn[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tg.zoc{margin:10px 0 2px}

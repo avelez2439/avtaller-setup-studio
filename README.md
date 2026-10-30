@@ -30,6 +30,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - **Paneles recortables**: arrastrando sus bordes o escribiendo ancho, alto y altura desde el piso. Los de listones se cortan en módulos de 4 cm; el área recalcula la acústica y el precio (a medida en proporción, de tienda por paquetes).
 - **Convivencia de objetos**: al agregar algo que ya existe (tapete, silla, teclado, escritorio…) pregunta *Reemplazar* (conserva el lugar, la posición a mano y el tono), *Conservar ambos* o *Cancelar*. Los tapetes se apilan (el último queda encima) y cada objeto se apoya sobre el tapete más alto que tenga debajo. Lo automático del escritorio se corre al lugar libre más cercano si choca con la repisa, las bases de pantalla, los parlantes o algo ubicado a mano. Los paneles nuevos buscan un tramo libre del muro (sin quedar detrás de bibliotecas) y la cabeza de la lámpara de pie no puede quedar sobre las pantallas. Reglas que avisan cuando algo queda tapado o encimado.
 - **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
+- **Muros por capas**: zócalo de 8 cm (se puede quitar), paneles *sobre el zócalo* o *desde el piso* (el zócalo se corta detrás), y boiserie de 90 cm por defecto (60–150 cm) que recorta los paneles del mismo muro sin mover su borde superior; si se quita el boiserie, el panel recupera su tamaño. El área recortada recalcula precio y acústica.
 - **Decoración de muro** (Vestaboard, repisa con libros, lámpara dona) que se mueve a lo largo y en altura y se cuelga sobre los paneles; soportes de parlante que levantan los parlantes; la pantalla dominante queda centrada al frente.
 - Modo de calidad rápida para celulares.
 
@@ -46,7 +47,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Cinco perfiles precargados (Simracing, Gamer, Oficina, Estudio y **Urbano oscuro**, inspirado en el setup *Moody Urban Jungle* de @matdilisio), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 94 productos en 14 familias.
+- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 94 productos en 14 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

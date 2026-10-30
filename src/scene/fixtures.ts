@@ -5,7 +5,7 @@ import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
 import { buildDeskAcc } from './desk';
-import { panelBox, wallBox } from '../core/walls';
+import { BOISERIE_H, panelBox, wallBox, zocaloH } from '../core/walls';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
@@ -123,7 +123,9 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
   } else if (d.kind === 'molding') {
     inner.position.x = 0;
     const pm = plain(it.tone ?? (st.key === 'motor' ? '#242423' : st.key === 'ladrillo' ? '#e3ddd2' : st.wall), { rough: 0.7 });
-    const hh = 1.0;
+    // Altura elegida por el usuario (por defecto 90 cm); arranca sobre el zócalo si lo hay.
+    const hh = it.ph ?? BOISERIE_H;
+    const z0 = zocaloH(s);
     box(along - 0.02, hh, 0.012, pm, 0, hh / 2, 0.006, inner);
     // Moldura de cornisa del friso con perfil escalonado
     rbox(along - 0.02, 0.035, 0.03, 0.006, pm, 0, hh, 0.015, inner);
@@ -133,8 +135,8 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     for (let i = 0; i < n; i++) {
       const cx = -along / 2 + 0.05 + pwd * (i + 0.5);
       const fw = pwd - 0.14;
-      const fh = hh - 0.36;
-      const yc = 0.17 + fh / 2 + 0.04;
+      const fh = Math.max(0.12, hh - z0 - 0.28);
+      const yc = z0 + 0.12 + fh / 2;
       for (const [w, h, x, y] of [[fw, 0.022, 0, yc - fh / 2], [fw, 0.022, 0, yc + fh / 2], [0.022, fh, -fw / 2, yc], [0.022, fh, fw / 2, yc]] as number[][])
         rbox(w, h, 0.02, 0.006, pm, cx + x, y, 0.02, inner);
     }
@@ -294,7 +296,7 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
 
 /** Pantallas, bases o brazos y accesorios, en coordenadas locales del escritorio o cockpit. */
 export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: StyleDef): void {
-  const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : s.profile === 'moody' ? 'edit' : 'office';
+  const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : s.profile === 'moody' || s.profile === 'creator' ? 'edit' : 'office';
   const st = _st;
   const metal = plain('#1e1e1d', { rough: 0.35, metal: 0.6 });
   const alu = M.alu();

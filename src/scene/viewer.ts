@@ -10,7 +10,7 @@ import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { product } from '../data/catalog';
 import { styleOf } from '../data/styles';
 import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
-import { clampAlong, isDecor, isPanel, panelBox, wallBox } from '../core/walls';
+import { clampAlong, isDecor, isPanel, panelBox, panelRaw, wallBox } from '../core/walls';
 import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
 import { deg, norm360, snapTo, toWorld } from '../core/geometry';
@@ -530,7 +530,8 @@ export class Viewer {
     } else return false;
     const p0 = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(plane, p0)) return false;
-    const box = isPanel(d) || isDecor(d) ? wallBox(this.s, it) : { pw: it.len ?? 0.8, ph: 0, y0: 0 };
+    // Paneles: se arrastran las medidas sin el recorte del boiserie (el recorte se aplica en vivo).
+    const box = isPanel(d) ? panelRaw(this.s, it) : isDecor(d) ? wallBox(this.s, it) : { pw: it.len ?? 0.8, ph: 0, y0: 0 };
     this.drag = {
       h, it, kind, plane, p0, center, U, V,
       a0: Math.atan2(-(p0.z - center.z), p0.x - center.x),
@@ -602,13 +603,15 @@ export class Viewer {
         if (h === 'T') ph = s0.ph + dv;
         if (h === 'B') { ph = s0.ph - dv; y = s0.y + dv; }
         Object.assign(it, { pw, ph, y });
-        // Se guarda lo que realmente cabe en el muro.
-        const b = panelBox(this.s, it);
+        // Se guarda lo que realmente cabe en el muro (sin el recorte del boiserie).
+        const b = panelRaw(this.s, it);
         if (h === 'L' || h === 'R') w = s0.w + ((h === 'R' ? 1 : -1) * (b.pw - s0.pw)) / 2;
         if (h === 'B') it.y = s0.y + (s0.ph - b.ph);
-        Object.assign(it, { pw: b.pw, ph: b.ph, y: panelBox(this.s, it).y0 });
+        Object.assign(it, { pw: b.pw, ph: b.ph, y: panelRaw(this.s, it).y0 });
         it.w = clampAlong(this.s, it, w, b.pw);
-        tip = h === 'L' || h === 'R' || h === 'T' || h === 'B' ? `${Math.round(b.pw * 100)} × ${Math.round(b.ph * 100)} cm` : `a ${Math.round((it.y ?? 0) * 100)} cm del piso`;
+        const v = panelBox(this.s, it);
+        tip = h === 'L' || h === 'R' || h === 'T' || h === 'B' ? `${Math.round(v.pw * 100)} × ${Math.round(v.ph * 100)} cm` : `a ${Math.round(v.y0 * 100)} cm del piso`;
+        if (v.cut) tip += ' · recortado por el boiserie';
       }
     }
     this.showTip(e, tip);

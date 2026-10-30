@@ -13,7 +13,8 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 29 oct | Fase 3: convivencia de objetos (reemplazar o conservar, tapetes apilados, accesorios que no se pisan, paneles que no quedan tapados, lámpara de pie sobre pantallas) | Hecho |
 | 29 oct | Perfil "Urbano oscuro" inspirado en @matdilisio: estilo de muros oscuros y nogal, BALOLO, Mode, Stream Deck, Edifier, Hue, plantas de piso | Hecho |
 | 29 oct | Equipo verificado de @matdilisio (v0.9): 15 productos con ficha (LG 45" OLED, KARLBY, QR65, Mode, Lofree, Meirro, Vestaboard…), decoración de muro, soportes de parlante, pantalla dominante centrada, pantalla curva opaca | Hecho |
-| Próximo | Fase 4: muros por capas (zócalo, boiserie, paneles). Fase 5: pulido visual | Pendiente |
+| 30 oct | Fase 4: muros por capas (zócalo de 8 cm opcional, paneles sobre el zócalo o desde el piso cortándolo, boiserie de 90 cm por defecto que recorta los paneles del mismo muro) y perfil "Creador" con el setup actual de @matdilisio | Hecho |
+| Próximo | Fase 5: pulido visual | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace; exportar el presupuesto como imagen o PDF | Pendiente |
 | 1 nov | Botón "Solicitar cotización": el cliente envía su setup y llega a AV Taller como cliente potencial | Pendiente |

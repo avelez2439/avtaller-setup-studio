@@ -82,10 +82,26 @@ export const PRESETS: Record<Profile, Preset> = {
   moody: {
     style: 'moody', room: { w: 3.0, l: 1.9, h: 2.5 },
     items: [
-      { id: 'acu-wvh', pw: 2.0, ph: 2.4, y: 0.06 },
+      { id: 'acu-wvh', pw: 2.0, ph: 2.4, y: 0, base: 'piso' },
       'desk-karlby', 'ch-gesture', 'mon-lg45', 'mon-studio-h', 'riser-balolo', 'mat-balolo', 'kb-mode', 'ms-mx3s',
       'bar-halo', 'hue-desk', 'spk-edifier', 'stand-spk-balolo', 'gd-streamdeck', 'gd-headphones',
       'plant-desk', 'plant-monstera', 'plant-ficus', 'rug',
+    ],
+  },
+  /**
+   * Setup actual de @matdilisio según matdilisio.com: escritorio Grovemade en nogal macizo,
+   * Meirro 32" 6K en brazo BenQ, Lofree Hyzen, ScreenBar Halo 2, parlantes Kanto, Vestaboard
+   * sobre la pantalla, repisa con libros, lámpara dona VARMBLIXT y FADO. Los muros y el tamaño
+   * del cuarto no están publicados: se usa la paleta oscura del perfil anterior.
+   */
+  creator: {
+    style: 'moody', room: { w: 3.2, l: 2.8, h: 2.5 },
+    items: [
+      'desk-grove', 'ch-gesture', 'mon-meirro', 'arm-benq', 'kb-hyzen', 'ms-mx3s', 'mat-balolo', 'bar-halo2',
+      'spk-kanto', 'gd-headphones', 'lamp-fado', 'plant-desk',
+      { id: 'wd-vestaboard', w: 0, y: 1.42 }, { id: 'wd-shelf', w: 0.95, y: 1.3 }, { id: 'wd-donut', w: -0.95, y: 1.35 },
+      { id: 'acu-wvh', wall: 'left', w: 0.2, pw: 1.2, ph: 2.4, y: 0, base: 'piso' },
+      'plant-monstera', 'rug',
     ],
   },
   studio: {
@@ -94,4 +110,4 @@ export const PRESETS: Record<Profile, Preset> = {
   },
 };
 
-export const PROFILE_NAMES: Record<Profile, string> = { sim: 'Simracing', gamer: 'Gamer', office: 'Oficina', studio: 'Estudio', moody: 'Urbano oscuro' };
+export const PROFILE_NAMES: Record<Profile, string> = { sim: 'Simracing', gamer: 'Gamer', office: 'Oficina', studio: 'Estudio', moody: 'Urbano oscuro', creator: 'Creador' };

@@ -117,7 +117,9 @@ Siguiente paso: costear la repisa y la bandeja con el esquema de costeo de AV Ta
 | Acústica | Paneles de listones *Acupanel Luxe* en nogal (The Wood Veneer Hub) detrás del escritorio | `acu-wvh` recortado a 200 × 240 cm (NRC y precio ≈) |
 | Plantas | "Urban jungle" | Monstera y ficus en los rincones, planta en el escritorio |
 
-### 6.2 Setup actual (matdilisio.com) — productos sueltos en el catálogo
+### 6.2 Setup actual (matdilisio.com) — perfil "Creador"
+
+El perfil **Creador** arma este setup: Grovemade sobre su base, Gesture, Meirro en brazo BenQ, Lofree Hyzen, MX Master 3S, desk pad de cuero, Halo 2, Kanto YU4, soporte de audífonos, FADO y planta sobre el escritorio; Vestaboard centrado sobre la pantalla, repisa a la derecha y dona VARMBLIXT a la izquierda; paneles de nogal desde el piso en el muro lateral, monstera y tapete. Ni el color de los muros ni el tamaño del cuarto están publicados: se usa la paleta oscura del perfil anterior y un cuarto de 3,2 × 2,8 m. La validación marca la reverberación en 0,6 s (meta 0,4 s): un segundo panel o más textiles lo resuelven.
 
 | Producto | Id | Nota |
 | --- | --- | --- |

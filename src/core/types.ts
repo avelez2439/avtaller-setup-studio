@@ -121,12 +121,14 @@ export interface Placed {
   pw?: number;
   ph?: number;
   y?: number;
+  /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */
+  base?: 'zocalo' | 'piso';
   /** Tono elegido (color principal y secundario, p. ej. madera y fieltro). */
   tone?: string;
   tone2?: string;
 }
 
-export type Profile = 'sim' | 'gamer' | 'office' | 'studio' | 'moody';
+export type Profile = 'sim' | 'gamer' | 'office' | 'studio' | 'moody' | 'creator';
 export interface Room { w: number; l: number; h: number }
 
 /** Acabados de piso disponibles. */
@@ -173,6 +175,8 @@ export interface AppState {
   floorTone?: string;
   accentTone?: string;
   wallTone?: string;
+  /** Sin zócalo (guardaescobas) en los muros; por defecto sí lleva. */
+  noZocalo?: boolean;
 }
 
 export type Status = 'ok' | 'warn' | 'bad' | 'info';

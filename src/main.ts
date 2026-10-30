@@ -1,6 +1,6 @@
 import './styles.css';
 import { addItem, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setRotation, turnItem } from './core/layout';
-import { clampAlong, panelBox, wallBox } from './core/walls';
+import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
 import { analyze } from './core/rules';
@@ -142,9 +142,26 @@ const actions: UiActions = {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
     Object.assign(it, { pw, ph, y });
-    const b = panelBox(s, it);
+    // Se guardan las medidas sin el recorte del boiserie (ese se calcula siempre en vivo).
+    const b = panelRaw(s, it);
     Object.assign(it, { pw: b.pw, ph: b.ph, y: b.y0 });
     it.w = clampAlong(s, it, it.w ?? 0, b.pw);
+    refresh();
+  },
+  setPanelBase(uid, base) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    setPanelBase(s, it, base);
+    refresh();
+  },
+  setBoiserie(uid, h) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    it.ph = clampBoiserie(h);
+    refresh();
+  },
+  setZocalo(on) {
+    s.noZocalo = on ? undefined : true;
     refresh();
   },
   setFinishTone(part, c) {
@@ -373,7 +390,7 @@ syncInputs();
 renderFams(s, actions);
 renderCatalog(s, actions);
 const p0 = store.get('avt-profile') as Profile | null;
-preset(p0 && ['sim', 'gamer', 'office', 'studio', 'moody'].includes(p0) ? p0 : 'studio');
+preset(p0 && ['sim', 'gamer', 'office', 'studio', 'moody', 'creator'].includes(p0) ? p0 : 'studio');
 const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();

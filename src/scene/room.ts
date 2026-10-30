@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AppState, StyleDef } from '../core/types';
 import { finishesOf } from '../data/styles';
 import { box, pbr, plain, repFor, type TexKind } from './materials';
+import { ZOCALO_H, zocaloRuns } from '../core/walls';
 
 /** Piso, muro de fondo (acento), muro lateral, guardaescobas y retícula de 50 cm. */
 export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
@@ -57,12 +58,18 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     g.add(inst);
   }
 
-  // Guardaescobas de 8 cm con bisel.
-  const skM = plain(st.key === 'motor' ? '#1b1b1a' : st.key === 'ladrillo' ? '#2a2928' : '#f3f0e8', { rough: 0.55 });
-  box(R.w, 0.08, 0.014, skM, 0, 0.04, -R.l / 2 + 0.007, g);
-  box(0.014, 0.08, R.l, skM, -R.w / 2 + 0.007, 0.04, 0, g);
-  box(R.w, 0.006, 0.006, skM, 0, 0.083, -R.l / 2 + 0.01, g);
-  box(0.006, 0.006, R.l, skM, -R.w / 2 + 0.01, 0.083, 0, g);
+  // Zócalo de 8 cm con bisel, cortado donde un panel arranca desde el piso.
+  const skM = plain(st.key === 'motor' ? '#1b1b1a' : st.key === 'ladrillo' ? '#2a2928' : st.key === 'moody' ? '#262b27' : '#f3f0e8', { rough: 0.55 });
+  for (const [a0, a1] of zocaloRuns(s, 'back')) {
+    const L = a1 - a0, c = (a0 + a1) / 2;
+    box(L, ZOCALO_H, 0.014, skM, c, ZOCALO_H / 2, -R.l / 2 + 0.007, g);
+    box(L, 0.006, 0.006, skM, c, ZOCALO_H + 0.003, -R.l / 2 + 0.01, g);
+  }
+  for (const [a0, a1] of zocaloRuns(s, 'left')) {
+    const L = a1 - a0, c = (a0 + a1) / 2;
+    box(0.014, ZOCALO_H, L, skM, -R.w / 2 + 0.007, ZOCALO_H / 2, c, g);
+    box(0.006, 0.006, L, skM, -R.w / 2 + 0.01, ZOCALO_H + 0.003, c, g);
+  }
 
   // Canto superior de los muros para que se lea el corte.
   const cap = plain(st.key === 'motor' ? '#111110' : '#d8d3c8', { rough: 0.9 });

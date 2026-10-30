@@ -4,7 +4,7 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
-import { DECOR_Y, itemPrice, panelBox, SLAT_MODULE, wallBox } from './walls';
+import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
 import { headClash, outline, resetDeskAcc, turnItem } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
@@ -36,7 +36,7 @@ describe('catálogo', () => {
 });
 
 describe('ubicación', () => {
-  (['sim', 'gamer', 'office', 'studio', 'moody'] as Profile[]).forEach((p) =>
+  (['sim', 'gamer', 'office', 'studio', 'moody', 'creator'] as Profile[]).forEach((p) =>
     it(`el preset ${p} queda dentro del cuarto y sin choques`, () => {
       const s = newState();
       loadPreset(s, p);
@@ -505,6 +505,79 @@ describe('equipo de @matdilisio', () => {
     const b = panelBox(s, p);
     expect(b.pw).toBeCloseTo(2.0, 6);
     expect(b.ph).toBeCloseTo(2.4, 6);
+    expect(rule(s, 'wall-hit')).toBeUndefined();
+  });
+});
+
+describe('muros por capas', () => {
+  it('un panel se apoya sobre el zócalo y, sin zócalo, puede bajar al piso', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-avt');
+    p.y = 0;
+    expect(panelBox(s, p).y0).toBeCloseTo(ZOCALO_H, 6);
+    s.noZocalo = true;
+    expect(panelBox(s, p).y0).toBeCloseTo(0, 6);
+  });
+  it('"desde el piso" baja el panel conservando su borde superior y corta el zócalo detrás', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-avt');
+    const b0 = panelBox(s, p);
+    setPanelBase(s, p, 'piso');
+    const b = panelBox(s, p);
+    expect(b.y0).toBe(0);
+    expect(b.y0 + b.ph).toBeCloseTo(b0.y0 + b0.ph, 6);
+    const wall = p.wall as 'left';
+    const L = wall === 'left' ? s.room.l : s.room.w;
+    const runs = zocaloRuns(s, wall);
+    const w = p.w ?? 0;
+    expect(runs.some(([a0, a1]) => a0 < w && a1 > w)).toBe(false);
+    expect(runs.reduce((t, [a0, a1]) => t + a1 - a0, 0)).toBeCloseTo(L - b.pw, 6);
+    setPanelBase(s, p, 'zocalo');
+    expect(panelBox(s, p).y0).toBeCloseTo(ZOCALO_H, 6);
+    expect(zocaloRuns(s, wall)).toEqual([[-L / 2, L / 2]]);
+  });
+  it('el boiserie recorta los paneles del mismo muro y no los del otro', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-avt');
+    p.wall = 'back';
+    p.w = 0;
+    const b0 = panelBox(s, p);
+    const m = addItem(s, 'molding');
+    expect(m.ph ?? BOISERIE_H).toBe(0.9);
+    const b = panelBox(s, p);
+    expect(b.cut).toBe(true);
+    expect(b.y0).toBeCloseTo(BOISERIE_H + BOISERIE_CAP, 6);
+    expect(b.y0 + b.ph).toBeCloseTo(b0.y0 + b0.ph, 6);
+    expect(b.area).toBeLessThan(b0.area);
+    // "Desde el piso" con boiserie: sigue recortado y el zócalo no se corta (el panel no llega al piso).
+    setPanelBase(s, p, 'piso');
+    expect(panelBox(s, p).cut).toBe(true);
+    expect(zocaloRuns(s, 'back')).toEqual([[-s.room.w / 2, s.room.w / 2]]);
+    // Al quitar el boiserie el panel recupera su tamaño completo.
+    s.items = s.items.filter((i) => i !== m);
+    expect(panelBox(s, p).y0).toBe(0);
+    expect(panelBox(s, p).y0 + panelBox(s, p).ph).toBeCloseTo(b0.y0 + b0.ph, 6);
+    p.wall = 'left';
+    s.items.push(m);
+    expect(panelBox(s, p).cut).toBeFalsy();
+  });
+  it('la altura del boiserie se limita a un friso razonable', () => {
+    expect(clampBoiserie(0.3)).toBe(0.6);
+    expect(clampBoiserie(2)).toBe(1.5);
+    expect(clampBoiserie(1)).toBe(1);
+  });
+  it('en un escritorio elevable no avisa altura del tablero si se ajustó al teclado', () => {
+    const s = newState();
+    loadPreset(s, 'creator');
+    expect(rule(s, 'ergo-desk')?.status).toBe('ok');
+  });
+  it('el perfil Creador trae su setup actual con la decoración sobre la pantalla', () => {
+    const s = newState();
+    loadPreset(s, 'creator');
+    const r = computeRig(s)!;
+    const v = s.items.find((i) => i.id === 'wd-vestaboard')!;
+    const top = Math.max(...r.panels.map((p) => p.y + p.h / 2));
+    expect(wallBox(s, v).y0).toBeGreaterThan(top);
     expect(rule(s, 'wall-hit')).toBeUndefined();
   });
 });

@@ -30,13 +30,17 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - **Paneles recortables**: arrastrando sus bordes o escribiendo ancho, alto y altura desde el piso. Los de listones se cortan en módulos de 4 cm; el área recalcula la acústica y el precio (a medida en proporción, de tienda por paquetes).
 - **Convivencia de objetos**: al agregar algo que ya existe (tapete, silla, teclado, escritorio…) pregunta *Reemplazar* (conserva el lugar, la posición a mano y el tono), *Conservar ambos* o *Cancelar*. Los tapetes se apilan (el último queda encima) y cada objeto se apoya sobre el tapete más alto que tenga debajo. Lo automático del escritorio se corre al lugar libre más cercano si choca con la repisa, las bases de pantalla, los parlantes o algo ubicado a mano. Los paneles nuevos buscan un tramo libre del muro (sin quedar detrás de bibliotecas) y la cabeza de la lámpara de pie no puede quedar sobre las pantallas. Reglas que avisan cuando algo queda tapado o encimado.
 - **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
+- **Sillas por referencia**: Aeron (malla Pellicle con marco, PostureFit y base curva), Embody (columna con costillas y matriz de píxeles), Gesture (tapizada, carcasa trasera y brazos 360°), ergonómica con cabecero y básica de malla; bases con rodachinas encapuchadas y fuelle.
+- **Plantas realistas**: hojas con silueta, nervaduras y perforaciones (monstera, ficus lyrata, zamioculca, pothos colgante), curvadas en la vena y caídas en la punta; materas de revolución con tierra y piedras.
+- **Impresoras con medidas de fábrica** (Brother, Epson, Canon, HP, Kyocera): van a un rincón del escritorio y su peso cuenta en la carga.
+- **Parlantes independientes**: cada uno se mueve por separado, siempre girado hacia el oído; en automático no se cruzan con las pantallas y hay regla si se fuerza.
 - **Escritorios largos y a medida**: de línea hasta 246 cm (UPLIFT V3 203 × 76, KARLBY 246 sobre cajoneras ALEX) y cinco escritorios AV Taller a medida —roble con caballetes (120–360 cm), nogal con marcos de acero (140–400 cm), flotante anclado al muro (100–400 cm), con cajoneras (160–340 cm) y elevable (140–240 cm)— con largo y fondo editables, botón *De muro a muro* y precio de 40 % fijo más tablero por área.
 - **Muros por capas**: zócalo de 8 cm (se puede quitar), paneles *sobre el zócalo* o *desde el piso* (el zócalo se corta detrás), y boiserie de 90 cm por defecto (60–150 cm) que recorta los paneles del mismo muro sin mover su borde superior; si se quita el boiserie, el panel recupera su tamaño. El área recortada recalcula precio y acústica.
 - **Decoración de muro** (Vestaboard, repisa con libros, lámpara dona) que se mueve a lo largo y en altura y se cuelga sobre los paneles; soportes de parlante que levantan los parlantes; la pantalla dominante queda centrada al frente.
 - Modo de calidad rápida para celulares.
 
 **Precisión**
-- Fuente (ficha o tienda) en 75 de 101 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
+- Fuente (ficha o tienda) en 81 de 107 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
 - Rotación libre en grados y choques exactos entre huellas rotadas (teorema del eje separador).
 - Posición numérica: distancia libre a los muros izquierdo y de fondo, y giro; imán de 5 cm y 15°.
 - Cotas en 3D: cuarto, objeto seleccionado, distancias a muros, altura del ojo y distancia ojo–pantalla.
@@ -48,7 +52,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 101 productos en 14 familias.
+- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 107 productos en 14 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

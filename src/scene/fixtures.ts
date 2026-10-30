@@ -5,6 +5,7 @@ import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
 import { buildDeskAcc } from './desk';
+import { pot, pothos } from './flora';
 import { BOISERIE_H, panelBox, wallBox, zocaloH } from '../core/walls';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
@@ -204,18 +205,12 @@ function wallShelf(pw: number, ph: number, g: THREE.Group, tone?: string) {
   const vx = pw / 2 - 0.25;
   const vase = sphere(0.045, plain('#d8d0c2', { rough: 0.9 }), vx, t + 0.07, 0.1, g, 1.4);
   vase.castShadow = true;
-  // Planta colgante en matera.
+  // Pothos colgante en matera, con guías que caen por delante de la repisa.
   const px = pw / 2 - 0.09;
-  cyl(0.05, 0.04, 0.08, plain('#1e1e1d', { rough: 0.7 }), px, t + 0.04, 0.1, g, 28);
-  const leaf = plain('#3f5a35', { rough: 0.7 });
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const l = sphere(0.03, leaf, px + Math.cos(a) * 0.045, t + 0.085 + (i % 3) * 0.015, 0.1 + Math.sin(a) * 0.045, g, 0.5);
-    l.castShadow = true;
-  }
-  // Ramas que caen por delante de la repisa.
-  for (const [ox, len] of [[-0.03, 0.22], [0.02, 0.3], [0.05, 0.16]] as const)
-    for (let k = 0; k < 6; k++) sphere(0.016, leaf, px + ox, t - (k / 6) * len, dp + 0.005, g, 0.6);
+  const pg = new THREE.Group();
+  pg.position.set(px, t, 0.1);
+  g.add(pg);
+  pothos(pg, 0.05, pot(pg, 0.05, 0.08, 'terracotta'), 0.35);
 }
 
 /** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
+import { officeChair } from './chairs';
+import { fiddleFig, monstera, pot } from './flora';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
 /** Contexto para modelar: estilo y alturas que salen del cálculo ergonómico. */
@@ -254,69 +256,9 @@ function cockpit(d: Product, g: THREE.Group, c: ModelCtx) {
 }
 
 /* ------------------------------ Sillas ------------------------------ */
-function starBase(g: THREE.Group, m: THREE.Material, r = 0.33) {
-  cyl(0.035, 0.03, 0.06, m, 0, 0.1, 0, g, 24);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
-    const leg = new THREE.Group();
-    leg.rotation.y = -a;
-    g.add(leg);
-    const arm = rbox(r - 0.03, 0.035, 0.05, 0.012, m, (r - 0.03) / 2, 0.1, 0, leg);
-    arm.rotation.z = -0.12;
-    // Rodachina doble
-    for (const sz of [-0.012, 0.012]) {
-      const w = cyl(0.028, 0.028, 0.012, M.plastic('#0d0d0d'), r - 0.02, 0.03, sz, leg, 24);
-      w.rotation.x = Math.PI / 2;
-    }
-    cyl(0.008, 0.008, 0.05, M.blackMetal(), r - 0.02, 0.07, 0, leg, 12);
-  }
-}
-
-function officeChair(d: Product, g: THREE.Group, c: ModelCtx) {
+function chair(d: Product, g: THREE.Group, c: ModelCtx) {
   const seatH = c.seatH ?? (d.seatMin != null && d.seatMax != null ? (d.seatMin + d.seatMax) / 2 : 0.47);
-  const premium = d.tier === 'Premium';
-  const frameM = premium ? (d.brand === 'Herman Miller' ? plain('#2b2b2c', { rough: 0.5, metal: 0.3 }) : M.powder('#3a3a3a')) : M.plastic('#1a1a1a');
-  const cushion = d.brand === 'Herman Miller' ? M.mesh('#2a2a2a') : d.brand === 'Steelcase' ? M.fabric('#4a4f55') : M.fabric(d.brand === 'Marsail' ? '#2b2b2b' : c.st.fabric);
-  starBase(g, premium ? plain('#2a2a2a', { rough: 0.3, metal: 0.7 }) : M.plastic('#161616'));
-  // Pistón a gas con fuelle
-  const gas = seatH - 0.17;
-  cyl(0.022, 0.022, gas, plain('#9a9a9a', { rough: 0.25, metal: 0.9 }), 0, 0.12 + gas / 2, 0, g, 24);
-  cyl(0.03, 0.03, gas * 0.5, M.plastic('#111111'), 0, 0.12 + gas * 0.25, 0, g, 24);
-  rbox(0.2, 0.05, 0.22, 0.01, frameM, 0, seatH - 0.07, 0.01, g);
-  // Asiento con cascada frontal
-  if (d.brand === 'Herman Miller') {
-    rbox(0.5, 0.025, 0.46, 0.012, frameM, 0, seatH - 0.02, 0.02, g);
-    rbox(0.46, 0.012, 0.42, 0.01, cushion, 0, seatH, 0.02, g);
-  } else {
-    rbox(0.5, 0.075, 0.48, 0.035, cushion, 0, seatH - 0.02, 0.02, g);
-  }
-  // Respaldo curvo: banda en arco extruida.
-  const backH = (d.dims as number[])[2] - seatH - (d.brand === 'Marsail' ? 0.18 : 0.04);
-  const R = 0.55;
-  const arcW = 0.46;
-  const ang = arcW / R;
-  const shape = new THREE.Shape();
-  shape.absarc(0, R, R, -Math.PI / 2 - ang / 2, -Math.PI / 2 + ang / 2, false);
-  shape.absarc(0, R, R - 0.025, -Math.PI / 2 + ang / 2, -Math.PI / 2 - ang / 2, true);
-  const back = extrude(shape, backH, d.brand === 'Herman Miller' ? M.mesh('#262626') : cushion, g, 0.008);
-  // El perfil (x ancho, y concavidad) se lleva a: y → −z (hacia quien se sienta), extrusión → arriba, reclinado 7°.
-  back.rotation.x = -Math.PI / 2 + 0.12;
-  back.position.set(0, seatH + 0.06 + backH / 2, 0.27);
-  if (d.brand === 'Herman Miller') {
-    // Marco perimetral del respaldo
-    tube([[-0.24, seatH + 0.05, 0.27], [-0.25, seatH + backH * 0.5, 0.3], [-0.22, seatH + backH, 0.33], [0.22, seatH + backH, 0.33], [0.25, seatH + backH * 0.5, 0.3], [0.24, seatH + 0.05, 0.27]], 0.012, frameM, g);
-  }
-  // Soporte lumbar
-  rbox(0.3, 0.07, 0.035, 0.015, frameM, 0, seatH + 0.2, 0.25, g);
-  // Apoyabrazos regulables
-  for (const sx of [-1, 1]) {
-    rbox(0.035, 0.24, 0.05, 0.01, frameM, sx * 0.27, seatH + 0.06, 0.08, g);
-    rbox(0.08, 0.03, 0.25, 0.012, M.plastic('#1b1b1b'), sx * 0.28, seatH + 0.19, 0.05, g);
-  }
-  if (d.brand === 'Marsail' || ((d.dims as number[])[2] > 1.15)) {
-    rbox(0.28, 0.13, 0.06, 0.03, cushion, 0, seatH + backH + 0.14, 0.35, g);
-    for (const sx of [-1, 1]) cyl(0.008, 0.008, 0.12, frameM, sx * 0.1, seatH + backH + 0.06, 0.34, g, 12);
-  }
+  officeChair(d, g, seatH, c.st.fabric);
 }
 
 /* ------------------------------ Almacenamiento ------------------------------ */
@@ -445,43 +387,8 @@ function rug(d: Product, g: THREE.Group, c: ModelCtx) {
 /** Planta grande de piso: matera de cerámica y follaje (hojas de monstera o de ficus). */
 function floorPlant(d: Product, g: THREE.Group) {
   const [W, , H] = d.dims as number[];
-  const ficus = d.style === 'ficus';
-  const potR = ficus ? 0.15 : 0.175;
-  const potH = ficus ? 0.32 : 0.36;
-  cyl(potR, potR * 0.82, potH, plain(ficus ? '#1f1f1f' : '#d9d2c5', { rough: 0.65 }), 0, potH / 2, 0, g, 40);
-  cyl(potR - 0.012, potR - 0.012, 0.01, plain('#2e241c', { rough: 1 }), 0, potH - 0.02, 0, g, 32);
-  const greens = ['#3f5a33', '#4c6a3b', '#5b7a45', '#36502c'].map((c) => plain(c, { rough: 0.55, side: THREE.DoubleSide }));
-  const leafGeo = new THREE.SphereGeometry(1, 18, 10);
-  if (ficus) {
-    // Tronco recto y hojas grandes en violín agrupadas arriba.
-    cyl(0.02, 0.026, H - potH - 0.1, plain('#6b5442', { rough: 0.9 }), 0, potH + (H - potH - 0.1) / 2, 0, g, 12);
-    for (let i = 0; i < 34; i++) {
-      const a = i * 2.399963;
-      const y = potH + (H - potH) * (0.35 + ((i * 37) % 64) / 100);
-      const r = 0.08 + ((i * 53) % 10) / 45;
-      const leaf = new THREE.Mesh(leafGeo, greens[i % 4]);
-      leaf.scale.set(0.06, 0.006, 0.11);
-      leaf.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      leaf.rotation.set(0.6 - ((i * 7) % 5) / 6, -a, 0.3);
-      leaf.castShadow = true;
-      g.add(leaf);
-    }
-    return;
-  }
-  // Monstera: tallos que salen de la matera en abanico y hojas anchas al final.
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.399963;
-    const len = (H - potH) * (0.55 + ((i * 31) % 40) / 100);
-    const out = W * 0.42 * (0.5 + ((i * 17) % 50) / 100);
-    const tip = new THREE.Vector3(Math.cos(a) * out, potH + len, Math.sin(a) * out);
-    tube([[0, potH - 0.02, 0], [tip.x * 0.35, potH + len * 0.6, tip.z * 0.35], [tip.x, tip.y, tip.z]], 0.006, plain('#4f6b3c', { rough: 0.7 }), g);
-    const leaf = new THREE.Mesh(leafGeo, greens[i % 4]);
-    leaf.scale.set(0.13, 0.008, 0.16);
-    leaf.position.copy(tip);
-    leaf.rotation.set(-0.5 + ((i * 11) % 7) / 10, -a, 0.2);
-    leaf.castShadow = true;
-    g.add(leaf);
-  }
+  if (d.style === 'ficus') fiddleFig(g, H, pot(g, 0.15, 0.32, 'black'));
+  else monstera(g, H, W, pot(g, 0.175, 0.36, 'ceramic'));
 }
 
 /** Modelo de un objeto de piso; devuelve el grupo seleccionable. */
@@ -495,7 +402,7 @@ export function buildFloorItem(it: Placed, parent: THREE.Object3D, c: ModelCtx):
       break;
     }
     case 'cockpit': cockpit(d, g, c); break;
-    case 'chair': officeChair(d, g, c); break;
+    case 'chair': chair(d, g, c); break;
     case 'shelf': shelf(d, g, c); break;
     case 'tower': tower(d, g, c); break;
     case 'ups': ups(d, g); break;

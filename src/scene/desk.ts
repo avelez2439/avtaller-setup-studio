@@ -5,6 +5,7 @@ import type { Product, StyleDef } from '../core/types';
 import { DESK_LAMP_BEAM } from '../core/lighting';
 import { box, cyl, glow, pbr, plain, rbox, sphere, tube } from './materials';
 import { M } from './models';
+import { pot, zz } from './flora';
 import { PHOT, pointLm, spotLm } from './fixtures';
 
 /* ------------------------------ Teclados ------------------------------ */
@@ -285,31 +286,10 @@ function organizer(a: Acc, g: THREE.Group) {
   pen.rotation.y = 0.15;
 }
 
+/** Planta de escritorio: zamioculca en matera de cerámica. */
 function plant(a: Acc, g: THREE.Group) {
   const { w, h } = a;
-  const potH = h * 0.32;
-  cyl(w / 2, w * 0.4, potH, plain('#d8d2c7', { rough: 0.7 }), 0, potH / 2, 0, g, 40);
-  cyl(w / 2 - 0.006, w / 2 - 0.006, 0.004, plain('#3a2e24', { rough: 1 }), 0, potH - 0.008, 0, g, 32);
-  const leafM = [plain('#4c6a3b', { rough: 0.6, side: THREE.DoubleSide }), plain('#5d7c47', { rough: 0.6, side: THREE.DoubleSide }), plain('#3f5a33', { rough: 0.6, side: THREE.DoubleSide })];
-  const geo = new THREE.SphereGeometry(1, 16, 8);
-  const N = 16;
-  for (let i = 0; i < N; i++) {
-    const ang = i * 2.399963;
-    const lift = 0.35 + ((i * 37) % 10) / 20;
-    const len = (h - potH) * (0.35 + ((i * 53) % 10) / 30);
-    const stem = new THREE.Group();
-    stem.position.set(0, potH - 0.01, 0);
-    stem.rotation.y = ang;
-    g.add(stem);
-    const tip = new THREE.Vector3(0, len * Math.sin(lift + 0.4), len * Math.cos(lift + 0.4) * 0.6);
-    tube([[0, 0, 0], [0, tip.y * 0.6, tip.z * 0.4], [tip.x, tip.y, tip.z]], 0.0018, plain('#4a5e35', { rough: 0.7 }), stem);
-    const leaf = new THREE.Mesh(geo, leafM[i % 3]);
-    leaf.scale.set(0.022 + (i % 4) * 0.003, 0.0025, 0.055 + (i % 3) * 0.01);
-    leaf.position.copy(tip);
-    leaf.rotation.x = -lift * 0.8;
-    leaf.castShadow = true;
-    stem.add(leaf);
-  }
+  zz(g, h, pot(g, w / 2, h * 0.32, 'ceramic'));
 }
 
 /** Stream Deck: cuerpo inclinado con 15 teclas iluminadas sobre su base. */

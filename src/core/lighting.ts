@@ -1,4 +1,4 @@
-import { product } from '../data/catalog';
+import { itemProduct } from '../data/catalog';
 import { CEILINGS, FLOORS, finishesOf, styleOf } from '../data/styles';
 import { toWorld } from './geometry';
 import type { Rig } from './rig';
@@ -76,12 +76,13 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
   let daylight = 0;
   let task = 0;
   for (const it of s.items) {
-    const d = product(it.id);
+    const d = itemProduct(it);
     // Lúmenes con el brillo y el color elegidos.
     const lm = (d.lm ?? 0) * lumenFactor(it);
     if (d.kind === 'ceil') {
-      const dx = point.x - 0;
-      const dz = point.z - 0;
+      // Cada luminaria de techo en su punto (los ojos de buey y rieles se ubican donde se quiera).
+      const dx = point.x - (it.x ?? 0);
+      const dz = point.z - (it.z ?? 0);
       const dy = R.h - point.y;
       const dist2 = dx * dx + dy * dy + dz * dz;
       const cos = dy / Math.sqrt(dist2);

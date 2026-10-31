@@ -98,7 +98,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'hex' | 'groove' | 'grid' | 'lib' | 'alex' | 'fjallbo' | 'eket' | 'poster' | 'aquarium' | 'rugBorder' | 'rugStripe' | 'rugJute' | 'rugShag' | 'rugPlain' | 'chairmat' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
+  style?: 'foam' | 'slat' | 'hex' | 'groove' | 'grid' | 'lib' | 'alex' | 'fjallbo' | 'eket' | 'poster' | 'aquarium' | 'downlight' | 'orient' | 'trimless' | 'washer' | 'track' | 'rugBorder' | 'rugStripe' | 'rugJute' | 'rugShag' | 'rugPlain' | 'chairmat' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
   pw?: number;
   ph?: number;
   // Acústica
@@ -150,6 +150,12 @@ export interface Placed {
   coverOpen?: number;
   /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
   flip?: boolean;
+  /** Riel magnético: módulos encajados, en orden a lo largo del riel. */
+  mods?: TrackMod[];
+  /** Decoración de muro: escala respecto al tamaño de catálogo (1 = 100 %). */
+  scale?: number;
+  /** Accesorio de escritorio sacado a otro mueble o al piso: se ubica como un objeto de piso (x, z, rot). */
+  free?: boolean;
   /** Escritorio: altura del tablero elegida a mano (m); vacío = la ergonómica (elevables) o la de fábrica. */
   deskH?: number;
   /** Mueble a medida: largo y fondo elegidos (m). */
@@ -162,6 +168,9 @@ export interface Placed {
   /** Ventana: color o material de la alfajía (aparte del color de la cortina, que usa tone2). */
   sillTone?: string;
 }
+
+/** Módulos del riel magnético. */
+export type TrackMod = 'spot' | 'line' | 'grid' | 'pend';
 
 /** Cortinas y persianas de una ventana. */
 export type CoverKind = 'lino' | 'blackout' | 'enrollable' | 'veneciana';

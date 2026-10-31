@@ -1,4 +1,4 @@
-import { product } from '../data/catalog';
+import { itemProduct, product } from '../data/catalog';
 import type { AppState, Placed, Product, Wall } from './types';
 import { wallFrame } from './geometry';
 import { COVERS } from '../data/covers';
@@ -115,10 +115,23 @@ export function wallBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
     const ph = Math.max(0.3, Math.min(it.ph ?? d.ph ?? 2.1, s.room.h - LINTEL - y0));
     return { pw, ph, y0, area: pw * ph };
   }
-  const pw = d.pw ?? 0.5;
-  const ph = d.ph ?? 0.3;
+  // Los cuadros se escalan sin deformarse (50 % a 250 %), sin pasarse del alto ni del largo del muro.
+  const k = d.style === 'poster' ? scaleOf(s, it) : 1;
+  const pw = (d.pw ?? 0.5) * k;
+  const ph = (d.ph ?? 0.3) * k;
   const y0 = Math.max(0.1, Math.min(it.y ?? DECOR_Y - ph / 2, s.room.h - TOP_GAP - ph));
   return { pw, ph, y0, area: pw * ph };
+}
+
+/** Escala de un cuadro (0,5 a 2,5), acotada para que quepa en el muro. */
+export const SCALE_MIN = 0.5;
+export const SCALE_MAX = 2.5;
+export function scaleOf(s: Pick<AppState, 'room'>, it: Placed): number {
+  const d = product(it.id);
+  const k = Math.max(SCALE_MIN, Math.min(SCALE_MAX, it.scale ?? 1));
+  const fitW = (wallLength(s, it) - 2 * SIDE_GAP) / (d.pw ?? 0.5);
+  const fitH = (s.room.h - TOP_GAP - 0.1) / (d.ph ?? 0.3);
+  return Math.min(k, fitW, fitH);
 }
 
 /** Posición a lo largo del muro limitada para que el panel no se salga (m, desde el centro). */
@@ -140,9 +153,12 @@ export const customPrice = (price: number, area0: number, area: number) => price
  */
 export function itemPrice(s: Pick<AppState, 'room'>, it: Placed): number {
   const d = product(it.id);
+  if (d.style === 'track') return itemProduct(it).price;
   if (d.custom && it.size && d.dims) return customPrice(d.price, d.dims[0] * d.dims[1], it.size[0] * it.size[1]);
   // Ventana con cortina o persiana: se suma la confección por m².
   if (it.cover && isOpening(d)) { const cb = coverBox(s as Pick<AppState, 'room' | 'items'>, it); return d.price + (cb ? cb.area * COVERS[it.cover].priceM2 : 0); }
+  // Cuadros: la impresión y el marco crecen con el área (con una parte fija de 40 %).
+  if (d.style === 'poster' && it.scale && it.scale !== 1) { const k = scaleOf(s, it); return d.price * (0.4 + 0.6 * k * k); }
   if (!isPanel(d) || !d.area) return d.price;
   const a = panelBox(s, it).area;
   if (d.brand === 'AV Taller') return (d.price * a) / d.area;

@@ -1,4 +1,5 @@
 import { itemProduct, product } from '../data/catalog';
+import { TRACK_DEFAULT } from '../data/track';
 import { PRESETS } from '../data/styles';
 import { aabbHalf, corners, norm360, overlap, toLocal, WALLS, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
@@ -32,14 +33,16 @@ export function hostOf(s: AppState): Placed | null {
 
 function solid(it: Placed): boolean {
   const p = product(it.id);
-  return p.mount === 'floor' && p.kind !== 'rug' && p.kind !== 'chair';
+  return (p.mount === 'floor' || !!it.free) && p.kind !== 'rug' && p.kind !== 'chair';
 }
 
 /** Choque exacto entre huellas rotadas (no solo sus cajas envolventes), más los choques en altura. */
 export function collides(s: AppState, it: Placed): boolean {
   if (!solid(it)) return false;
   const a = outline(it);
-  return s.items.some((o) => o !== it && solid(o) && (overlap(a, outline(o)) || headClash(it, o) || headClash(o, it)));
+  // Lo que está apoyado sobre otro mueble no choca con él (ni él con lo que tiene encima).
+  const sup = supportOf(s, it);
+  return s.items.some((o) => o !== it && solid(o) && o !== sup && supportOf(s, o) !== it && (overlap(a, outline(o)) || headClash(it, o) || headClash(o, it)));
 }
 
 /**
@@ -114,6 +117,16 @@ export function place(s: AppState, it: Placed): void {
       const order = [w0, ...WALLS.filter((x) => x !== w0)];
       if (!order.slice(1).some((w) => { it.wall = w; it.w = 0; return freeAlong(s, it, outline); })) { it.wall = w0; it.w = 0; }
     }
+    return;
+  }
+  if (d.mount === 'ceiling') {
+    // Luminarias de techo: en una retícula de 1,2 m, en el primer punto libre (a 0,6 m de otras).
+    const others = s.items.filter((o) => o !== it && product(o.id).mount === 'ceiling');
+    const pts: [number, number][] = [[0, 0]];
+    for (let r = 1; r < 6; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r) pts.push([i * 1.2, j * 1.2]);
+    const ok = pts.find(([x, z]) => Math.abs(x) < R.w / 2 - 0.3 && Math.abs(z) < R.l / 2 - 0.3 && others.every((o) => Math.hypot(o.x - x, o.z - z) > 0.6));
+    [it.x, it.z] = ok ?? [0, 0];
+    if (d.style === 'track') it.mods = [...(TRACK_DEFAULT[d.id] ?? ['spot'])];
     return;
   }
   if (d.mount !== 'floor') return;
@@ -195,7 +208,7 @@ export function duplicateItem(s: AppState, src: Placed, select = true): Placed {
       const w0 = it.wall ?? 'back';
       WALLS.filter((w) => w !== w0).some((w) => { it.wall = w; it.w = 0; return freeAlong(s, it, outline); });
     }
-  } else if (d.mount === 'floor') {
+  } else if (onPlan(src)) {
     // Eje x local del original en el mundo: rot 0 → +x; la copia va a un lado, luego al otro.
     const r = (src.rot * Math.PI) / 180;
     const ux = Math.cos(r);
@@ -237,11 +250,106 @@ export function removeItem(s: AppState, uid: number): void {
 }
 
 /** Accesorio que va sobre el tablero y se puede mover a mano. */
-export const isDeskAcc = (it: Placed) => { const d = product(it.id); return d.mount === 'desk' && DESK_ACC.includes(d.kind); };
+export const isDeskAcc = (it: Placed) => { const d = product(it.id); return !it.free && d.mount === 'desk' && DESK_ACC.includes(d.kind); };
+
+/** Accesorio de escritorio que se puede sacar a otro mueble o al piso. */
+export const canFree = (it: Placed) => { const d = product(it.id); return d.mount === 'desk' && DESK_ACC.includes(d.kind); };
+
+/** Se ubica en planta (x, z, giro): objetos de piso y accesorios sacados del escritorio. */
+export const onPlan = (it: Placed) => product(it.id).mount === 'floor' || !!it.free;
+
+/** Muebles con superficie de apoyo arriba (tablero, cubierta, techo del PC…). */
+const SURFACE = ['desk', 'shelf', 'tower', 'ups', 'acport'];
+
+/** Altura de la superficie de apoyo de un objeto (m), o null si no se le puede poner nada encima. */
+export function topOf(s: AppState, o: Placed, depth = 0): number | null {
+  const d = itemProduct(o);
+  if (!onPlan(o) || !d.dims || !SURFACE.includes(d.kind) || o.free) return null;
+  if (d.kind === 'shelf' && d.style === 'lib') return null; // la biblioteca llega casi al techo
+  let h = d.dims[2];
+  if (d.kind === 'desk') h = o.deskH ?? (d.lift && d.hMin != null && d.hMax != null ? Math.min(d.hMax, Math.max(d.hMin, 0.72)) : h);
+  if (d.kind === 'tower') h += 0.02;
+  return h + elevOf(s, o, depth + 1);
+}
+
+const area = (it: Placed) => { const d = dimsOf(it); return d[0] * d[1]; };
+function pointIn(p: V2, poly: V2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.z > p.z) !== (b.z > p.z) && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Mueble sobre el que está apoyado un objeto (su centro cae sobre él y es más grande), si hay. */
+export function supportOf(s: AppState, it: Placed, depth = 0): Placed | null {
+  if (!onPlan(it) || depth > 3) return null;
+  const k = product(it.id).kind;
+  if (k === 'rug' || k === 'chair' || k === 'armchair' || k === 'desk' || k === 'cockpit') return null;
+  let best: Placed | null = null;
+  let bestH = 0;
+  for (const o of s.items) {
+    if (o === it || !onPlan(o) || area(o) <= area(it) * 0.9) continue;
+    if (!pointIn({ x: it.x, z: it.z }, outline(o))) continue;
+    const h = topOf(s, o, depth + 1);
+    if (h != null && h > bestH) { best = o; bestH = h; }
+  }
+  return best;
+}
+
+/** Altura a la que queda la base de un objeto: la del mueble que lo sostiene, o 0 en el piso. */
+export function elevOf(s: AppState, it: Placed, depth = 0): number {
+  if (depth > 3) return 0;
+  const sup = supportOf(s, it, depth);
+  return sup ? (topOf(s, sup, depth + 1) ?? 0) : 0;
+}
+
+/** Muebles donde se puede apoyar el objeto (para elegir en la ficha). */
+export function supportsFor(s: AppState, it: Placed): Placed[] {
+  return s.items.filter((o) => o !== it && topOf(s, o) != null && area(o) > area(it) * 0.9);
+}
+
+/**
+ * Pone el objeto sobre un mueble (centrado en su cubierta, un poco hacia un lado si ya hay algo) o,
+ * con null, lo baja al piso al lado del mueble donde estaba. Los accesorios de escritorio pasan a
+ * ubicación libre; volver al escritorio es freeItem(…, false).
+ */
+export function placeOn(s: AppState, it: Placed, sup: Placed | null): void {
+  if (canFree(it)) it.free = true;
+  if (sup) {
+    const others = s.items.filter((o) => o !== it && supportOf(s, o) === sup).length;
+    const f = footprint(sup);
+    const r = (sup.rot * Math.PI) / 180;
+    const off = others ? Math.min(f.hw, f.hd) * 0.45 * (others % 2 ? 1 : -1) : 0;
+    it.x = sup.x + Math.cos(r) * off;
+    it.z = sup.z - Math.sin(r) * off;
+    it.rot = sup.rot;
+    return;
+  }
+  // Al piso: el lugar libre más cercano fuera de cualquier mueble.
+  const x0 = it.x, z0 = it.z;
+  for (let rr = 0.3; rr < 6; rr += 0.1) {
+    for (let a = 0; a < 24; a++) {
+      const t = (a / 24) * Math.PI * 2;
+      it.x = x0 + Math.cos(t) * rr;
+      it.z = z0 + Math.sin(t) * rr;
+      clampIn(s, it);
+      if (inside(s, it) && !supportOf(s, it) && !collides(s, it)) return;
+    }
+  }
+}
+
+/** Saca un accesorio del escritorio (queda donde estaba, en planta) o lo devuelve. */
+export function freeItem(it: Placed, free: boolean, at?: { x: number; z: number; rot: number }): void {
+  if (!canFree(it)) return;
+  if (free) { it.free = true; if (at) Object.assign(it, at); }
+  else { delete it.free; delete it.lx; delete it.lz; delete it.lrot; }
+}
 
 export function canRotate(it: Placed): boolean {
   const d = product(it.id);
-  return d.mount === 'floor' || isDeskAcc(it) || d.kind === 'speaker' || d.mount === 'ceiling' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+  return onPlan(it) || isDeskAcc(it) || d.kind === 'speaker' || d.mount === 'ceiling' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
 }
 
 /** Gira 90° un objeto de piso o de escritorio, o pasa al otro muro uno de pared. */
@@ -255,7 +363,7 @@ export function rotateItem(s: AppState, it: Placed): void {
 /** Gira los grados indicados un objeto de piso o un accesorio de escritorio. */
 export function turnItem(s: AppState, it: Placed, deg: number): void {
   const d = product(it.id);
-  if (d.mount === 'floor') setRotation(s, it, it.rot + deg);
+  if (onPlan(it)) setRotation(s, it, it.rot + deg);
   else if (isDeskAcc(it)) it.lrot = norm360((it.lrot ?? 0) + deg);
   else if (d.mount === 'ceiling') it.rot = norm360(it.rot + deg);
   else if (d.kind === 'speaker') {

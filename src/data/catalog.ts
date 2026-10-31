@@ -1,3 +1,4 @@
+import { TRACK_DEFAULT, TRACK_MODS } from './track';
 import type { FamKey, Placed, Product } from '../core/types';
 
 export const FAMS: Record<FamKey, string> = {
@@ -104,6 +105,12 @@ export const CATALOG: Product[] = [
   { id: 'lamp-type75', fam: 'ilu', kind: 'desklamp', name: 'Type 75', brand: 'Anglepoise', tier: 'Premium', price: 320, est: true, mount: 'desk', dims: [0.2, 0.2, 0.5], reach: 0.6, kg: 3.1, W: 6, lm: 470, spec: 'Alcance 71 cm · LED 6 W (lm estimados)', source: 'https://www.dwr.com/lighting-desk-lamps/type-75-desk-lamp/2196970.html?lang=en_US' },
   { id: 'lamp-tolomeo', fam: 'ilu', kind: 'desklamp', name: 'Tolomeo Mini con base', brand: 'Artemide', tier: 'Premium', price: 490, est: true, mount: 'desk', dims: [0.2, 0.2, 0.54], reach: 0.6, kg: 3.7, W: 8, lm: 500, spec: 'Alto 54 cm · alcance 68 cm · 3000 K (W y lm estimados)', source: 'https://www.lights.co.uk/p/artemide-tolomeo-mini-table-lamp-with-base-3-000-k-1060477.html' },
   { id: 'led-govee', fam: 'ilu', kind: 'led', name: 'Tira LED RGB 5 m', brand: 'Govee', tier: 'Media', price: 69.99, mount: 'wall', wall: 'back', W: 24, lm: 600, spec: 'Luz indirecta en cielo · control por app', source: 'https://www.asinsight.com/market-analysis/US/strip-lights' },
+  { id: 'dl-fijo', fam: 'ilu', kind: 'ceil', style: 'downlight', name: 'Ojo de buey empotrado fijo Ø 9 cm', brand: 'Genérico', tier: 'Media', price: 28, est: true, mount: 'ceiling', W: 10, lm: 800, spec: 'Corte Ø 7,5 cm · haz de 36° · antideslumbrante (lente hundida) · aro blanco o negro' },
+  { id: 'dl-orient', fam: 'ilu', kind: 'ceil', style: 'orient', name: 'Ojo de buey orientable Ø 9 cm', brand: 'Genérico', tier: 'Media', price: 34, est: true, mount: 'ceiling', W: 10, lm: 750, spec: 'Corte Ø 7,5 cm · se inclina hasta 30° para acentuar cuadros o el escritorio · haz de 24°' },
+  { id: 'dl-trimless', fam: 'ilu', kind: 'ceil', style: 'trimless', name: 'Ojo de buey sin marco (enrasado)', brand: 'Genérico', tier: 'Premium', price: 55, est: true, mount: 'ceiling', W: 8, lm: 650, spec: 'Se enrasa con masilla: solo se ve la luz · Ø 6 cm · haz de 30° · para cielo en drywall' },
+  { id: 'dl-washer', fam: 'ilu', kind: 'ceil', style: 'washer', name: 'Bañador de pared empotrado', brand: 'Genérico', tier: 'Premium', price: 62, est: true, mount: 'ceiling', W: 12, lm: 900, spec: 'Óptica asimétrica que baña el muro de arriba abajo · va a 30–50 cm del muro' },
+  { id: 'track-1', fam: 'ilu', kind: 'ceil', style: 'track', name: 'Riel magnético empotrado 1 m', brand: 'Genérico', tier: 'Premium', price: 90, est: true, mount: 'ceiling', dims: [1.0, 0.035, 0.05], W: 4, lm: 0, spec: 'Perfil empotrado 48 V de 3,5 cm · fuente incluida · trae 3 spots; se le encajan spots, lineales, rejillas o colgantes' },
+  { id: 'track-2', fam: 'ilu', kind: 'ceil', style: 'track', name: 'Riel magnético empotrado 2 m', brand: 'Genérico', tier: 'Premium', price: 150, est: true, mount: 'ceiling', dims: [2.0, 0.035, 0.05], W: 4, lm: 0, spec: 'Perfil empotrado 48 V de 3,5 cm · fuente incluida · trae 2 spots, 1 lineal y 1 rejilla; se le encajan más módulos' },
   { id: 'ceil-led', fam: 'ilu', kind: 'ceil', name: 'Panel LED cenital 3.000 lm', brand: 'Genérico', tier: 'Entrada', price: 45, est: true, mount: 'ceiling', W: 30, lm: 3000, spec: '4000 K · 3.000 lm' },
   { id: 'lamp-floor', fam: 'ilu', kind: 'lamp', name: 'Tolomeo Terra', brand: 'Artemide', tier: 'Premium', price: 900, est: true, mount: 'floor', dims: [0.33, 0.33, 1.9], kg: 8, W: 20, lm: 1800, spec: 'Base Ø33 cm · hasta 226 cm', source: 'https://www.architonic.com/en/product/artemide-tolomeo-terra-tolomeo-lettura-tolomeo-micro-floor-lamp/1011534' },
   // Acústica
@@ -186,8 +193,14 @@ export function product(id: string): Product {
 }
 
 /** Producto con las medidas del objeto colocado: un mueble a medida usa el largo y fondo elegidos. */
-export function itemProduct(it: Pick<Placed, 'id' | 'size'>): Product {
+export function itemProduct(it: Pick<Placed, 'id' | 'size' | 'mods'>): Product {
   const d = product(it.id);
+  // Riel magnético: luz, consumo y precio según los módulos encajados.
+  if (d.style === 'track') {
+    const mods = it.mods ?? TRACK_DEFAULT[d.id] ?? [];
+    const sum = (k: 'lm' | 'W' | 'price') => mods.reduce((t, m) => t + TRACK_MODS[m][k], 0);
+    return { ...d, lm: sum('lm'), W: sum('W') + 4, price: d.price + sum('price') };
+  }
   if (!it.size || !d.custom || !d.dims) return d;
   return { ...d, dims: [it.size[0], it.size[1], d.dims[2]] };
 }

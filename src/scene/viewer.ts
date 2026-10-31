@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildDeskAcc } from './desk';
 import { artLoaded } from './art';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -10,12 +11,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { itemProduct, product } from '../data/catalog';
 import { styleOf } from '../data/styles';
-import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
+import { clampIn, dimsOf, elevOf, footprint, isDeskAcc, onPlan, setRotation, walkStart, walkStep } from '../core/layout';
 import { clampAlong, isDecor, isOpening, isPanel, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
 import { deg, norm360, onWall, snapTo, toWorld, wallFrame } from '../core/geometry';
-import type { Rig } from '../core/rig';
+import type { Acc, Rig } from '../core/rig';
 import type { AppState, Placed } from '../core/types';
 import { buildRoom } from './room';
 import { buildFloorItem, group } from './models';
@@ -523,10 +524,19 @@ export class Viewer {
 
     for (const it of s.items) {
       const d = product(it.id);
-      if (d.mount === 'floor') {
+      if (it.free && d.mount === 'desk') {
+        // Accesorio sacado del escritorio: sobre el mueble que lo sostiene o en el piso.
+        const g = group(it.uid, this.itemG);
+        g.position.set(it.x, elevOf(s, it), it.z);
+        g.rotation.y = THREE.MathUtils.degToRad(it.rot);
+        const [w, dp, h] = dimsOf(it);
+        const acc: Acc = { uid: it.uid, d: itemProduct(it), x: 0, y: 0, z: 0, yaw: 0, w, dp, h, tone: it.tone };
+        buildDeskAcc(acc, g, rig ?? ({ acc: [], panels: [] } as unknown as Rig), st);
+      } else if (d.mount === 'floor') {
         const isHost = rig?.host === it;
         const g = buildFloorItem(it, this.itemG, { st, tone: it.tone, deskTop: isHost && rig?.isDesk ? rig.top : undefined, seatH: d.kind === 'chair' && rig?.isDesk ? rig.seatH : undefined });
-        g.position.set(it.x, 0, it.z);
+        // Apoyado sobre otro mueble (el PC sobre el escritorio, una planta sobre la cajonera…).
+        g.position.set(it.x, isHost ? 0 : elevOf(s, it), it.z);
         g.rotation.y = THREE.MathUtils.degToRad(it.rot);
         if (isHost && rig) buildRig(s, rig, g, st);
       } else if (d.mount === 'wall') buildWallItem(s, it, this.itemG, st);
@@ -535,7 +545,7 @@ export class Viewer {
     this.tintLights();
     this.applySun();
     if (!rig) {
-      s.items.filter((i) => product(i.id).mount === 'desk').forEach((it, k) => {
+      s.items.filter((i) => product(i.id).mount === 'desk' && !i.free).forEach((it, k) => {
         const g = group(it.uid, this.itemG);
         box(0.3, 0.2, 0.3, plain('#c9c3b5'), -0.6 + k * 0.35, 0.1, R.l / 2 - 0.4, g);
       });
@@ -607,9 +617,9 @@ export class Viewer {
     const R = this.s.room;
     const size = (c: THREE.Vector3) => THREE.MathUtils.clamp(this.camera.position.distanceTo(c) / 3.2, 0.45, 2.4);
     let g: THREE.Group | null = null;
-    if (d.mount === 'floor') {
+    if (onPlan(it) || d.mount === 'ceiling') {
       const dm = itemProduct(it).dims ?? [0.5, 0.5, 0.5];
-      const c = new THREE.Vector3(it.x, 0.012, it.z);
+      const c = new THREE.Vector3(it.x, d.mount === 'ceiling' ? R.h - 0.05 : elevOf(this.s, it) + 0.012, it.z);
       g = floorGizmo(Math.hypot(dm[0], dm[1]) / 2, size(c));
       g.position.copy(c);
       g.rotation.y = THREE.MathUtils.degToRad(it.rot);
@@ -700,10 +710,11 @@ export class Viewer {
     let U: THREE.Vector3;
     let V: THREE.Vector3;
     let lx = 0, lz = 0, lrot = 0;
-    if (d.mount === 'floor') {
+    if (onPlan(it) || d.mount === 'ceiling') {
       kind = 'floor';
       const r = THREE.MathUtils.degToRad(it.rot);
-      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      // Las luminarias de techo se mueven en el plano del cielo.
+      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(d.mount === 'ceiling' ? R.h - 0.05 : elevOf(this.s, it)));
       center = new THREE.Vector3(it.x, 0, it.z);
       U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
       V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
@@ -879,9 +890,12 @@ export class Viewer {
     if (dr.kind === 'floor') {
       // Rápido: solo mueve el grupo y el manipulador; el resto se recalcula al soltar.
       const grp = this.topGroup(it.uid);
-      grp?.position.set(it.x, 0, it.z);
+      // Sube o baja si pasa sobre un mueble (el PC al escritorio, la impresora a la cajonera…).
+      const ceil = product(it.id).mount === 'ceiling';
+      const ey = this.rig?.host === it || ceil ? 0 : elevOf(this.s, it);
+      grp?.position.set(it.x, ey, it.z);
       if (grp) grp.rotation.y = THREE.MathUtils.degToRad(it.rot);
-      if (this.gizmo) { this.gizmo.position.set(it.x, 0.012, it.z); this.gizmo.rotation.y = THREE.MathUtils.degToRad(it.rot); }
+      if (this.gizmo) { this.gizmo.position.set(it.x, ceil ? this.s.room.h - 0.05 : ey + 0.012, it.z); this.gizmo.rotation.y = THREE.MathUtils.degToRad(it.rot); }
       this.selHelper?.update();
       this.dirty = true;
     } else {
@@ -975,7 +989,7 @@ export class Viewer {
       const it = this.s.items.find((i) => i.uid === uid);
       if (!it) return false;
       const d = product(it.id);
-      const ok = d.mount === 'floor' || isDeskAcc(it) || ((d.kind === 'speaker' || d.kind === 'monitor') && !!this.rig?.isDesk) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+      const ok = onPlan(it) || d.mount === 'ceiling' || isDeskAcc(it) || ((d.kind === 'speaker' || d.kind === 'monitor') && !!this.rig?.isDesk) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
       if (!ok || !this.startHandle(d.mount === 'wall' ? 'wv' : 'xz', it)) return false;
       capture(e.pointerId);
       return true;

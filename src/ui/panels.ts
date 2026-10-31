@@ -2,16 +2,17 @@ import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
 import { ACCENTS, CEILINGS, finishesOf, FLOORS, PROFILE_NAMES, STYLES, styleOf, wallFinish } from '../data/styles';
 import { budget } from '../core/rules';
 import { ANTHRO, computeRig, deskHeightRange, type Rig } from '../core/rig';
-import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
-import { BOISERIE_H, coverBox, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, venetianState, wallBox } from '../core/walls';
+import { canFree, canRotate, isDeskAcc, onPlan, supportOf, supportsFor, wallGaps } from '../core/layout';
+import { BOISERIE_H, coverBox, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, SCALE_MAX, SCALE_MIN, scaleOf, toFloor, venetianState, wallBox } from '../core/walls';
 import { COVERS } from '../data/covers';
 import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
-import type { AccentKind, AppState, CeilingKind, CoverKind, FamKey, Metrics, Product, Rule, Tier, Wall } from '../core/types';
+import type { TrackMod, AccentKind, AppState, CeilingKind, CoverKind, FamKey, Metrics, Product, Rule, Tier, Wall } from '../core/types';
 import { texSet, type TexKind } from '../scene/materials';
 import { fillThumbs } from '../scene/thumbs';
 import { WALLPAPER_URL } from '../scene/art';
 import { WALLPAPERS, wallpaperOf } from '../data/wallpapers';
+import { TRACK_DEFAULT, TRACK_MODS } from '../data/track';
 import * as THREE from 'three';
 import { CCT, CCT_MAX, CCT_MIN, isLight, isRgb } from '../core/color';
 import { wallFrame } from '../core/geometry';
@@ -74,6 +75,14 @@ export interface UiActions {
   setSize(uid: number, w: number, dp: number): void;
   /** Fondo de pantalla de todos los monitores (id); null = el del perfil. */
   setWallpaper(id: string | null): void;
+  /** Riel magnético: agrega un módulo o quita el de la posición i. */
+  trackMod(uid: number, add: TrackMod | null, removeAt?: number): void;
+  /** Escala de un cuadro (1 = 100 %). */
+  setScale(uid: number, k: number, live?: boolean): void;
+  /** Apoya el objeto sobre un mueble (uid) o lo baja al piso (null). */
+  putOn(uid: number, supUid: number | null): void;
+  /** Saca un accesorio del escritorio (true) o lo devuelve (false). */
+  setFree(uid: number, free: boolean): void;
   /** Altura del tablero (m); null = automática (ergonómica o de fábrica). */
   setDeskH(uid: number, h: number | null, live?: boolean): void;
   /** Lleva un mueble a medida de muro a muro. */
@@ -308,7 +317,7 @@ export function renderSelection(s: AppState, a: UiActions) {
   const where = acc ? (it.lx != null || it.lrot != null ? 'Sobre el escritorio, ubicado a mano' : 'Sobre el escritorio, en su posición ergonómica') : d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + WALL_NAMES[it.wall ?? 'back'] : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
   const rig = d.kind === 'monitor' ? computeRig(s) : null;
   const rot = canRotate(it) || !!rig?.isDesk;
-  const floor = d.mount === 'floor';
+  const floor = onPlan(it);
   const g = floor ? wallGaps(s, it) : null;
   const dd = itemProduct(it).dims;
   const dims = dd ? `${Math.round(dd[0] * 100)} × ${Math.round(dd[1] * 100)} × ${Math.round(dd[2] * 100)} cm · ` : '';
@@ -332,13 +341,23 @@ export function renderSelection(s: AppState, a: UiActions) {
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn" id="sDup" title="Ctrl + C y Ctrl + V, o Ctrl + D">Duplicar</button>
     <button class="btn danger" id="sDel">Quitar</button></div>
-    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${d.kind === 'desk' ? deskHHtml(s, it) : ''}${d.kind === 'monitor' ? wallpaperHtml(s) : ''}${isLight(d) ? lightHtml(it, d) : ''}
+    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${supportHtml(s, it)}${d.style === 'track' ? trackHtml(it) : ''}${d.style === 'poster' ? scaleHtml(s, it) : ''}${d.kind === 'desk' ? deskHHtml(s, it) : ''}${d.kind === 'monitor' ? wallpaperHtml(s) : ''}${isLight(d) ? lightHtml(it, d) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
   const det = el.querySelector('details') as HTMLDetailsElement;
   det.ontoggle = () => { moreOpen = det.open; };
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
   $('sDup').onclick = () => a.duplicate(it.uid);
+  const sc = el.querySelector<HTMLInputElement>('#scR');
+  if (sc) {
+    sc.oninput = () => { a.setScale(it.uid, +sc.value / 100, true); const b = wallBox(s, it); $('scV').textContent = `${sc.value} % · ${Math.round(b.pw * 100)} × ${Math.round(b.ph * 100)} cm`; };
+    sc.onchange = () => a.setScale(it.uid, +sc.value / 100);
+  }
+  el.querySelectorAll<HTMLButtonElement>('[data-sc]').forEach((b) => (b.onclick = () => a.setScale(it.uid, +(b.dataset.sc as string))));
+  el.querySelectorAll<HTMLButtonElement>('[data-tm]').forEach((b) => (b.onclick = () => a.trackMod(it.uid, b.dataset.tm as TrackMod)));
+  el.querySelectorAll<HTMLButtonElement>('[data-tmx]').forEach((b) => (b.onclick = () => a.trackMod(it.uid, null, +(b.dataset.tmx as string))));
+  el.querySelector<HTMLSelectElement>('#supSel')?.addEventListener('change', (e) => { const v = (e.target as HTMLSelectElement).value; a.putOn(it.uid, v ? +v : null); });
+  el.querySelector<HTMLButtonElement>('#freeBtn')?.addEventListener('click', () => a.setFree(it.uid, !it.free));
   el.querySelectorAll<HTMLButtonElement>('[data-wp]').forEach((b) => (b.onclick = () => a.setWallpaper(b.dataset.wp || null)));
   const dh = el.querySelector<HTMLInputElement>('#dhR');
   if (dh) {
@@ -497,7 +516,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
   actKey = key;
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
-  const floor = d.mount === 'floor' || isDeskAcc(it);
+  const floor = onPlan(it) || isDeskAcc(it);
   const spk = d.kind === 'speaker';
   const wall = d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding';
   el.hidden = false;
@@ -644,6 +663,47 @@ function screenHtml(s: AppState, it: AppState['items'][number], r: Rig): string 
       : `<div class="posgrid two"><div class="field"><label for="scHinge">Bisagra (°)</label><input id="scHinge" type="number" step="5" min="-20" max="80" value="${Math.round(hinge)}"></div></div>
         <div class="note">Pegada a su vecina: el anillo la gira sobre la bisagra (5° con imán). Arrastrarla mueve toda la cadena.</div>`}
     ${r.chained ? '<div class="row"><button class="btn" id="scAuto">Arco automático hacia el ojo</button></div>' : ''}`;
+}
+
+/** Riel magnético: módulos encajados (se quitan con ×) y botones para agregar más, hasta llenar el riel. */
+function trackHtml(it: AppState['items'][number]): string {
+  const d = product(it.id);
+  const mods = it.mods ?? TRACK_DEFAULT[d.id] ?? [];
+  const L = d.dims?.[0] ?? 1;
+  const used = mods.reduce((t, m) => t + TRACK_MODS[m].len + 0.06, 0);
+  const tot = itemProduct(it);
+  return `<div class="tl">Módulos del riel · <em>${mods.length} · ${tot.lm} lm · ${tot.W} W</em></div>
+    <div class="chips">${mods.map((m, i) => `<span class="chip">${esc(TRACK_MODS[m].name)}<button data-tmx="${i}" aria-label="Quitar">×</button></span>`).join('')}</div>
+    <div class="row wrap">${(Object.keys(TRACK_MODS) as TrackMod[]).map((m) => `<button class="btn" data-tm="${m}"${used + TRACK_MODS[m].len + 0.06 > L ? ' disabled' : ''}>+ ${esc(TRACK_MODS[m].name.split(' ')[0])}</button>`).join('')}</div>
+    <div class="note">Los módulos se encajan a presión en cualquier punto del riel y se reparten a lo largo. Arrastra el riel por el techo para ubicarlo.</div>`;
+}
+
+/** Escala del cuadro: deslizador de 50 % a 250 % y tamaños rápidos; muestra la medida resultante. */
+function scaleHtml(s: AppState, it: AppState['items'][number]): string {
+  const k = scaleOf(s, it);
+  const b = wallBox(s, it);
+  const pct = Math.round(k * 100);
+  return `<div class="field dh"><label for="scR">Tamaño <b id="scV">${pct} % · ${Math.round(b.pw * 100)} × ${Math.round(b.ph * 100)} cm</b></label>
+      <input id="scR" type="range" min="${SCALE_MIN * 100}" max="${SCALE_MAX * 100}" step="5" value="${pct}"></div>
+    <div class="row">${[[0.75, 'Pequeño'], [1, 'Catálogo'], [1.5, 'Grande'], [2, 'Extra grande']].map(([v, n]) => `<button class="btn" data-sc="${v}" aria-pressed="${Math.abs(k - (v as number)) < 0.01}">${n}</button>`).join('')}</div>`;
+}
+
+/**
+ * Dónde se apoya: piso o cualquier mueble con cubierta (escritorio, cajonera, estantería, PC…).
+ * Los accesorios de escritorio se pueden sacar a otro mueble y volver.
+ */
+function supportHtml(s: AppState, it: AppState['items'][number]): string {
+  const free = canFree(it);
+  if (!onPlan(it)) return free ? '<div class="row"><button class="btn" id="freeBtn">Llevar a otro mueble o al piso</button></div>' : '';
+  const k = product(it.id).kind;
+  if (['desk', 'cockpit', 'rug', 'chair', 'armchair'].includes(k)) return '';
+  const sup = supportOf(s, it);
+  const opts = supportsFor(s, it);
+  const name = (o: AppState['items'][number]) => esc(product(o.id).name);
+  return `<div class="field"><label for="supSel">Apoyado sobre</label>
+      <select id="supSel" class="select"><option value="">El piso</option>${opts.map((o) => `<option value="${o.uid}"${o === sup ? ' selected' : ''}>${name(o)}</option>`).join('')}</select></div>
+    ${free ? '<div class="row"><button class="btn" id="freeBtn">Volver al escritorio</button></div>' : ''}
+    <div class="note">También se puede arrastrar encima de cualquier mueble: sube a su cubierta sola.</div>`;
 }
 
 /** Fondos de pantalla: miniaturas para elegir el de todos los monitores. */

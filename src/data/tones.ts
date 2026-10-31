@@ -136,6 +136,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'opening' && (d.style === 'french' || d.style === 'slider' || d.id === 'op-puerta-v')) return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }];
   if (d.kind === 'opening' && d.style === 'door') return [{ key: 'tone', label: 'Acabado', list: DOORS, custom: true }];
   if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];
+  if (d.kind === 'ceil' && d.style) return [{ key: 'tone', label: d.style === 'track' ? 'Perfil y módulos' : 'Aro', list: [{ name: 'Blanco', c: '#f2f1ec' }, { name: 'Negro', c: '#141414' }] }];
   if (d.kind === 'tower') return [{ key: 'tone', label: 'Iluminación interna', list: PC_LED, custom: true }];
   if (d.style === 'eket') return [{ key: 'tone', label: 'Color', list: EKET }];
   if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];

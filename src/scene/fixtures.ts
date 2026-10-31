@@ -10,11 +10,12 @@ import { buildDeskAcc } from './desk';
 import { modernPalette, wallShelfDecor } from './decor';
 import { artTex, spanTex, wallArt, WALLPAPER_URL } from './art';
 import { wallpaperOf, type Wallpaper } from '../data/wallpapers';
-import { micBoom, speaker, webcam } from './gear';
+import { lathe, micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, venetianState, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { COVERS } from '../data/covers';
 import { DOOR_LACQUER, DOORS } from '../data/tones';
+import { TRACK_DEFAULT, TRACK_MODS } from '../data/track';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
@@ -636,9 +637,12 @@ function donut(pw: number, lm: number, g: THREE.Group) {
 export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D): THREE.Group {
   const d = product(it.id);
   const g = group(it.uid, parent);
+  g.position.set(it.x ?? 0, 0, it.z ?? 0);
   g.rotation.y = (it.rot * Math.PI) / 180;
   // Se apoya en la cara inferior del techo (más baja en el cielo con buña).
   const h = s.room.h - CEILINGS[s.ceiling ?? 'liso'].drop;
+  if (d.style === 'track') { trackLight(it, h, g); return g; }
+  if (d.style) { downlight(d, it, h, g); return g; }
   rbox(0.6, 0.025, 0.6, 0.008, plain('#f2f0ea', { rough: 0.5 }), 0, h - 0.0125, 0, g).castShadow = false;
   box(0.56, 0.002, 0.56, glow('#fff6e8', 4), 0, h - 0.026, 0, g);
   const l = areaLight(0xfff1de, d.lm ?? 3000, 0.56, 0.56);
@@ -656,6 +660,124 @@ export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D
   return g;
 }
 
+/** Aro del color elegido para la luminaria (tone): blanco por defecto o negro. */
+const trimOf = (it: Placed) => plain(it.tone ?? '#f2f1ec', { rough: 0.45 });
+
+/**
+ * Ojos de buey empotrados: aro a ras del cielo, cámara antideslumbrante con la lente hundida y luz de
+ * foco hacia abajo. El orientable inclina el cabezal 25°; el sin marco solo deja ver la luz; el
+ * bañador de pared tiene óptica asimétrica hacia el muro (frente del objeto, +z).
+ */
+function downlight(d: Product, it: Placed, h: number, g: THREE.Group) {
+  const st = d.style;
+  const R = st === 'trimless' ? 0.03 : 0.045;
+  const yc = h - 0.0015;
+  if (st !== 'trimless') lathe([[R * 0.72, 0], [R, 0], [R, 0.003], [R * 0.72, 0.003]], trimOf(it), 0, yc - 0.0015, 0, g, 40);
+  // Cámara: anillo interior oscuro (reflector negro mate) y la lente al fondo.
+  const inner = st === 'trimless' ? R : R * 0.72;
+  const cam = new THREE.Mesh(new THREE.CircleGeometry(inner, 40), plain('#141414', { rough: 0.9 }));
+  cam.rotation.x = Math.PI / 2;
+  cam.position.y = yc - 0.0002;
+  g.add(cam);
+  const head = new THREE.Group();
+  head.position.set(0, yc - 0.0004, 0);
+  // Orientable: el cabezal y la luz se inclinan hacia el frente.
+  if (st === 'orient') head.rotation.x = -0.42;
+  g.add(head);
+  if (st === 'orient') lathe([[0, 0], [inner * 0.95, 0], [inner * 0.95, -0.012], [0, -0.012]], plain('#1b1b1b', { rough: 0.6 }), 0, 0.006, 0, head, 32);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(inner * (st === 'washer' ? 0.85 : 0.42), 32), glow('#fff4e4', 3));
+  lens.rotation.x = Math.PI / 2;
+  lens.position.y = st === 'orient' ? -0.012 : -0.0003;
+  head.add(lens);
+  if (st === 'washer') {
+    // Visera que tapa media lente: la luz sale hacia el muro.
+    const v = new THREE.Mesh(new THREE.CircleGeometry(inner * 0.86, 32, 0, Math.PI), plain('#141414', { rough: 0.9 }));
+    v.rotation.x = Math.PI / 2;
+    v.position.y = -0.0006;
+    head.add(v);
+  }
+  const angle = st === 'orient' ? 0.24 : st === 'trimless' ? 0.28 : st === 'washer' ? 0.75 : 0.33;
+  const l = spotLm(0xfff1de, d.lm ?? 800, angle);
+  l.penumbra = 0.6;
+  l.position.set(0, -0.01, 0);
+  l.target.position.set(0, -2, st === 'washer' ? 1.2 : st === 'orient' ? 0.9 : 0);
+  head.add(l, l.target);
+}
+
+/**
+ * Riel magnético empotrado: perfil en U a ras del cielo (negro o blanco) con los módulos encajados y
+ * repartidos a lo largo (eje x local): spots orientables, lineales difusos, rejillas de 6 focos y
+ * colgantes cilíndricos. Cada módulo lleva su luz.
+ */
+function trackLight(it: Placed, h: number, g: THREE.Group) {
+  const d = product(it.id);
+  const L = d.dims?.[0] ?? 1;
+  const body = plain(it.tone ?? '#141414', { rough: 0.45 });
+  const yc = h - 0.0015;
+  // Perfil: dos labios a ras y el canal oscuro al fondo.
+  for (const sz of [-1, 1]) box(L, 0.003, 0.006, body, 0, yc - 0.0015, sz * 0.0145, g);
+  box(L, 0.002, 0.023, plain('#050505', { rough: 1 }), 0, yc + 0.0005, 0, g);
+  for (const sx of [-1, 1]) box(0.006, 0.003, 0.035, body, sx * (L / 2 - 0.003), yc - 0.0015, 0, g);
+  const mods = it.mods ?? TRACK_DEFAULT[d.id] ?? [];
+  const n = mods.length;
+  const glowM = glow('#fff4e4', 3);
+  mods.forEach((m, i) => {
+    const x = -L / 2 + (L * (i + 0.5)) / Math.max(1, n);
+    const def = TRACK_MODS[m];
+    const mg = new THREE.Group();
+    mg.position.set(x, yc - 0.003, 0);
+    g.add(mg);
+    if (m === 'spot') {
+      // Adaptador magnético, horquilla y cilindro inclinado 20° con la lente hundida.
+      box(0.03, 0.012, 0.02, body, 0, -0.006, 0, mg);
+      const head = new THREE.Group();
+      head.position.set(0, -0.045, 0);
+      head.rotation.x = -0.35;
+      mg.add(head);
+      cyl(0.024, 0.024, 0.075, body, 0, 0, 0, head, 28);
+      const ln = new THREE.Mesh(new THREE.CircleGeometry(0.012, 24), glowM);
+      ln.rotation.x = Math.PI / 2;
+      ln.position.y = -0.0378;
+      head.add(ln);
+      const l = spotLm(0xfff1de, def.lm, 0.21);
+      l.penumbra = 0.5;
+      l.position.set(0, -0.04, 0);
+      l.target.position.set(0, -2, 0);
+      head.add(l, l.target);
+    } else if (m === 'line') {
+      box(0.3, 0.022, 0.022, body, 0, -0.011, 0, mg);
+      box(0.29, 0.002, 0.016, glowM, 0, -0.0225, 0, mg);
+      const l = new THREE.RectAreaLight(0xfff1de, (def.lm / (Math.PI * 0.29 * 0.016)) * PHOT, 0.29, 0.016);
+      l.position.set(0, -0.024, 0);
+      l.rotation.x = -Math.PI / 2;
+      mg.add(l);
+    } else if (m === 'grid') {
+      box(0.22, 0.026, 0.024, body, 0, -0.013, 0, mg);
+      for (let k = 0; k < 6; k++) {
+        const c = cyl(0.008, 0.008, 0.002, glowM, -0.09 + k * 0.036, -0.0265, 0, mg, 16);
+        c.castShadow = false;
+      }
+      const l = spotLm(0xfff1de, def.lm, 0.38);
+      l.position.set(0, -0.03, 0);
+      l.target.position.set(0, -2, 0);
+      mg.add(l, l.target);
+    } else {
+      // Colgante: cable de 60 cm y cilindro con difusor abajo.
+      box(0.02, 0.01, 0.02, body, 0, -0.005, 0, mg);
+      cyl(0.0012, 0.0012, 0.6, plain('#111'), 0, -0.31, 0, mg, 6);
+      cyl(0.03, 0.03, 0.14, body, 0, -0.68, 0, mg, 32);
+      const df = new THREE.Mesh(new THREE.CircleGeometry(0.026, 24), glowM);
+      df.rotation.x = Math.PI / 2;
+      df.position.y = -0.751;
+      mg.add(df);
+      const l = spotLm(0xfff1de, def.lm, 0.5);
+      l.position.set(0, -0.76, 0);
+      l.target.position.set(0, -2, 0);
+      mg.add(l, l.target);
+    }
+  });
+}
+
 /* ------------------------------ Pantallas y accesorios ------------------------------ */
 /** Pantallas con carcasa de aluminio (Apple, Samsung ViewFinity). */
 const aluShell = (d: Product) => d.brand === 'Apple' || d.id === 'mon-s9';
@@ -664,15 +786,45 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, wp: W
   // Fondo de pantalla recortado al formato del panel; con varias pantallas, extendido entre todas.
   const tex = span ? spanTex(WALLPAPER_URL[wp.id], span.total, h, span.x0, w) : artTex(WALLPAPER_URL[wp.id], w / h);
   const screenM = new THREE.MeshPhysicalMaterial({ map: tex, emissive: new THREE.Color('#ffffff'), emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.2, clearcoat: 0.6 });
-  const shell = aluShell(d) ? plain('#c7c8ca', { rough: 0.35, metal: 0.9 }) : plain('#151515', { rough: 0.45 });
+  const alum = aluShell(d);
+  const shell = alum ? pbr('brushed', '#c7c8ca', { rep: [1, 1], rough: 1, metal: 1, normal: 0.3 }) : plain('#141415', { rough: 0.55 });
+  const backC = alum ? shell : plain(d.brand === 'LG' ? '#1d1d20' : d.brand === 'Dell' ? '#2b2c2f' : '#18181a', { rough: 0.62 });
   const bodyW = Math.max(w + 0.01, d.bodyW ?? w + 0.016);
   const bodyH = Math.max(h + 0.01, (d.bodyH ?? h + 0.03) - 0.0);
+  // Vidrio frontal negro (borde inactivo del panel) y bisel fino de 2 mm alrededor.
+  const black = plain('#050506', { rough: 0.08, clearcoat: 1 });
+  const bezel = alum ? plain('#0b0b0c', { rough: 0.3 }) : plain('#0e0e0f', { rough: 0.4 });
+  const chin = Math.max(0, bodyH - h - 0.012);
   if (!d.curve) {
-    rbox(bodyW, bodyH, 0.012, 0.004, shell, 0, 0, -0.006, g);
+    // Frente: marco delgado; el mentón (si lo hay) abajo.
+    rbox(bodyW, bodyH, 0.008, 0.003, bezel, 0, -chin / 2, -0.004, g);
+    box(w + 0.006, h + 0.006, 0.001, black, 0, 0, 0.0001, g);
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenM);
-    scr.position.z = 0.0005;
+    scr.position.z = 0.0008;
     g.add(scr);
-    rbox(w * 0.55, h * 0.6, 0.04, 0.02, shell, 0, -h * 0.05, -0.03, g);
+    if (chin > 0.005) {
+      // Logo discreto en el mentón y luz de encendido.
+      box(0.022, 0.003, 0.0008, plain(alum ? '#9a9c9f' : '#5a5a5d', { rough: 0.3, metal: 0.8 }), 0, -h / 2 - chin / 2 - 0.004, 0.0002, g);
+      box(0.003, 0.0015, 0.0008, glow('#f2f2f2', 0.5), bodyW / 2 - 0.03, -h / 2 - chin / 2 - 0.004, 0.0002, g);
+    }
+    // Carcasa trasera: plana en los bordes y con un lomo redondeado al centro, con la montura
+    // VESA, ranuras de ventilación y el hueco de los puertos.
+    const depth = Math.min(0.06, d.bodyD ?? 0.05);
+    const backGeo = new THREE.BoxGeometry(bodyW, bodyH, 0.012, 1, 1, 1);
+    const bk = new THREE.Mesh(backGeo, backC);
+    bk.position.set(0, -chin / 2, -0.014);
+    bk.castShadow = true;
+    g.add(bk);
+    // Lomo trasero redondeado (electrónica) un poco más bajo que el centro, como en los monitores reales.
+    const hd = depth - 0.012;
+    const hump = rbox(bodyW * 0.62, bodyH * 0.62, hd, Math.min(0.025, hd / 2 - 0.001), backC, 0, -chin / 2 - bodyH * 0.06, -0.02 - hd / 2, g);
+    hump.castShadow = true;
+    const pad = rbox(0.13, 0.13, 0.012, 0.01, backC, 0, -chin / 2 - bodyH * 0.06, -0.012 - depth + 0.002, g);
+    pad.castShadow = true;
+    for (const [vx, vy] of [[-0.05, -0.05], [0.05, -0.05], [-0.05, 0.05], [0.05, 0.05]]) cyl(0.003, 0.003, 0.004, plain('#555', { rough: 0.3, metal: 0.9 }), vx, -chin / 2 - bodyH * 0.06 + vy, -0.012 - depth - 0.003, g, 10).rotation.x = Math.PI / 2;
+    const slot = plain('#0a0a0a', { rough: 1 });
+    for (let k = -6; k <= 6; k++) box(0.004, 0.05, 0.002, slot, k * 0.012, bodyH * 0.34 - chin / 2, -0.021, g);
+    box(bodyW * 0.3, 0.035, 0.004, slot, 0, -bodyH * 0.32 - chin / 2, -0.021, g);
   } else {
     const R = d.curve;
     const phi = Math.asin(Math.min(1, w / 2 / R));
@@ -689,12 +841,30 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, wp: W
     const scr = new THREE.Mesh(scrGeo, screenM);
     scr.position.z = R;
     g.add(scr);
+    // Bisel curvo: franjas negras arriba y abajo del panel, siguiendo la curva.
+    for (const sy of [-1, 1]) {
+      const bz = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.001, R + 0.001, 0.006, 96, 1, true, Math.PI - phiB, 2 * phiB), plain('#0b0b0c', { rough: 0.4, side: THREE.DoubleSide }));
+      bz.position.set(0, sy * (h / 2 + 0.003), R);
+      g.add(bz);
+    }
     const backGeo = new THREE.CylinderGeometry(R + 0.012, R + 0.012, bodyH, 96, 1, true, Math.PI - phiB, 2 * phiB);
-    const back = new THREE.Mesh(backGeo, plain('#151515', { rough: 0.45, side: THREE.DoubleSide }));
+    const back = new THREE.Mesh(backGeo, plain(d.brand === 'LG' ? '#1d1d20' : '#f0efeb', { rough: 0.55, side: THREE.DoubleSide }));
     back.position.z = R;
     back.castShadow = true;
     g.add(back);
-    rbox(w * 0.45, h * 0.55, Math.min(0.12, (d.bodyD ?? 0.1) * 0.5), 0.03, shell, 0, -h * 0.05, -0.012 - R * (1 - Math.cos(phi)) * 0.15 - 0.03, g);
+    // Tapas laterales de la carcasa curva.
+    for (const sx of [-1, 1]) {
+      const a = Math.PI - phiB + (sx > 0 ? 2 * phiB : 0);
+      box(0.014, bodyH, 0.014, plain('#141415', { rough: 0.5 }), R * Math.sin(a) + sx * 0.002, 0, R + (R + 0.006) * Math.cos(a), g).rotation.y = sx * phiB;
+    }
+    const z0 = -0.012 - R * (1 - Math.cos(phi)) * 0.15;
+    rbox(w * 0.42, h * 0.55, Math.min(0.1, (d.bodyD ?? 0.1) * 0.45), 0.035, backC, 0, -h * 0.05, z0 - 0.03, g);
+    // Anillo de luz trasero de los Odyssey.
+    if (d.brand === 'Samsung') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.004, 8, 40), glow('#6aa8ff', 0.8));
+      ring.position.set(0, -h * 0.02, z0 - 0.08);
+      g.add(ring);
+    }
   }
   // La pantalla también alumbra: luz de área con la luminancia media del contenido (cd/m²),
   // que baña el teclado, el tablero y la cara del usuario (se nota sobre todo de noche).
@@ -738,11 +908,16 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
       // Base propia: cuello regulable y pie en V sobre el tablero o la repisa.
       const bm = aluShell(p.d) ? alu : metal;
       const neckH = p.y - rig.standY;
-      rbox(0.05, neckH, 0.03, 0.008, bm, 0, -neckH / 2 + 0.03, -0.07, pg);
+      // Cuello con canal de cables y articulación de inclinación detrás de la carcasa.
+      rbox(0.055, neckH, 0.028, 0.01, bm, 0, -neckH / 2 + 0.03, -0.085, pg);
+      box(0.018, neckH * 0.55, 0.004, plain('#0b0b0b', { rough: 1 }), 0, -neckH * 0.45, -0.1, pg);
+      const hinge = cyl(0.016, 0.016, 0.07, bm, 0, 0.02, -0.072, pg, 20);
+      hinge.rotation.z = Math.PI / 2;
       const foot = new THREE.Group();
       foot.position.set(0, rig.standY - p.y + 0.006, -0.08);
       pg.add(foot);
       if (aluShell(p.d)) rbox(0.2, 0.008, 0.2, 0.02, bm, 0, -0.002, 0.06, foot);
+      else if (p.d.brand === 'Dell' || p.d.brand === 'Samsung') rbox(0.24, 0.012, 0.19, 0.04, bm, 0, 0, 0.05, foot);
       else for (const a of [-0.5, 0.5]) { const f = rbox(0.05, 0.012, 0.22, 0.006, bm, Math.sin(a) * 0.1, 0, Math.cos(a) * 0.1, foot); f.rotation.y = a; }
     } else if (rig.mountKind === 'cockpit') {
       // Soporte del cockpit: parales y travesaño detrás de las pantallas.
@@ -796,7 +971,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
   }
 
   const center = rig.panels[Math.floor(rig.panels.length / 2)];
-  const att = s.items.filter((i) => product(i.id).mount === 'desk');
+  const att = s.items.filter((i) => product(i.id).mount === 'desk' && !i.free);
   for (const a of att) {
     const d = product(a.id);
     if (d.kind === 'monitor' || d.kind === 'arm') continue;

@@ -1259,3 +1259,57 @@ describe('fondos de pantalla', () => {
     expect((designOf(s) as unknown as { wallpaper: string }).wallpaper).toBe('aurora');
   });
 });
+
+describe('objetos en cualquier mueble, escala de cuadros e iluminación empotrada', () => {
+  it('el PC sobre el escritorio queda a la altura del tablero y no choca con él', async () => {
+    const { elevOf, supportOf, placeOn } = await import('./layout');
+    const s = newState();
+    const desk = addItem(s, 'desk-avt', false);
+    const pc = addItem(s, 'pc-black', false);
+    placeOn(s, pc, desk);
+    expect(supportOf(s, pc)).toBe(desk);
+    expect(elevOf(s, pc)).toBeCloseTo(product('desk-avt').dims?.[2] ?? 0, 3);
+    expect(collides(s, pc)).toBe(false);
+    placeOn(s, pc, null);
+    expect(elevOf(s, pc)).toBe(0);
+  });
+  it('la impresora sale del escritorio a una cajonera y vuelve', async () => {
+    const { elevOf, freeItem, placeOn, isDeskAcc, onPlan } = await import('./layout');
+    const s = newState();
+    addItem(s, 'desk-avt', false);
+    const alex = addItem(s, 'alex', false);
+    const prn = addItem(s, s.items.length ? CATALOG.find((p) => p.kind === 'printer')!.id : '', false);
+    expect(isDeskAcc(prn)).toBe(true);
+    placeOn(s, prn, alex);
+    expect(prn.free).toBe(true);
+    expect(onPlan(prn)).toBe(true);
+    expect(elevOf(s, prn)).toBeCloseTo(product('alex').dims?.[2] ?? 0, 3);
+    expect(computeRig(s)?.acc.some((a) => a.uid === prn.uid)).toBe(false);
+    freeItem(prn, false);
+    expect(isDeskAcc(prn)).toBe(true);
+  });
+  it('un cuadro se escala sin deformarse y sin pasarse del muro', async () => {
+    const { wallBox, scaleOf } = await import('./walls');
+    const s = newState();
+    const a = addItem(s, 'wd-racecar', false);
+    const b0 = wallBox(s, a);
+    a.scale = 1.5;
+    const b1 = wallBox(s, a);
+    expect(b1.pw / b0.pw).toBeCloseTo(1.5, 3);
+    expect(b1.ph / b1.pw).toBeCloseTo(b0.ph / b0.pw, 3);
+    a.scale = 9;
+    expect(wallBox(s, a).ph).toBeLessThanOrEqual(s.room.h);
+    expect(scaleOf(s, a)).toBeLessThanOrEqual(2.5);
+  });
+  it('el riel suma la luz de sus módulos y cada luminaria alumbra desde su punto', async () => {
+    const { itemProduct } = await import('../data/catalog');
+    const s = newState();
+    const t = addItem(s, 'track-1', false);
+    expect(t.mods?.length).toBe(3);
+    const lm0 = itemProduct(t).lm ?? 0;
+    t.mods = [...(t.mods ?? []), 'line'];
+    expect(itemProduct(t).lm).toBeGreaterThan(lm0);
+    const d1 = addItem(s, 'dl-fijo', false);
+    expect(Math.hypot(d1.x - t.x, d1.z - t.z)).toBeGreaterThan(0.5);
+  });
+});

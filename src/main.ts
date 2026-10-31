@@ -1,5 +1,5 @@
 import './styles.css';
-import { addItem, duplicateItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
+import { addItem, duplicateItem, freeItem, onPlan, placeOn, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig, setDeskHeight } from './core/rig';
@@ -10,8 +10,9 @@ import { applyDesign, designOf, designParam, packDesign, unpackDesign, upsertSav
 import { esc, money } from './core/format';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
-import { wallFrame } from './core/geometry';
+import { toWorld, wallFrame } from './core/geometry';
 import { product } from './data/catalog';
+import { TRACK_DEFAULT } from './data/track';
 import { PROFILE_NAMES, wallFinish } from './data/styles';
 import type { AppState, Placed, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
@@ -151,7 +152,7 @@ const actions: UiActions = {
     const ax = viewer.screenAxes();
     const dx = (ax.right.x * r + ax.up.x * u) * step;
     const dz = (ax.right.z * r + ax.up.z * u) * step;
-    if (d.mount === 'floor') {
+    if (onPlan(it)) {
       it.x += dx;
       it.z += dz;
       clampIn(s, it);
@@ -236,6 +237,46 @@ const actions: UiActions = {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
     it.flip = !it.flip;
+    refresh();
+  },
+  trackMod(uid, add, removeAt) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    const mods = [...(it.mods ?? TRACK_DEFAULT[it.id] ?? [])];
+    if (add) mods.push(add);
+    else if (removeAt != null) mods.splice(removeAt, 1);
+    it.mods = mods;
+    refresh();
+  },
+  setScale(uid, k, live) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    it.scale = Math.round(k * 100) / 100;
+    if (it.scale === 1) delete it.scale;
+    // Al crecer, que no se salga del muro.
+    const b = wallBox(s, it);
+    it.w = clampAlong(s, it, it.w ?? 0, b.pw);
+    if (live) refreshKeepCard(); else refresh();
+  },
+  putOn(uid, supUid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    const sup = supUid == null ? null : s.items.find((i) => i.uid === supUid) ?? null;
+    placeOn(s, it, sup);
+    refresh();
+    toast(sup ? `Sobre ${product(sup.id).name}.` : 'En el piso.');
+  },
+  setFree(uid, free) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    if (free) {
+      // Queda en planta donde estaba sobre el tablero, y luego se lleva al primer mueble libre o al piso.
+      const rig = computeRig(s);
+      const a = rig?.acc.find((x) => x.uid === uid);
+      const w = rig && a ? toWorld(rig.host, a.x, a.z) : { x: 0, z: 0 };
+      freeItem(it, true, { x: w.x, z: w.z, rot: rig?.host.rot ?? 0 });
+      placeOn(s, it, null);
+    } else freeItem(it, false);
     refresh();
   },
   setWallpaper(id) {
@@ -719,7 +760,7 @@ document.addEventListener('keydown', (e) => {
   const it = s.items.find((i) => i.uid === s.sel);
   if (!it) return;
   if (e.key === 'r' || e.key === 'R') {
-    if (e.shiftKey && product(it.id).mount === 'floor') { setRotation(s, it, it.rot + 15); refresh(); }
+    if (e.shiftKey && onPlan(it)) { setRotation(s, it, it.rot + 15); refresh(); }
     else actions.rotate(it.uid);
   } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actions.remove(it.uid); }
 });

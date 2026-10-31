@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { itemProduct, product } from '../data/catalog';
+import { itemProduct } from '../data/catalog';
 import { toWorld } from '../core/geometry';
-import { outline, wallGaps } from '../core/layout';
+import { onPlan, outline, wallGaps } from '../core/layout';
 import type { Rig } from '../core/rig';
 import type { AppState } from '../core/types';
 
@@ -45,7 +45,7 @@ export function buildDims(s: AppState, rig: Rig | null): THREE.Group {
   dimLine(g, new THREE.Vector3(R.w / 2 + 0.05, 0, -R.l / 2 + 0.02), new THREE.Vector3(R.w / 2 + 0.05, R.h, -R.l / 2 + 0.02), cm(R.h), c);
 
   const it = s.items.find((i) => i.uid === s.sel);
-  if (it && product(it.id).mount === 'floor') {
+  if (it && onPlan(it)) {
     const d = itemProduct(it);
     const pts = outline(it);
     const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0.015, p.z))),

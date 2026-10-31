@@ -230,7 +230,7 @@ export function computeRig(s: AppState): Rig | null {
   const D = hd.dims ?? [1, 1, 1];
   const S = s.stature / 100;
   const isDesk = hd.kind === 'desk';
-  const att = s.items.filter((i) => product(i.id).mount === 'desk');
+  const att = s.items.filter((i) => product(i.id).mount === 'desk' && !i.free);
   const mons = att.filter((i) => product(i.id).kind === 'monitor');
   const arms = att.filter((i) => product(i.id).kind === 'arm');
   const hasArm = isDesk && arms.length > 0;

@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { product } from '../data/catalog';
 import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
-import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
+import { box, cyl, glow, pbr, plain, rbox, screenTex, tube } from './materials';
 import { group, M } from './models';
 import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
+import { wallShelfDecor } from './decor';
 import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
-import { pot, pothos } from './flora';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { COVERS } from '../data/covers';
 import { spansOverlap, wallSpan } from '../core/coexist';
@@ -465,27 +465,8 @@ function vestaboard(pw: number, ph: number, g: THREE.Group) {
 function wallShelf(pw: number, ph: number, g: THREE.Group, tone?: string) {
   const t = 0.03, dp = 0.2;
   rbox(pw, t, dp, 0.003, M.walnut(pw, tone), 0, t / 2, dp / 2, g);
-  const books = ['#2d2a26', '#8a7a64', '#c9bfae', '#4a4b45', '#a4553b'];
-  let x = -pw / 2 + 0.05;
-  books.forEach((c, i) => {
-    const bw = 0.025 + (i % 3) * 0.008;
-    const bh = ph - t - 0.03 - (i % 2) * 0.025;
-    rbox(bw, bh, 0.15, 0.002, plain(c, { rough: 0.8 }), x + bw / 2, t + bh / 2, 0.1, g);
-    x += bw + 0.002;
-  });
-  // Libro acostado de apoyo y objeto sobre él.
-  rbox(0.16, 0.03, 0.12, 0.002, plain('#e3dccd', { rough: 0.8 }), x + 0.1, t + 0.015, 0.1, g);
-  sphere(0.025, plain('#2a2a28', { rough: 0.3, metal: 0.6 }), x + 0.1, t + 0.055, 0.1, g);
-  // Jarrón de cerámica mate.
-  const vx = pw / 2 - 0.25;
-  const vase = sphere(0.045, plain('#d8d0c2', { rough: 0.9 }), vx, t + 0.07, 0.1, g, 1.4);
-  vase.castShadow = true;
-  // Pothos colgante en matera, con guías que caen por delante de la repisa.
-  const px = pw / 2 - 0.09;
-  const pg = new THREE.Group();
-  pg.position.set(px, t, 0.1);
-  g.add(pg);
-  pothos(pg, 0.05, pot(pg, 0.05, 0.08, 'terracotta'), 0.35);
+  // Soportes ocultos: solo se ve la tabla flotante con su decoración.
+  wallShelfDecor(g, pw, t, dp, Math.max(0.12, ph - t + 0.03), Math.round(pw * 1000));
 }
 
 /** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */

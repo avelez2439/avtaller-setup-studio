@@ -3,6 +3,7 @@ import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
 import { officeChair } from './chairs';
 import { deskLamp, lathe, pcFan } from './gear';
+import { Books, fillCell } from './decor';
 import { fiddleFig, monstera, pot } from './flora';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
@@ -263,22 +264,6 @@ function chair(d: Product, g: THREE.Group, c: ModelCtx) {
 }
 
 /* ------------------------------ Almacenamiento ------------------------------ */
-function books(g: THREE.Group, x0: number, x1: number, y: number, z: number, h: number, seed: number) {
-  const pal = ['#8e5b3e', '#3f5b73', '#7a7f5c', '#c9b79a', '#2f2f2d', '#a24b3b', '#d8cdb8'];
-  let x = x0;
-  let k = seed;
-  while (x < x1 - 0.03) {
-    const w = 0.018 + ((k * 37) % 13) / 400;
-    const hh = h * (0.68 + ((k * 53) % 25) / 100);
-    const lean = (k % 9 === 0) ? 0.18 : 0;
-    const b = rbox(w, hh, 0.17 + ((k * 7) % 5) / 100, 0.002, plain(pal[k % pal.length], { rough: 0.75 }), x + w / 2, y + hh / 2, z, g);
-    b.rotation.z = lean;
-    x += w + 0.002 + (lean ? 0.03 : 0);
-    k++;
-    if (k % 11 === 0) x += 0.06;
-  }
-}
-
 function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp, H] = d.dims as number[];
   const lib = d.style === 'lib';
@@ -296,19 +281,15 @@ function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
   const cellW = (W - 2 * outer - (cols - 1) * inner) / cols;
   for (let r = 1; r < rows; r++) rbox(W - 2 * outer, inner, Dp - 0.01, 0.001, m, 0, outer + r * (cellH + inner) - inner / 2, 0, g);
   for (let cc = 1; cc < cols; cc++) rbox(inner, H - 2 * outer, Dp - 0.01, 0.001, m, -W / 2 + outer + cc * (cellW + inner) - inner / 2, H / 2, 0, g);
+  // Entrepaños con libros, objetos y plantas (composición fija por mueble).
+  const B = new Books();
   for (let r = 0; r < rows; r++) for (let cc = 0; cc < cols; cc++) {
     const x0 = -W / 2 + outer + cc * (cellW + inner);
     const y0 = outer + r * (cellH + inner);
-    const k = r * cols + cc;
-    if (k % 4 === 3) {
-      // Planta en matera
-      cyl(0.06, 0.05, 0.11, plain('#d8d0c2', { rough: 0.8 }), x0 + cellW / 2, y0 + 0.055, 0, g, 24);
-      sphere(0.09, plain('#5f7a4a', { rough: 0.9 }), x0 + cellW / 2, y0 + 0.17, 0, g, 0.9);
-    } else if (k % 4 === 1 && !lib) {
-      rbox(cellW - 0.02, cellH - 0.02, Dp - 0.03, 0.01, M.fabric('#9a8f80'), x0 + cellW / 2, y0 + cellH / 2, 0.005, g);
-    } else books(g, x0 + 0.01, x0 + cellW - 0.01, y0, 0.02, Math.min(cellH, 0.3), k * 13 + 3);
+    fillCell(g, B, x0 + 0.004, x0 + cellW - 0.004, y0, { h: cellH, d: Dp - (lib ? 0.03 : 0.02), zFront: Dp / 2 - 0.008, baskets: !lib, trail: r > 0, decor: lib ? 0.35 : 0.45 }, (lib ? 7000 : 3000) + r * 31 + cc * 7);
     if (lib) box(cellW - 0.02, 0.004, 0.01, glow('#ffd8a8', 1.6), x0 + cellW / 2, y0 + cellH - 0.003, Dp / 2 - 0.03, g);
   }
+  B.flush(g);
   if (lib) { const l = new THREE.PointLight(0xffd29a, 2.2, 2.6, 2); l.position.set(0, H - 0.25, Dp); g.add(l); }
 }
 

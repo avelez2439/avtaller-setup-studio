@@ -26,6 +26,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Objetos en los cuatro muros; puertas, ventanas y puertas-ventana; techo con cuatro acabados; pantallas con imán y bisagras | Hecho |
 | 31 oct | Fieltro PET (hexágonos con acento de color y panel ranurado en V) y pisos: duela y espiga con más detalle, porcelanato 120 × 120 y 60 × 120 | Hecho |
 | 31 oct | Fase 5 (parte 2): parlantes, lámparas, micrófono, cámara, accesorios y equipos de piso con detalle de producto real; luz de pantalla y sombra de lámparas | Hecho |
+| 31 oct | Bibliotecas, Kallax y repisa de pared con decoración realista (libros con lomo, cerámicas, marcos, canastas y plantas) | Hecho |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |
 | 1 nov | Botón "Solicitar cotización": el cliente envía su setup y llega a AV Taller como cliente potencial | Pendiente |

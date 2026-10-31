@@ -1,27 +1,76 @@
 import * as THREE from 'three';
 import { box, pbr, plain } from './materials';
-import circuitoBosque from '../assets/art/circuito-bosque.jpg';
-import circuitoArdenas from '../assets/art/circuito-ardenas.jpg';
-import circuitoOcho from '../assets/art/circuito-ocho.jpg';
-import carrerasVintage from '../assets/art/carreras-vintage.jpg';
+import fotoParque from '../assets/art/foto-circuito-parque.jpg';
+import fotoBosque from '../assets/art/foto-circuito-bosque.jpg';
+import fotoPuerto from '../assets/art/foto-circuito-puerto.jpg';
+import fotoMonoplaza from '../assets/art/foto-monoplaza.jpg';
 import cineHorizonte from '../assets/art/cine-horizonte.jpg';
 import cineNegro from '../assets/art/cine-negro.jpg';
 import cineWestern from '../assets/art/cine-western.jpg';
 import cineEspacio from '../assets/art/cine-espacio.jpg';
 
 /**
- * Arte de pared: ilustraciones originales generadas para AV Taller con Magnific (sin texto, marcas
- * ni logos), en estilo de lámina serigrafiada. Cada obra se recorta al formato de su marco sin
- * deformarse y va enmarcada con paspartú y vidrio. Frente hacia +z, base en y = 0.
+ * Arte de pared. Serie de circuitos: fotografías de autor generadas con IA para AV Taller (sin
+ * logos ni publicidad), presentadas como edición limitada con paspartú de galería y placa de latón
+ * grabada con título y numeración. Serie de cine: ilustraciones originales en estilo serigrafía.
+ * Cada imagen se recorta al formato de su marco sin deformarse. Frente hacia +z, base en y = 0.
  */
 
+interface Work {
+  url: string;
+  /** Placa de edición limitada: título, línea de serie y número de ejemplar. */
+  plaque?: { title: string; sub: string; ed: string };
+}
+
+const SERIE = 'Serie Circuitos · AV Taller';
 /** Obras de cada producto, una por marco. */
-const WORKS: Record<string, string[]> = {
-  'wd-circuits': [circuitoBosque, circuitoArdenas, circuitoOcho],
-  'wd-racecar': [carrerasVintage],
-  'wd-movie': [cineHorizonte],
-  'wd-cinema': [cineNegro, cineWestern, cineEspacio],
+const WORKS: Record<string, Work[]> = {
+  'wd-circuits': [
+    { url: fotoParque, plaque: { title: 'Nº I · EL PARQUE', sub: SERIE, ed: '07 / 50' } },
+    { url: fotoBosque, plaque: { title: 'Nº II · EL BOSQUE', sub: SERIE, ed: '07 / 50' } },
+    { url: fotoPuerto, plaque: { title: 'Nº III · EL PUERTO', sub: SERIE, ed: '07 / 50' } },
+  ],
+  'wd-racecar': [{ url: fotoMonoplaza, plaque: { title: 'VELOCIDAD', sub: 'Edición limitada · AV Taller', ed: '12 / 50' } }],
+  'wd-movie': [{ url: cineHorizonte }],
+  'wd-cinema': [{ url: cineNegro }, { url: cineWestern }, { url: cineEspacio }],
 };
+
+/** Placa de latón cepillado con el texto grabado (canvas). */
+const plaqueCache = new Map<string, THREE.MeshStandardMaterial>();
+function plaqueMat(p: NonNullable<Work['plaque']>): THREE.MeshStandardMaterial {
+  const key = p.title + p.ed;
+  const hit = plaqueCache.get(key);
+  if (hit) return hit;
+  const W = 640;
+  const H = 120;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext('2d') as CanvasRenderingContext2D;
+  const g = c.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#b8934f');
+  g.addColorStop(0.5, '#e2c27f');
+  g.addColorStop(1, '#a8833f');
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  // Cepillado horizontal.
+  for (let y = 0; y < H; y++) { c.fillStyle = `rgba(255,255,255,${0.04 + ((y * 37) % 7) / 100})`; c.fillRect(0, y, W, 1); }
+  c.strokeStyle = 'rgba(70,50,20,0.5)';
+  c.lineWidth = 3;
+  c.strokeRect(6, 6, W - 12, H - 12);
+  c.fillStyle = '#3b2a12';
+  c.textAlign = 'center';
+  c.font = '600 34px Poppins, Arial, sans-serif';
+  c.fillText(p.title, W / 2, 50);
+  c.font = 'italic 22px Lora, Georgia, serif';
+  c.fillText(`${p.sub}  ·  Ejemplar ${p.ed}`, W / 2, 88);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, metalness: 0.85, roughness: 0.32 });
+  plaqueCache.set(key, m);
+  return m;
+}
 
 /** Aviso para redibujar la escena cuando termina de cargar una imagen. */
 export const artLoaded = new EventTarget();
@@ -30,7 +79,7 @@ const base = new Map<string, THREE.Texture>();
 
 /** Carga todas las láminas (para las miniaturas del catálogo). */
 export function preloadArt(): Promise<void> {
-  const urls = Object.values(WORKS).flat();
+  const urls = Object.values(WORKS).flat().map((w) => w.url);
   return Promise.all(urls.map((u) => new Promise<void>((res) => {
     const t = base.get(u);
     if ((t?.image as HTMLImageElement | undefined)?.width) { res(); return; }
@@ -80,19 +129,29 @@ export function wallArt(id: string, pw: number, ph: number, g: THREE.Object3D, f
   const prof = 0.022;
   const fb = Math.min(0.025, fw * 0.06);
   const mat = Math.min(0.05, fw * 0.1);
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.035, clearcoat: 1, depthWrite: false });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.02, clearcoat: 0.6, depthWrite: false });
   works.forEach((_, k) => {
     const cx = -pw / 2 + fw / 2 + k * (fw + gap);
     const cy = ph / 2;
     // Marco: cuatro listones.
     for (const [w, h, x, y] of [[fw, fb, 0, ph / 2 - fb / 2], [fw, fb, 0, -ph / 2 + fb / 2], [fb, ph - 2 * fb, -fw / 2 + fb / 2, 0], [fb, ph - 2 * fb, fw / 2 - fb / 2, 0]] as number[][])
       box(w, h, prof, frameM, cx + x, cy + y, prof / 2, g);
-    // Paspartú y obra.
+    // Paspartú y obra. Con placa, el paspartú de abajo es más ancho (proporción de galería).
     box(fw - 2 * fb, ph - 2 * fb, 0.004, plain('#f6f3ec', { rough: 0.9 }), cx, cy, 0.006, g);
+    const wk = works[k];
+    const low = wk.plaque ? mat * 2.6 : mat;
     const aw = fw - 2 * fb - 2 * mat;
-    const ah = ph - 2 * fb - 2 * mat;
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(aw, ah), new THREE.MeshStandardMaterial({ map: artTex(works[k], aw / ah), roughness: 0.75 }));
-    art.position.set(cx, cy, 0.0085);
+    const ah = ph - 2 * fb - mat - low;
+    const ay = cy + (low - mat) / 2;
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(aw, ah), new THREE.MeshStandardMaterial({ map: artTex(wk.url, aw / ah), roughness: 0.6 }));
+    art.position.set(cx, ay, 0.0085);
+    if (wk.plaque) {
+      // Placa de latón centrada en el paspartú inferior, con su sombra.
+      const pw2 = Math.min(aw * 0.62, 0.16);
+      const ph2 = pw2 * (120 / 640);
+      const py = cy - ph / 2 + fb + low / 2;
+      box(pw2, ph2, 0.0015, plaqueMat(wk.plaque), cx, py, 0.009, g);
+    }
     art.receiveShadow = true;
     g.add(art);
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(fw - 2 * fb, ph - 2 * fb), glass);

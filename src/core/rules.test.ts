@@ -1193,3 +1193,22 @@ describe('altura del escritorio a mano', () => {
     expect(a.deskH).toBeUndefined();
   });
 });
+
+describe('tapetes comerciales', () => {
+  const rugs = CATALOG.filter((p) => p.kind === 'rug');
+  it('el área acústica de cada tapete coincide con sus medidas (el protector de silla no absorbe)', () => {
+    for (const r of rugs) {
+      const [w, d] = r.dims as number[];
+      if (r.style === 'chairmat') expect(r.area).toBe(0);
+      else expect(r.area ?? 0).toBeCloseTo(w * d, 1);
+    }
+    expect(rugs.filter((r) => r.brand === 'IKEA').length).toBeGreaterThanOrEqual(10);
+  });
+  it('un tapete de pelo largo absorbe más que uno de pelo corto del mismo tamaño', () => {
+    const shag = newState();
+    addItem(shag, 'rug-adum-170');
+    const plainS = newState();
+    addItem(plainS, 'rug-langsted-170');
+    expect(reverb(shag)).toBeLessThan(reverb(plainS));
+  });
+});

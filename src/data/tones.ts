@@ -18,6 +18,14 @@ export const ALEX: Tone[] = [
   { name: 'Negro', c: '#2a2a2a' },
   { name: 'Efecto roble', c: '#d6c19c' },
 ];
+/** Colores de tapetes por modelo (el primero es el de catálogo). */
+export const RUG_TONES: Record<string, Tone[]> = {
+  rugStripe: [{ name: 'Negro y hueso', c: '#1e1d1b' }, { name: 'Gris y hueso', c: '#6b6966' }, { name: 'Café y hueso', c: '#7a5a40' }],
+  rugJute: [{ name: 'Yute natural', c: '#c4ab82' }, { name: 'Yute oscuro', c: '#8e7350' }],
+  rugShag: [{ name: 'Hueso', c: '#ddd5c6' }, { name: 'Beige', c: '#c9b99d' }, { name: 'Gris oscuro', c: '#4a4946' }, { name: 'Verde oliva', c: '#7a7a52' }],
+  rugPlain: [{ name: 'Hueso', c: '#e4ddd0' }, { name: 'Gris', c: '#8a8884' }, { name: 'Terracota', c: '#a8583c' }, { name: 'Azul noche', c: '#2f3a4a' }, { name: 'Verde', c: '#5c6b4c' }],
+  rugBorder: [{ name: 'Arena', c: '#cfc4b1' }, { name: 'Gris', c: '#8f8b84' }, { name: 'Carbón', c: '#3a3936' }],
+};
 /** Marcos de los cuadros. */
 export const FRAMES: Tone[] = [
   { name: 'Negro', c: '#1b1b1b' },
@@ -76,6 +84,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
   if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
+  if (d.kind === 'rug' && d.style && RUG_TONES[d.style]) return [{ key: 'tone', label: 'Color', list: RUG_TONES[d.style] }];
   if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];
   if (d.style === 'eket') return [{ key: 'tone', label: 'Color', list: EKET }];
   if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];

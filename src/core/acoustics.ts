@@ -22,6 +22,7 @@ export const ALPHA = {
   concrete: [0.01, 0.01, 0.015, 0.02, 0.02, 0.02],
   rubber: [0.04, 0.04, 0.08, 0.12, 0.03, 0.1],
   rug: [0.02, 0.06, 0.14, 0.37, 0.6, 0.65],
+  rugShag: [0.08, 0.24, 0.57, 0.69, 0.71, 0.73], // pelo largo sobre piso
   stoneFloor: [0.01, 0.01, 0.01, 0.01, 0.02, 0.02], // piedra pulida o travertino
   slatsFelt: [0.1, 0.35, 0.7, 0.8, 0.7, 0.6], // listones de madera sobre fieltro acústico
 };
@@ -66,7 +67,7 @@ export function reverbBands(s: AppState): number[] {
     if (d.kind === 'armchair') A = add(A, UNIT_SABINS.armchair);
     if (d.kind === 'cockpit') A = add(A, UNIT_SABINS.bucket);
     if (d.kind === 'panel' && d.bands) A = add(A, d.bands.map((b, i) => b - ALPHA.plaster[i]), panelBox(s, it).area);
-    if (d.kind === 'rug') A = add(A, ALPHA.rug.map((b, i) => b - floorA[i]), d.area ?? 0);
+    if (d.kind === 'rug') A = add(A, (d.style === 'rugShag' ? ALPHA.rugShag : ALPHA.rug).map((b, i) => b - floorA[i]), d.area ?? 0);
     // Cortinas: absorben sobre su área; recogidas a los lados cubren menos.
     const cb = coverBox(s, it);
     if (cb && it.cover) A = add(A, COVERS[it.cover].alpha.map((b, i) => b - ALPHA.plaster[i]), cb.area * (1 - Math.min(1, it.coverOpen ?? 0) * 0.6));

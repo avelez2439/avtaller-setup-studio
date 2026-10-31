@@ -612,14 +612,88 @@ function fan(d: Product, g: THREE.Group) {
   box(0.03, 0.001, 0.012, glow('#7fd3ff', 0.8), 0, H - 0.0255, 0.01, g);
 }
 
+/** Rayas de tapete en canvas: anchas (STOCKHOLM) o franja doble en los extremos (TIPHEDE). */
+const stripeTex = new Map<string, THREE.CanvasTexture>();
+function rugStripes(dark: string, wide: boolean): THREE.CanvasTexture {
+  const key = dark + wide;
+  const hit = stripeTex.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 512;
+  const c = cv.getContext('2d') as CanvasRenderingContext2D;
+  c.fillStyle = '#ece6da';
+  c.fillRect(0, 0, 64, 512);
+  c.fillStyle = dark;
+  if (wide) for (let k = 0; k < 6; k++) c.fillRect(0, 512 * (k / 6 + 1 / 24), 64, 512 / 12);
+  else for (const y of [0.06, 0.1, 0.88, 0.92]) c.fillRect(0, 512 * y, 64, 512 * 0.02);
+  // Hilos: leve variación de tono en la trama.
+  for (let i = 0; i < 1400; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; c.fillRect(Math.random() * 64, Math.random() * 512, 1, 2); }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  // Las rayas cambian a lo largo del tapete (eje x).
+  t.center.set(0.5, 0.5);
+  t.rotation = Math.PI / 2;
+  stripeTex.set(key, t);
+  return t;
+}
+
+/**
+ * Tapetes por modelo: con borde (genérico), a rayas tejido plano (STOCKHOLM, TIPHEDE), yute
+ * (LOHALS), pelo largo (VINDUM, ÅDUM), pelo corto liso (LANGSTED, STOENSE) y protector de
+ * policarbonato para la silla. El largo va en x (dims[0]) y el ancho en z (dims[1]).
+ */
 function rug(d: Product, g: THREE.Group, c: ModelCtx) {
-  const [W, Dp] = d.dims as number[];
-  const outer = c.st.key === 'motor' || c.st.key === 'moody' ? '#3a3936' : c.st.key === 'ladrillo' ? '#6f6a60' : '#cfc4b1';
-  const inner = c.st.key === 'motor' || c.st.key === 'moody' ? '#2c2b29' : c.st.key === 'ladrillo' ? '#5d584f' : '#bdb09a';
-  const a = rbox(W, 0.012, Dp, 0.005, pbr('carpet', outer, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), 0, 0.006, 0, g);
-  a.castShadow = false;
-  const b = rbox(W - 0.18, 0.013, Dp - 0.18, 0.004, pbr('carpet', inner, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), 0, 0.007, 0, g);
-  b.castShadow = false;
+  const [W, Dp, T0] = d.dims as number[];
+  const T = Math.max(0.003, T0 ?? 0.012);
+  const st = d.style ?? 'rugBorder';
+  const flat = (m: THREE.Material, w: number, dp: number, t: number, r: number, y = 0) => {
+    const mesh = rbox(w, t, dp, r, m, 0, y + t / 2, 0, g);
+    mesh.castShadow = false;
+    return mesh;
+  };
+  if (st === 'chairmat') {
+    const mat = new THREE.MeshPhysicalMaterial({ color: '#f4f6f6', roughness: 0.15, metalness: 0, transparent: true, opacity: 0.28, clearcoat: 1, depthWrite: false });
+    flat(mat, W, Dp, T, 0.01);
+    return;
+  }
+  if (st === 'rugStripe') {
+    const dark = c.tone ?? '#1e1d1b';
+    const m = new THREE.MeshPhysicalMaterial({ map: rugStripes(dark, d.id.includes('stockholm')), roughness: 1, sheen: 0.12, sheenColor: new THREE.Color('#d8d2c6') });
+    const weave = pbr('fabric', '#ffffff', { rep: [W * 6, Dp * 6], rough: 1, normal: 1.2 });
+    m.normalMap = weave.normalMap;
+    m.normalScale = new THREE.Vector2(1.2, 1.2);
+    flat(m, W, Dp, T, Math.min(0.003, T / 2 - 1e-4));
+    // Flecos en las cabeceras.
+    const fr = plain('#e3dccd', { rough: 1 });
+    for (const sx of [-1, 1]) box(0.05, 0.002, Dp * 0.96, fr, sx * (W / 2 + 0.024), 0.001, 0, g).castShadow = false;
+    return;
+  }
+  if (st === 'rugJute') {
+    const col = c.tone ?? '#c4ab82';
+    flat(pbr('carpet', col, { rep: [W * 10, Dp * 10], rough: 1, normal: 2.4 }), W, Dp, T, 0.003);
+    // Ribete perimetral más oscuro, tejido en espiga.
+    const rib = pbr('fabric', new THREE.Color(col).multiplyScalar(0.75).getStyle(), { rep: [W * 8, 2], rough: 1, normal: 1.6 });
+    for (const [w, dp, x, z] of [[W, 0.05, 0, Dp / 2 - 0.025], [W, 0.05, 0, -Dp / 2 + 0.025], [0.05, Dp - 0.1, W / 2 - 0.025, 0], [0.05, Dp - 0.1, -W / 2 + 0.025, 0]] as number[][])
+      box(w, T + 0.001, dp, rib, x, (T + 0.001) / 2, z, g).castShadow = false;
+    return;
+  }
+  if (st === 'rugShag') {
+    // Pelo largo: cuerpo grueso con bordes muy redondeados y textura de mechones.
+    const col = c.tone ?? '#ddd5c6';
+    flat(pbr('carpet', col, { rep: [W * 6, Dp * 6], rough: 1, normal: 4.5, sheen: 0.5 }), W, Dp, T, T * 0.45);
+    return;
+  }
+  if (st === 'rugPlain') {
+    const col = c.tone ?? '#e4ddd0';
+    flat(pbr('carpet', col, { rep: [W * 5, Dp * 5], rough: 1, normal: 2.2, sheen: 0.4 }), W, Dp, T, 0.004);
+    return;
+  }
+  // Con borde (genérico): marco exterior y campo interior en dos tonos de la misma familia.
+  const base = c.tone ?? (c.st.key === 'motor' || c.st.key === 'moody' ? '#3a3936' : c.st.key === 'ladrillo' ? '#6f6a60' : '#cfc4b1');
+  const inner = new THREE.Color(base).multiplyScalar(0.9).getStyle();
+  flat(pbr('carpet', base, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), W, Dp, T, 0.005);
+  flat(pbr('carpet', inner, { rep: [W * 2, Dp * 2], rough: 1, sheen: 0.8 }), W - 0.18, Dp - 0.18, T + 0.001, 0.004);
 }
 
 /** Planta grande de piso: matera de cerámica y follaje (hojas de monstera o de ficus). */

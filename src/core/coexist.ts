@@ -39,7 +39,7 @@ export function keepBothLabel(id: string): string {
  */
 export function replaceWith(s: AppState, old: Placed, id: string): Placed {
   const it: Placed = { uid: s.uid++, id, x: old.x, z: old.z, rot: old.rot };
-  for (const k of ['wall', 'w', 'lx', 'lz', 'lrot', 'tone', 'tone2'] as const) if (old[k] != null) (it as unknown as Record<string, unknown>)[k] = old[k];
+  for (const k of ['wall', 'w', 'lx', 'lz', 'lrot', 'tone', 'tone2', 'sillTone'] as const) if (old[k] != null) (it as unknown as Record<string, unknown>)[k] = old[k];
   const i = s.items.indexOf(old);
   s.items.splice(i < 0 ? s.items.length : i, i < 0 ? 0 : 1, it);
   if (s.sel === old.uid) s.sel = it.uid;

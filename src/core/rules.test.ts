@@ -1217,7 +1217,7 @@ describe('color de marcos de ventana y alfajía', () => {
   it('las ventanas permiten cualquier color en marco y alfajía; las puertas-ventana, en el marco', async () => {
     const { tonesFor } = await import('../data/tones');
     const w = tonesFor(product('op-ventana'));
-    expect(w.map((t) => [t.key, t.label, t.custom])).toEqual([['tone', 'Marco', true], ['tone2', 'Alfajía', true]]);
+    expect(w.map((t) => [t.key, t.label, t.custom])).toEqual([['tone', 'Marco', true], ['sillTone', 'Alfajía', true]]);
     const f = tonesFor(product('op-pventana'));
     expect(f.length).toBe(1);
     expect(f[0].custom).toBe(true);

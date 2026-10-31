@@ -43,7 +43,7 @@ export interface UiActions {
   /** Devuelve un accesorio de escritorio a su posición ergonómica. */
   resetAcc(uid: number): void;
   /** Tono del objeto (vacío vuelve al de referencia). */
-  setTone(uid: number, key: 'tone' | 'tone2', c: string): void;
+  setTone(uid: number, key: 'tone' | 'tone2' | 'sillTone', c: string): void;
   /** Recorta un panel de muro: ancho, alto y altura del borde inferior (m). */
   setPanel(uid: number, pw: number, ph: number, y: number): void;
   /** Panel sobre el zócalo o desde el piso. */

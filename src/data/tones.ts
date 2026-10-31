@@ -76,7 +76,7 @@ export const BRICK: Tone[] = [
 ];
 
 export interface ToneSlot {
-  key: 'tone' | 'tone2';
+  key: 'tone' | 'tone2' | 'sillTone';
   label: string;
   list: Tone[];
   /** Además de la lista, se puede escoger cualquier color (selector libre). */
@@ -110,7 +110,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
   if (d.kind === 'rug' && d.style && RUG_TONES[d.style]) return [{ key: 'tone', label: 'Color', list: RUG_TONES[d.style] }];
   // Ventanas y puertas-ventana: marco en cualquier color; la ventana, además, su alfajía.
-  if (d.kind === 'opening' && d.style === 'window') return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }, { key: 'tone2', label: 'Alfajía', list: SILLS, custom: true }];
+  if (d.kind === 'opening' && d.style === 'window') return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }, { key: 'sillTone', label: 'Alfajía', list: SILLS, custom: true }];
   if (d.kind === 'opening' && (d.style === 'french' || d.style === 'slider' || d.id === 'op-puerta-v')) return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }];
   if (d.kind === 'opening' && d.style === 'door') return [{ key: 'tone', label: 'Madera', list: WOOD }];
   if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];

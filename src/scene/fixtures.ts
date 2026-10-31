@@ -4,7 +4,7 @@ import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, tube } from './materials';
 import { group, M } from './models';
-import { CEILINGS } from '../data/styles';
+import { CEILINGS, wallFinish } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { modernPalette, wallShelfDecor } from './decor';
@@ -341,13 +341,17 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
   };
   const alu = frameOf(plain('#1c1c1c', { rough: 0.35, metal: 0.6 }));
   const whiteAlu = frameOf(plain('#ecebe6', { rough: 0.4, metal: 0.3 }));
-  const lining = st2 === 'door' && !glassy ? M.oak(st, 1, it.tone) : plain('#efede7', { rough: 0.7 });
+  // El espesor del vano va revocado y pintado como el muro (no un marco blanco aparte).
+  const lining = st2 === 'door' && !glassy ? M.oak(st, 1, it.tone) : plain(new THREE.Color(wallFinish(s, it.wall ?? 'back').color).multiplyScalar(0.9).getStyle(), { rough: 1 });
   const cy = y0 + ph / 2;
-  // Revestimiento del vano en el espesor del muro.
-  box(0.015, ph, T, lining, -pw / 2 + 0.0075, cy, -T / 2, g);
-  box(0.015, ph, T, lining, pw / 2 - 0.0075, cy, -T / 2, g);
-  box(pw, 0.015, T, lining, 0, y0 + ph - 0.0075, -T / 2, g);
-  if (y0 > 0) box(pw, 0.015, T, lining, 0, y0 + 0.0075, -T / 2, g);
+  // Revestimiento del vano en el espesor del muro. En ventanas y puertas-ventana termina detrás del
+  // marco (que va cerca de la cara interior): así no asoma una franja clara por delante del perfil.
+  const lz = st2 === 'door' ? 0 : -0.075;
+  const lt = T + lz;
+  box(0.015, ph, lt, lining, -pw / 2 + 0.0075, cy, -T + lt / 2, g);
+  box(0.015, ph, lt, lining, pw / 2 - 0.0075, cy, -T + lt / 2, g);
+  box(pw, 0.015, lt, lining, 0, y0 + ph - 0.0075, -T + lt / 2, g);
+  if (y0 > 0) box(pw, 0.015, lt, lining, 0, y0 + 0.0075, -T + lt / 2, g);
   if (glassy) {
     // El paisaje y la luz de día los ajusta la escena según la hora (Viewer.applySun).
     const ext = new THREE.Mesh(new THREE.PlaneGeometry(pw + 1.2, ph + 1.2), new THREE.MeshBasicMaterial({ map: exterior(), toneMapped: false }));
@@ -357,7 +361,9 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     // Luz natural hacia el cuarto (la luz de área emite hacia su −z local).
     const lm = pw * ph * DAY_LM_M2 * (coverBox(s, it)?.light ?? 1);
     const l = new THREE.RectAreaLight(0xeaf2ff, (lm / (Math.PI * pw * ph)) * PHOT, pw, ph);
-    l.position.set(0, cy, -0.02);
+    // Delante del marco: la luz de área solo alumbra lo que tiene enfrente, así no quema los cantos
+    // de los perfiles con franjas blancas.
+    l.position.set(0, cy, 0.008);
     l.rotation.y = Math.PI;
     l.name = 'daylight';
     l.userData.base = l.intensity;
@@ -395,24 +401,28 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     return;
   }
   if (st2 === 'window') {
-    // Ventana corrediza o proyectante en aluminio: marco, dos naves y alféizar.
-    const fz = -T * 0.55;
+    // Ventana corrediza o proyectante en aluminio: marco, dos naves y alféizar. El marco va cerca
+    // de la cara interior del muro: el espesor del vano casi no se ve desde el cuarto.
+    const fz = -0.032;
     const fm = st.key === 'moody' || st.key === 'motor' ? alu : whiteAlu;
     frameRect(pw, ph, 0, y0, fz, 0.05, 0.06, fm, g);
     const half = (pw - 0.1) / 2;
     for (const [sx, dz] of [[-1, -0.012], [1, 0.012]] as const) {
       const xc = sx * (half / 2 + 0.005);
-      frameRect(half + 0.03, ph - 0.1, xc, y0 + 0.05, fz + dz, 0.035, 0.025, fm, g);
-      const gl = new THREE.Mesh(new THREE.PlaneGeometry(half - 0.04, ph - 0.17), glassM());
+      // Las naves montan 1 cm sobre el marco arriba y abajo (quedan metidas en su riel): sin rendijas.
+      frameRect(half + 0.03, ph - 0.08, xc, y0 + 0.04, fz + dz, 0.045, 0.025, fm, g);
+      // El vidrio entra 6 mm en el perfil por cada lado: sin rendijas por donde se vea el exterior.
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(half - 0.028, ph - 0.158), glassM());
       gl.position.set(xc, cy, fz + dz);
       g.add(gl);
     }
     // Alfajía interior: piedra clara por defecto; mármol, travertino, granito, roble o pintada.
-    rbox(pw + 0.1, 0.025, 0.17, 0.004, sillMat(it.tone2, st), 0, y0 - 0.0125, 0.03, g);
+    rbox(pw + 0.1, 0.025, 0.17, 0.004, sillMat(it.sillTone, st), 0, y0 - 0.0125, 0.03, g);
     return;
   }
-  // Puerta-ventana: dos naves batientes (french) o una fija y una corrediza (slider).
-  const fz = -T * 0.5;
+  // Puerta-ventana: dos naves batientes (french) o una fija y una corrediza (slider), cerca de la
+  // cara interior del muro.
+  const fz = -0.037;
   frameRect(pw, ph, 0, 0, fz, 0.05, 0.07, alu, g, false);
   box(pw, 0.02, 0.1, alu, 0, 0.01, fz, g); // umbral
   const n = 2;
@@ -421,8 +431,9 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     const xc = -pw / 2 + 0.05 + lw * (k + 0.5);
     const dz = st2 === 'slider' ? (k ? 0.02 : -0.02) : 0;
     const w = st2 === 'slider' ? lw + 0.04 : lw;
-    frameRect(w, ph - 0.07, xc, 0.02, fz + dz, 0.04, 0.035, alu, g);
-    const gl = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, ph - 0.15), glassM());
+    // Las hojas montan 5 mm sobre el marco y el vidrio entra en el perfil: sin rendijas.
+    frameRect(w + 0.01, ph - 0.062, xc, 0.016, fz + dz + 0.002, 0.04, 0.035, alu, g);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.068, ph - 0.138), glassM());
     gl.position.set(xc, (ph - 0.07) / 2 + 0.02, fz + dz);
     g.add(gl);
     if (st2 === 'french') rbox(0.016, 0.14, 0.02, 0.006, M.alu(), xc + (k ? -1 : 1) * (lw / 2 - 0.05), 1.05, fz + 0.04, g);

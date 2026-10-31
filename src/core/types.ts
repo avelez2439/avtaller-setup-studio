@@ -159,6 +159,8 @@ export interface Placed {
   /** Tono elegido (color principal y secundario, p. ej. madera y fieltro). */
   tone?: string;
   tone2?: string;
+  /** Ventana: color o material de la alfajía (aparte del color de la cortina, que usa tone2). */
+  sillTone?: string;
 }
 
 /** Cortinas y persianas de una ventana. */

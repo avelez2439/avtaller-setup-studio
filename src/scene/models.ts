@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
 import { officeChair } from './chairs';
+import { deskLamp, lathe, pcFan } from './gear';
 import { fiddleFig, monstera, pot } from './flora';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
@@ -313,65 +314,131 @@ function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
 
 /* ------------------------------ Equipos ------------------------------ */
 function tower(d: Product, g: THREE.Group, c: ModelCtx) {
+  // Torre de vidrio templado: chasis negro, frente de malla, tres ventiladores de entrada con luz,
+  // placa base, tarjeta gráfica con dos ventiladores, disipador de CPU y memorias con luz.
   const [W, Dp, H] = d.dims as number[];
-  const shell = plain('#151515', { rough: 0.35, metal: 0.4 });
-  rbox(W, H, Dp, 0.008, shell, 0, H / 2 + 0.02, 0, g);
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) cyl(0.012, 0.012, 0.02, M.rubber(), sx * (W / 2 - 0.03), 0.01, sz * (Dp / 2 - 0.05), g, 12);
-  // Panel de vidrio templado con iluminación interior
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x222222, roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.35, clearcoat: 1 });
-  box(0.004, H - 0.04, Dp - 0.04, glass, W / 2 + 0.002, H / 2 + 0.02, 0, g);
+  const shell = plain('#141414', { rough: 0.4, metal: 0.5 });
+  const y0 = 0.02;
+  const t = 0.008;
   const led = c.st.led;
-  for (const z of [-0.12, 0.0, 0.12]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 8, 32), glow(led, 2.4));
-    ring.position.set(W / 2 - 0.03, H - 0.12, z + 0.05);
-    ring.rotation.y = Math.PI / 2;
-    g.add(ring);
+  const cy = y0 + H / 2;
+  rbox(W, t, Dp, 0.003, shell, 0, y0 + t / 2, 0, g);
+  rbox(W, t, Dp, 0.003, shell, 0, y0 + H - t / 2, 0, g);
+  rbox(t, H, Dp, 0.003, shell, -W / 2 + t / 2, cy, 0, g);
+  rbox(W, H, t, 0.003, shell, 0, cy, -Dp / 2 + t / 2, g);
+  // Frente de malla perforada (textura de tela tupida) con marco.
+  rbox(W, H, 0.012, 0.004, pbr('fabric', '#1b1b1b', { rep: [W * 25, H * 25], rough: 0.8, normal: 1.5 }), 0, cy, Dp / 2 - 0.006, g);
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) cyl(0.014, 0.016, 0.02, M.rubber(), sx * (W / 2 - 0.03), 0.01, sz * (Dp / 2 - 0.05), g, 16);
+  // Botón de encendido arriba al frente.
+  cyl(0.007, 0.007, 0.003, glow('#ffffff', 0.8), W * 0.25, y0 + H + 0.0015, Dp / 2 - 0.03, g, 20);
+  // Interior.
+  box(0.002, H * 0.8, Dp * 0.62, plain('#0f1012', { rough: 0.6 }), -W / 2 + 0.03, cy + 0.03, -Dp * 0.12, g);
+  for (const yy of [0.28, 0.5, 0.72]) pcFan(g, 0.12, 0, y0 + H * yy, Dp / 2 - 0.03, led).rotation.y = 0;
+  // Ventilador trasero.
+  pcFan(g, 0.12, 0, y0 + H * 0.78, -Dp / 2 + 0.03, led).rotation.y = Math.PI;
+  // Tarjeta gráfica: cuerpo con placa trasera y dos ventiladores hacia abajo.
+  const gpu = new THREE.Group();
+  gpu.position.set(-W / 2 + 0.07, y0 + H * 0.42, -Dp * 0.08);
+  g.add(gpu);
+  rbox(0.05, 0.11, Dp * 0.62, 0.004, plain('#2a2b2e', { rough: 0.35, metal: 0.7 }), 0, 0, 0, gpu);
+  box(0.052, 0.004, Dp * 0.6, glow(led, 1.2), 0, 0.056, 0, gpu);
+  for (const fz of [-0.07, 0.07]) {
+    const f = pcFan(gpu, 0.085, 0.027, 0, fz);
+    f.rotation.y = Math.PI / 2;
   }
-  rbox(0.12, 0.05, 0.2, 0.004, plain('#202020', { rough: 0.4 }), 0, H / 2, 0.02, g);
-  box(0.002, H * 0.85, 0.01, glow(led, 2), W / 2 - 0.002, H / 2 + 0.02, Dp / 2 - 0.02, g);
+  // Disipador de CPU con ventilador y memorias.
+  rbox(0.07, 0.11, 0.11, 0.004, plain('#9a9ca0', { rough: 0.3, metal: 0.9 }), -W / 2 + 0.07, y0 + H * 0.74, -Dp * 0.06, g);
+  pcFan(g, 0.1, -W / 2 + 0.07, y0 + H * 0.74, -Dp * 0.06 + 0.065, led);
+  for (let i = 0; i < 4; i++) {
+    box(0.03, 0.12, 0.007, plain('#1a1a1a', { rough: 0.5 }), -W / 2 + 0.05, y0 + H * 0.74, Dp * 0.08 + i * 0.012, g);
+    box(0.032, 0.006, 0.008, glow(led, 2), -W / 2 + 0.05, y0 + H * 0.74 + 0.063, Dp * 0.08 + i * 0.012, g);
+  }
+  // Panel lateral de vidrio templado ahumado.
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x1a1a1a, roughness: 0.04, transparent: true, opacity: 0.12, clearcoat: 1, depthWrite: false });
+  box(0.004, H - 0.016, Dp - 0.02, glass, W / 2 - 0.002, cy, 0, g);
 }
 
 function ups(d: Product, g: THREE.Group) {
+  // APC Back-UPS Pro: torre angosta negra, frente con nervios diagonales, pantalla LCD y botón.
   const [W, Dp, H] = d.dims as number[];
-  rbox(W, H, Dp, 0.01, plain('#1b1b1b', { rough: 0.5 }), 0, H / 2, 0, g);
-  box(0.06, 0.03, 0.002, glow('#7fd3ff', 0.8), 0, H - 0.06, Dp / 2 + 0.001, g);
-  cyl(0.008, 0.008, 0.004, glow('#8ad35f', 1.2), 0, H - 0.11, Dp / 2 + 0.002, g, 16).rotation.x = Math.PI / 2;
+  const body = plain('#1a1a1b', { rough: 0.5 });
+  rbox(W, H, Dp, 0.01, body, 0, H / 2 + 0.006, 0, g);
+  for (let i = 0; i < 9; i++) {
+    const r = rbox(W * 0.8, 0.004, 0.006, 0.0015, plain('#232324', { rough: 0.4 }), 0, 0.03 + i * 0.016, Dp / 2 + 0.001, g);
+    r.rotation.z = 0.35;
+  }
+  rbox(W * 0.62, 0.032, 0.003, 0.002, plain('#0b0d10', { rough: 0.1, clearcoat: 1 }), 0, H - 0.05, Dp / 2 + 0.001, g);
+  box(W * 0.5, 0.022, 0.001, glow('#5a8fae', 0.35), 0, H - 0.05, Dp / 2 + 0.003, g);
+  const b = cyl(0.009, 0.009, 0.004, plain('#2c2c2d', { rough: 0.3 }), 0, H - 0.1, Dp / 2 + 0.002, g, 24);
+  b.rotation.x = Math.PI / 2;
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.0095, 0.0012, 6, 24), glow('#8ad35f', 1.2));
+  ringB.position.set(0, H - 0.1, Dp / 2 + 0.004);
+  g.add(ringB);
+  for (const sz of [-1, 1]) box(W, 0.006, 0.02, M.rubber(), 0, 0.003, sz * (Dp / 2 - 0.03), g);
 }
 
 function lamp(d: Product, g: THREE.Group) {
+  // Tolomeo Terra: el mismo modelo de brazos con tensores de la versión de escritorio, a escala de piso.
   const H = (d.dims as number[])[2];
-  const alu = M.alu();
-  cyl(0.165, 0.165, 0.025, alu, 0, 0.0125, 0, g, 48);
-  cyl(0.01, 0.01, 1.05, alu, 0, 0.55, 0, g, 16);
-  // Brazos articulados tipo pantógrafo con tensores
-  tube([[0, 1.08, 0], [0.35, H - 0.05, 0.05]], 0.009, alu, g);
-  tube([[0.35, H - 0.05, 0.05], [0.7, H - 0.3, 0.08]], 0.008, alu, g);
-  tube([[0.02, 1.0, 0], [0.33, H - 0.13, 0.05]], 0.003, alu, g);
-  const head = cyl(0.03, 0.085, 0.16, alu, 0.72, H - 0.38, 0.08, g, 32);
-  head.rotation.z = 0.35;
+  const { head, aim } = deskLamp('Artemide', H, 0.9, g, 1.65);
   const l = new THREE.SpotLight(0xffe0b8, 18, 4, 0.9, 0.6, 2);
-  l.position.set(0.74, H - 0.44, 0.08);
-  l.target.position.set(0.6, 0, 0.1);
+  l.position.copy(head);
+  l.target.position.copy(aim);
   l.castShadow = false;
   g.add(l, l.target);
-  sphere(0.025, glow('#fff1d6', 3), 0.74, H - 0.44, 0.08, g);
 }
 
 function acPortable(d: Product, g: THREE.Group) {
+  // Aire portátil: cuerpo blanco con esquinas suaves, rejilla de salida arriba con aletas inclinadas,
+  // panel de control con pantalla, toma lateral y manguera corrugada hacia la ventana.
   const [W, Dp, H] = d.dims as number[];
-  rbox(W, H, Dp, 0.03, plain('#f2f1ed', { rough: 0.45 }), 0, H / 2 + 0.02, 0, g);
-  for (let i = 0; i < 8; i++) box(W * 0.75, 0.006, 0.004, plain('#cfcdc6'), 0, H * 0.75 + i * 0.016, Dp / 2 + 0.001, g);
-  rbox(0.1, 0.03, 0.004, 0.003, glow('#7fd3ff', 0.6), 0, H - 0.04, Dp / 2 + 0.002, g);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) sphere(0.02, M.rubber(), sx * (W / 2 - 0.05), 0.02, sz * (Dp / 2 - 0.05), g);
-  tube([[0, H * 0.6, -Dp / 2], [0, H * 0.75, -Dp / 2 - 0.2], [0, H * 0.9, -Dp / 2 - 0.45]], 0.065, plain('#d9d7d0', { rough: 0.7 }), g);
+  const white = plain('#f2f1ed', { rough: 0.4, clearcoat: 0.2 });
+  rbox(W, H, Dp, 0.035, white, 0, H / 2 + 0.025, 0, g);
+  rbox(W * 0.86, 0.11, 0.006, 0.01, plain('#e3e1db', { rough: 0.5 }), 0, H - 0.07, Dp / 2 - 0.001, g);
+  for (let i = 0; i < 7; i++) {
+    const f = box(W * 0.8, 0.012, 0.004, plain('#d6d4cd', { rough: 0.45 }), 0, H - 0.115 + i * 0.014, Dp / 2 + 0.003, g);
+    f.rotation.x = -0.5;
+  }
+  rbox(0.12, 0.035, 0.006, 0.006, plain('#16181b', { rough: 0.15, clearcoat: 1 }), 0, H - 0.17, Dp / 2 + 0.001, g);
+  box(0.03, 0.012, 0.001, glow('#7fd3ff', 0.9), -0.025, H - 0.17, Dp / 2 + 0.005, g);
+  for (const bx of [0.02, 0.04]) cyl(0.004, 0.004, 0.002, glow('#ffffff', 0.4), bx, H - 0.17, Dp / 2 + 0.005, g, 12).rotation.x = Math.PI / 2;
+  // Filtro lateral.
+  rbox(0.004, H * 0.4, Dp * 0.6, 0.004, pbr('fabric', '#cfcdc6', { rep: [6, 6], rough: 0.9 }), W / 2 + 0.001, H * 0.35, 0, g);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cyl(0.006, 0.006, 0.02, plain('#9a9a9a', { rough: 0.3, metal: 0.8 }), sx * (W / 2 - 0.05), 0.02, sz * (Dp / 2 - 0.05), g, 12);
+    const w = cyl(0.02, 0.02, 0.016, M.rubber(), sx * (W / 2 - 0.05), 0.02, sz * (Dp / 2 - 0.05), g, 20);
+    w.rotation.z = Math.PI / 2;
+  }
+  // Manguera corrugada: tubo con anillos.
+  const pts: [number, number, number][] = [[0, H * 0.6, -Dp / 2], [0, H * 0.72, -Dp / 2 - 0.18], [0, H * 0.88, -Dp / 2 - 0.42]];
+  tube(pts, 0.062, plain('#dcdad3', { rough: 0.75 }), g);
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+  for (let i = 1; i < 18; i++) {
+    const p = curve.getPoint(i / 18);
+    const tg = curve.getTangent(i / 18);
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.004, 6, 28), plain('#cfccc4', { rough: 0.7 }));
+    r.position.copy(p);
+    r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tg);
+    g.add(r);
+  }
 }
 
 function fan(d: Product, g: THREE.Group) {
+  // Ventilador de torre: base redonda, columna ovalada con rejilla vertical y panel de mando arriba.
   const H = (d.dims as number[])[2];
-  cyl(0.15, 0.16, 0.035, plain('#e8e6df', { rough: 0.5 }), 0, 0.0175, 0, g, 40);
-  const body = cyl(0.1, 0.11, H - 0.05, plain('#f0eee8', { rough: 0.45 }), 0, H / 2 + 0.02, 0, g, 40);
-  body.scale.z = 0.8;
-  for (let i = 0; i < 26; i++) box(0.12, 0.004, 0.005, plain('#3a3a38'), 0, 0.2 + i * 0.026, 0.085, g);
+  const white = plain('#f0eee8', { rough: 0.42, clearcoat: 0.2 });
+  lathe([[0, 0.03], [0.14, 0.03], [0.155, 0.02], [0.16, 0.005], [0.158, 0]], white, 0, 0, 0, g, 48);
+  const body = cyl(0.1, 0.11, H - 0.05, white, 0, H / 2 + 0.02, 0, g, 48);
+  body.scale.z = 0.78;
+  // Rejilla: ventana oscura y lamas verticales delante.
+  const win = cyl(0.101, 0.101, H * 0.72, plain('#2e2e2c', { rough: 0.8 }), 0, H * 0.48, 0.002, g, 48);
+  win.scale.set(0.62, 1, 0.8);
+  for (let i = -7; i <= 7; i++) {
+    const a = i * 0.075;
+    box(0.005, H * 0.72, 0.012, white, Math.sin(a) * 0.1, H * 0.48, Math.cos(a) * 0.085, g).rotation.y = a;
+  }
+  rbox(0.11, 0.004, 0.06, 0.002, plain('#1c1d1f', { rough: 0.15, clearcoat: 1 }), 0, H - 0.028, 0.0, g);
+  box(0.03, 0.001, 0.012, glow('#7fd3ff', 0.8), 0, H - 0.0255, 0.01, g);
 }
 
 function rug(d: Product, g: THREE.Group, c: ModelCtx) {

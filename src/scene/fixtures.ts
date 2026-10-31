@@ -7,6 +7,7 @@ import { group, M } from './models';
 import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
+import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { pot, pothos } from './flora';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
@@ -563,7 +564,22 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
     g.add(back);
     rbox(w * 0.45, h * 0.55, Math.min(0.12, (d.bodyD ?? 0.1) * 0.5), 0.03, shell, 0, -h * 0.05, -0.012 - R * (1 - Math.cos(phi)) * 0.15 - 0.03, g);
   }
+  // La pantalla también alumbra: luz de área con la luminancia media del contenido (cd/m²),
+  // que baña el teclado, el tablero y la cara del usuario (se nota sobre todo de noche).
+  const [nits, tint] = SCREEN_LUM[kind];
+  const l = new THREE.RectAreaLight(tint, nits * PHOT, w * 0.96, h * 0.96);
+  l.position.z = 0.004;
+  l.rotation.y = Math.PI;
+  g.add(l);
 }
+
+/** Luminancia media de la imagen en pantalla (cd/m²) y su tono: documento claro vs. juego oscuro. */
+const SCREEN_LUM: Record<'sim' | 'gamer' | 'office' | 'edit', [number, string]> = {
+  office: [120, '#eef2fb'],
+  edit: [70, '#e9e4dc'],
+  gamer: [35, '#b9c6ff'],
+  sim: [45, '#d6dcff'],
+};
 
 /** Pantallas, bases o brazos y accesorios, en coordenadas locales del escritorio o cockpit. */
 export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: StyleDef): void {
@@ -663,7 +679,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
       const standTone = att.find((x) => product(x.id).kind === 'spkstand')?.tone;
       rig.speakers.forEach((sp) => {
         const sg = new THREE.Group();
-        const [sw, sd, sh] = d.spk ?? [0.1, 0.1, 0.15];
+        const [sw, sd] = d.spk ?? [0.1, 0.1, 0.15];
         sg.position.set(sp.x, sp.y, sp.z);
         sg.rotation.y = sp.yaw;
         // Cada parlante del par se selecciona y se mueve por separado.
@@ -681,35 +697,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
             rbox(0.03, 0.006, sd * 0.8, 0.002, steel, sx * (sw / 2 - 0.022), -H + 0.003, 0, sg);
           }
         }
-        if (d.brand === 'Edifier') {
-          // QR65: cuerpo gris grafito redondeado, frente con woofer, anillo de luz tenue y tweeter arriba.
-          rbox(sw, sh, sd, 0.03, plain('#2b2c2e', { rough: 0.55, metal: 0.2 }), 0, sh / 2, 0, sg);
-          const front = sd / 2;
-          const wy = sh * 0.36;
-          const cone = cyl(sw * 0.36, sw * 0.12, 0.022, plain('#171718', { rough: 0.7 }), 0, wy, front - 0.008, sg, 48);
-          cone.rotation.x = -Math.PI / 2;
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(sw * 0.4, 0.004, 10, 64), glow('#f2d6b4', 0.6));
-          ring.position.set(0, wy, front + 0.002);
-          sg.add(ring);
-          sphere(sw * 0.06, plain('#3a3b3d', { rough: 0.4, metal: 0.6 }), 0, wy, front - 0.006, sg);
-          const tw = cyl(sw * 0.14, sw * 0.14, 0.006, plain('#1d1d1e', { rough: 0.5 }), 0, sh * 0.78, front, sg, 32);
-          tw.rotation.x = Math.PI / 2;
-          sphere(sw * 0.08, plain('#8a8b8d', { rough: 0.25, metal: 0.8 }), 0, sh * 0.78, front - 0.004, sg, 0.6);
-        } else if (d.brand === 'Creative') {
-          const body = sphere(sw / 2, plain('#ece9e2', { rough: 0.5 }), 0, sh / 2, 0, sg, 0.95);
-          body.scale.z = 0.95;
-          const drv = cyl(0.03, 0.03, 0.006, plain('#c8a24a', { rough: 0.3, metal: 0.8 }), 0, sh / 2 + 0.015, sw / 2 - 0.02, sg, 32);
-          drv.rotation.x = Math.PI / 2 - 0.7;
-        } else {
-          const white = d.brand === 'KEF';
-          rbox(sw, sh, sd, 0.015, white ? plain('#efece6', { rough: 0.5 }) : pbr('fabric', '#202020', { rep: [1, 1], rough: 1 }), 0, sh / 2, 0, sg);
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(sw * 0.33, 0.006, 12, 48), plain('#bfbfbf', { rough: 0.25, metal: 0.9 }));
-          ring.position.set(0, sh * 0.42, sd / 2 + 0.002);
-          sg.add(ring);
-          const cone = cyl(sw * 0.31, sw * 0.08, 0.02, plain('#202020', { rough: 0.6 }), 0, sh * 0.42, sd / 2 - 0.006, sg, 40);
-          cone.rotation.x = -Math.PI / 2;
-          sphere(sw * 0.07, plain('#d9d9d9', { rough: 0.2, metal: 0.9 }), 0, sh * 0.42, sd / 2 - 0.002, sg);
-        }
+        speaker(d, sg, sp.side);
       });
     } else if (d.kind === 'lightbar' && center) {
       const lg = new THREE.Group();
@@ -730,25 +718,19 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
       cg.position.set(center.x, center.y + center.h / 2 + 0.025, center.z + 0.01);
       cg.rotation.y = center.yaw;
       g.add(cg);
-      const body = cyl(0.016, 0.016, 0.09, plain('#121212', { rough: 0.35 }), 0.16, 0.0, 0, cg, 24);
-      body.rotation.z = Math.PI / 2;
-      sphere(0.009, plain('#0a1a2a', { rough: 0.05, metal: 0.3, clearcoat: 1 }), 0.16, 0, 0.014, cg);
-      rbox(0.03, 0.02, 0.05, 0.005, plain('#121212'), 0.16, -0.02, -0.01, cg);
+      // Al lado derecho de la barra de luz, con la pinza por detrás del monitor.
+      webcam(cg, 0.16, -0.025, 0, 0.03);
     } else if (d.kind === 'mic') {
       if (d.brand === 'DJI') {
         rbox(0.05, 0.02, 0.03, 0.006, plain('#1a1a1a'), (rig.isDesk ? 0.35 : 0.3), rig.isDesk ? rig.top + 0.01 : 0.7, rig.eye.z - 0.5, g);
       } else {
-        const bx = rig.isDesk ? D[0] / 2 - 0.12 : 0.36;
-        const bz = rig.isDesk ? -D[1] / 2 + 0.08 : rig.eye.z - 0.3;
+        // Prensa en la esquina posterior derecha; el micrófono queda frente a la boca, un poco abajo y a un lado.
+        const bx = rig.isDesk ? D[0] / 2 - 0.1 : 0.36;
+        const bz = rig.isDesk ? -D[1] / 2 + 0.06 : rig.eye.z - 0.3;
         const by = rig.isDesk ? rig.top : 0.6;
-        const tip = new THREE.Vector3(rig.eye.x + 0.16, rig.eye.y - 0.22, rig.eye.z - 0.28);
-        rbox(0.05, 0.05, 0.06, 0.008, metal, bx, by + 0.02, bz, g);
-        const elbow = new THREE.Vector3(bx - 0.02, by + 0.38, (bz + tip.z) / 2 - 0.05);
-        tube([[bx, by + 0.04, bz], [elbow.x, elbow.y, elbow.z]], 0.008, metal, g);
-        tube([[elbow.x, elbow.y, elbow.z], [tip.x, tip.y + 0.06, tip.z]], 0.008, metal, g);
-        const mic = cyl(0.025, 0.022, 0.13, plain('#1c1c1c', { rough: 0.4, metal: 0.4 }), tip.x, tip.y, tip.z, g, 32);
-        mic.rotation.x = 0.4;
-        sphere(0.026, pbr('fabric', '#2a2a2a', { rep: [1, 1], rough: 1 }), tip.x, tip.y + 0.07, tip.z - 0.02, g);
+        const mouth = new THREE.Vector3(rig.eye.x, rig.eye.y - 0.1, rig.eye.z);
+        const at = new THREE.Vector3(rig.eye.x + 0.1, rig.eye.y - 0.16, rig.eye.z - 0.22);
+        micBoom(g, new THREE.Vector3(bx, by, bz), at, mouth, rig.isDesk ? rig.top : null);
       }
     } else if (d.kind === 'tray' && rig.isDesk) {
       rbox(D[0] * 0.6, 0.07, 0.12, 0.004, plain('#262626', { rough: 0.6, metal: 0.3 }), 0, rig.top - 0.1, -D[1] / 2 + 0.09, g);

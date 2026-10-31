@@ -685,5 +685,5 @@ if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();
 
 // Solo en desarrollo: acceso para pruebas automáticas del manipulador.
-if (import.meta.env.DEV) Object.assign(window, { __avt: { s, viewer, computeRig, refresh } });
+if (import.meta.env.DEV) Object.assign(window, { __avt: { s, viewer, computeRig, refresh, addItem, removeItem } });
 

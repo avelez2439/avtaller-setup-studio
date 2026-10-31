@@ -3,10 +3,11 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Acc, Rig } from '../core/rig';
 import type { Product, StyleDef } from '../core/types';
 import { DESK_LAMP_BEAM } from '../core/lighting';
-import { box, cyl, glow, pbr, plain, rbox, sphere, tube } from './materials';
+import { box, cyl, glow, pbr, plain, rbox, sphere } from './materials';
 import { M } from './models';
 import { pot, zz } from './flora';
 import { PHOT, pointLm, spotLm } from './fixtures';
+import { deskLamp } from './gear';
 
 /* ------------------------------ Teclados ------------------------------ */
 interface KbLook { body: THREE.Material; key: THREE.Material; accent?: THREE.Material; bodyFrac: number; pitch: number }
@@ -71,21 +72,34 @@ function mouse(a: Acc, g: THREE.Group) {
     t.rotation.x = Math.atan((h * 0.5) / dp);
     return;
   }
-  // Cuerpo ergonómico: elipsoide inclinado hacia la derecha con apoyo de pulgar.
-  const shell = plain('#3a3b3e', { rough: 0.55 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), shell);
-  body.scale.set(w / 2, h, dp / 2);
-  body.rotation.z = -0.12;
+  // MX Master: cuerpo esculpido (más alto atrás, cae hacia la derecha), ala de pulgar a la izquierda,
+  // rueda metálica, rueda de pulgar y línea de botones. El frente (rueda) mira a −z, lejos del usuario.
+  const geo = new THREE.SphereGeometry(1, 56, 36);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i);
+    // Lomo más plano que una esfera (potencia < 1) y piso plano.
+    let y = Math.pow(Math.max(0, p.getY(i)), 0.65);
+    const z = p.getZ(i);
+    const back = 1 - 0.38 * Math.pow((z - 0.3) / 1.3, 2);
+    const slope = 1 - 0.32 * Math.max(0, x);
+    y *= back * slope;
+    // Ala del pulgar: se abre abajo a la izquierda.
+    if (x < -0.3 && y < 0.45) x -= 0.32 * (1 - y / 0.45) * Math.min(1, (-x - 0.3) / 0.5) * (1 - Math.abs(z) * 0.6);
+    p.setXYZ(i, x * (w / 2) * 0.86, y * h, z * (dp / 2));
+  }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, plain('#2c2d30', { rough: 0.55 }));
   body.castShadow = body.receiveShadow = true;
   g.add(body);
-  const thumb = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), plain('#2a2b2d', { rough: 0.7 }));
-  thumb.scale.set(0.018, h * 0.35, dp * 0.3);
-  thumb.position.set(-w / 2 + 0.006, 0, 0.005);
-  thumb.castShadow = true;
-  g.add(thumb);
-  const wheel = cyl(0.009, 0.009, 0.007, plain('#9a9c9f', { rough: 0.3, metal: 0.9 }), 0, h * 0.88, -dp * 0.22, g, 24);
+  // Base oscura y patines.
+  rbox(w * 0.55, 0.002, dp * 0.7, 0.001, plain('#141414', { rough: 0.8 }), 0, 0.001, 0, g);
+  // Rueda principal en metal, hundida en su ranura.
+  const wheel = cyl(0.0095, 0.0095, 0.007, plain('#9a9c9f', { rough: 0.25, metal: 0.95 }), 0.002, h * 0.8 - 0.004, -dp * 0.2, g, 32);
   wheel.rotation.z = Math.PI / 2;
-  box(0.0015, 0.002, dp * 0.35, plain('#151516'), 0, h * 0.97, -dp * 0.18, g);
+  // Rueda de pulgar y botones laterales.
+  cyl(0.007, 0.007, 0.004, plain('#5a5b5e', { rough: 0.4, metal: 0.6 }), -w * 0.37, h * 0.45, -dp * 0.02, g, 24);
+  for (const dz of [0.012, 0.03]) rbox(0.004, 0.004, 0.014, 0.0015, plain('#2b2c2e', { rough: 0.5 }), -w * 0.43, h * 0.3, dz, g);
 }
 
 /* ------------------------------ Tapete ------------------------------ */
@@ -160,48 +174,21 @@ function desklamp(a: Acc, g: THREE.Group, toward: number) {
   if (a.d.style === 'go') { hueGo(a, g); return; }
   if (a.d.style === 'fado') { fado(a, g); return; }
   const H = a.h;
-  const reach = Math.min(a.d.reach ?? 0.4, 0.42);
+  const reach = Math.min(a.d.reach ?? 0.4, 0.5);
   const arm = new THREE.Group();
   arm.rotation.y = toward;
   g.add(arm);
-  const brand = a.d.brand;
-  const headY = H * 0.85;
-  const hx = 0;
-  const hz = reach * 0.8;
-  let mat: THREE.Material;
-  if (brand === 'Dyson') {
-    mat = plain('#2d3a4c', { rough: 0.35, metal: 0.7 });
-    const cu = plain('#b87a4f', { rough: 0.3, metal: 0.95 });
-    rbox(0.2, 0.025, 0.2, 0.03, mat, 0, 0.0125, 0, arm);
-    cyl(0.016, 0.016, headY, cu, 0, headY / 2 + 0.02, 0, arm, 24);
-    const bar = cyl(0.018, 0.018, hz + 0.05, mat, hx, headY + 0.03, hz / 2, arm, 24);
-    bar.rotation.x = Math.PI / 2;
-    rbox(0.05, 0.02, 0.09, 0.008, mat, hx, headY + 0.015, hz, arm);
-    box(0.03, 0.002, 0.07, glow('#fff1dc', 3), hx, headY + 0.004, hz, arm);
-  } else if (brand === 'Anglepoise') {
-    mat = plain('#1b1b1c', { rough: 0.4, metal: 0.4 });
-    cyl(0.09, 0.095, 0.035, mat, 0, 0.0175, 0, arm, 40);
-    const elbow: [number, number, number] = [0, H * 0.55, hz * 0.25];
-    tube([[0, 0.05, 0], elbow], 0.007, mat, arm);
-    tube([elbow, [hx, headY + 0.05, hz]], 0.007, mat, arm);
-    for (const sx of [-0.015, 0.015]) tube([[sx, 0.08, 0.01], [sx, H * 0.45, hz * 0.2]], 0.0035, plain('#9a9a9a', { rough: 0.3, metal: 0.9 }), arm);
-    const shade = cyl(0.025, 0.065, 0.12, mat, hx, headY, hz + 0.02, arm, 40);
-    shade.rotation.x = 0.5;
-    sphere(0.02, glow('#fff1dc', 3), hx, headY - 0.04, hz + 0.04, arm);
-  } else {
-    mat = M.alu();
-    cyl(0.1, 0.1, 0.02, mat, 0, 0.01, 0, arm, 48);
-    const elbow: [number, number, number] = [0, H * 0.62, hz * 0.15];
-    tube([[0, 0.02, 0], elbow], 0.006, mat, arm);
-    tube([elbow, [hx, headY + 0.05, hz]], 0.005, mat, arm);
-    tube([[0.006, 0.03, 0], [0.006, H * 0.5, hz * 0.12]], 0.0015, mat, arm);
-    const shade = cyl(0.022, 0.06, 0.13, mat, hx, headY, hz + 0.02, arm, 40);
-    shade.rotation.x = 0.45;
-    sphere(0.018, glow('#fff1dc', 3), hx, headY - 0.045, hz + 0.04, arm);
-  }
+  const { head, aim } = deskLamp(a.d.brand, H, reach, arm);
   const l = spotLm(0xffe6c8, a.d.lm ?? 500, DESK_LAMP_BEAM);
-  l.position.set(hx, headY - 0.02, hz);
-  l.target.position.set(hx, -headY, hz + 0.15);
+  l.position.copy(head);
+  l.target.position.copy(aim);
+  // Sombra propia: el teclado, el mouse y las manos dibujan su sombra en el charco de luz.
+  l.castShadow = true;
+  l.shadow.mapSize.set(512, 512);
+  l.shadow.camera.near = 0.02;
+  l.shadow.camera.far = 2;
+  l.shadow.bias = -0.0006;
+  l.shadow.radius = 3;
   arm.add(l, l.target);
 }
 
@@ -259,15 +246,25 @@ function charger(a: Acc, g: THREE.Group) {
   back.rotation.x = -0.28;
   g.add(back);
   rbox(w * 0.9, h, 0.012, 0.005, m, 0, h / 2, 0, back);
-  // Celular en carga
-  rbox(0.0715, 0.147, 0.008, 0.008, plain('#0e0e10', { rough: 0.08, clearcoat: 1 }), 0, h * 0.35 + 0.073, 0.011, back);
+  // Celular en carga: marco de titanio, pantalla negra con brillo y la isla de la cámara frontal.
+  const py = h * 0.35 + 0.073;
+  rbox(0.0715, 0.147, 0.0082, 0.009, plain('#8d8a85', { rough: 0.3, metal: 0.9 }), 0, py, 0.011, back);
+  rbox(0.0685, 0.144, 0.001, 0.008, plain('#060708', { rough: 0.04, clearcoat: 1 }), 0, py, 0.0155, back);
+  rbox(0.018, 0.005, 0.0004, 0.0025, plain('#000000', { rough: 0.3 }), 0, py + 0.064, 0.0162, back);
+  // Cargador de reloj en la base.
+  cyl(0.016, 0.016, 0.004, plain('#efefef', { rough: 0.3 }), 0, 0.02, dp / 2 - 0.03, g, 32);
 }
 
 function organizer(a: Acc, g: THREE.Group) {
   const { w, dp, h } = a;
   if (a.d.brand === 'Orbitkey') {
-    rbox(w, h, dp, 0.012, plain('#1c1c1d', { rough: 0.6 }), 0, h / 2, 0, g);
-    box(w * 0.3, 0.001, dp * 0.6, plain('#2c2c2e', { rough: 0.9 }), w * 0.28, h + 0.0005, 0, g);
+    // Nest: caja con tapa de tela y zona de carga inalámbrica, junta de la tapa y luz de carga.
+    rbox(w, h * 0.78, dp, 0.012, plain('#1c1c1d', { rough: 0.55 }), 0, h * 0.39, 0, g);
+    rbox(w, h * 0.24, dp, 0.012, pbr('fabric', '#2a2a2c', { rep: [w * 20, dp * 20], rough: 1, normal: 0.6 }), 0, h * 0.86, 0, g);
+    box(w * 0.995, 0.0015, dp * 0.995, plain('#0c0c0c', { rough: 0.9 }), 0, h * 0.775, 0, g);
+    const pad = cyl(0.03, 0.03, 0.0008, plain('#3a3a3c', { rough: 0.7 }), w * 0.26, h + 0.0004, 0, g, 40);
+    pad.receiveShadow = true;
+    box(0.004, 0.0015, 0.001, glow('#8ad35f', 1.2), w * 0.4, h * 0.6, dp / 2 + 0.0006, g);
     return;
   }
   const wal = M.walnut(w, a.tone);
@@ -292,34 +289,70 @@ function plant(a: Acc, g: THREE.Group) {
   zz(g, h, pot(g, w / 2, h * 0.32, 'ceramic'));
 }
 
-/** Stream Deck: cuerpo inclinado con 15 teclas iluminadas sobre su base. */
+/** Stream Deck MK.2: cuerpo inclinado hacia el usuario sobre su soporte, 15 teclas LCD con íconos. */
 function streamDeck(a: Acc, g: THREE.Group) {
   const base = plain('#161616', { rough: 0.5 });
-  rbox(a.w * 0.7, 0.012, a.dp * 0.8, 0.004, base, 0, 0.006, -0.01, g);
+  // Soporte en cuña.
+  rbox(a.w * 0.62, 0.01, a.dp * 0.7, 0.004, base, 0, 0.005, -0.01, g);
+  rbox(a.w * 0.5, 0.05, 0.012, 0.004, base, 0, 0.03, -0.03, g).rotation.x = -0.35;
   const body = new THREE.Group();
-  body.position.set(0, 0.04, 0);
-  body.rotation.x = -0.6;
+  body.position.set(0, 0.045, 0.004);
+  body.rotation.x = 1.0;
   g.add(body);
   rbox(a.w, 0.022, a.dp, 0.008, base, 0, 0, 0, body);
-  const cols = ['#3d5a80', '#d97757', '#788c5d', '#f2e9dc', '#6a9bcc'];
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++)
-    rbox(0.016, 0.004, 0.016, 0.002, glow(cols[(r * 5 + c) % cols.length], 0.9), (c - 2) * 0.021, 0.012, (r - 1) * 0.021, body);
+  const cols = ['#3d5a80', '#d97757', '#788c5d', '#e9e2d4', '#6a9bcc', '#c9a33b', '#8a6bbd'];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+    const x = (c - 2) * 0.021;
+    const z = (r - 1) * 0.021;
+    rbox(0.0175, 0.003, 0.0175, 0.0025, plain('#0c0c0d', { rough: 0.25, clearcoat: 0.8 }), x, 0.0115, z, body);
+    // Ícono: cuadro de color con un punto claro al centro.
+    box(0.011, 0.0005, 0.011, glow(cols[(r * 5 + c * 3) % cols.length], 0.55), x, 0.0131, z, body);
+    box(0.004, 0.0006, 0.004, glow('#ffffff', 0.5), x, 0.0134, z, body);
+  }
 }
 
-/** Soporte de audífonos en nogal con audífonos de diadema. */
+/** Soporte de audífonos en nogal con audífonos de diadema (tipo Sony WH-1000XM): copas ovaladas,
+ * almohadillas de cuero, deslizadores metálicos y diadema acolchada. */
 function headphoneStand(a: Acc, g: THREE.Group) {
   const wal = M.walnut(0.3, a.tone);
   rbox(a.w, 0.016, a.dp, 0.006, wal, 0, 0.008, 0, g);
   rbox(0.022, a.h - 0.03, 0.022, 0.004, wal, 0, (a.h - 0.03) / 2 + 0.016, 0, g);
-  rbox(0.1, 0.02, 0.03, 0.008, wal, 0, a.h - 0.01, 0, g);
-  const dark = plain('#1d1d1e', { rough: 0.5 });
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 12, 40, Math.PI), dark);
-  band.position.set(0, a.h - 0.08, 0);
+  rbox(0.11, 0.02, 0.034, 0.009, wal, 0, a.h - 0.01, 0, g);
+  const dark = plain('#1d1d1e', { rough: 0.55 });
+  const leather = M.leather('#1f1f20');
+  const top = a.h + 0.002;
+  // Diadema: arco exterior y cojín inferior.
+  const R = 0.085;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(R, 0.009, 12, 48, Math.PI), dark);
+  band.scale.z = 1.6;
+  band.position.set(0, top - R + 0.012, 0);
   band.castShadow = true;
   g.add(band);
+  const pad = new THREE.Mesh(new THREE.TorusGeometry(R - 0.011, 0.007, 10, 40, Math.PI * 0.5), leather);
+  pad.rotation.z = Math.PI * 0.25;
+  pad.scale.z = 2.2;
+  pad.position.copy(band.position);
+  g.add(pad);
+  const steel = plain('#a7a9ad', { rough: 0.25, metal: 1 });
   for (const sx of [-1, 1]) {
-    const cup = cyl(0.045, 0.045, 0.035, M.leather('#242424'), sx * 0.085, a.h - 0.1, 0, g, 28);
-    cup.rotation.z = Math.PI / 2;
+    const x = sx * R;
+    const yc = top - R - 0.05;
+    // Deslizador.
+    box(0.003, 0.04, 0.012, steel, x, top - R - 0.008, 0, g);
+    // Copa ovalada con almohadilla hacia adentro.
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), dark);
+    cup.scale.set(0.02, 0.05, 0.039);
+    cup.position.set(x + sx * 0.008, yc, 0);
+    cup.castShadow = true;
+    g.add(cup);
+    const cush = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.011, 12, 32), leather);
+    cush.rotation.y = Math.PI / 2;
+    cush.scale.set(1, 1.3, 1);
+    cush.position.set(x - sx * 0.01, yc, 0);
+    cush.castShadow = true;
+    g.add(cush);
+    // Sensor de toque / logo.
+    box(0.0008, 0.006, 0.02, plain('#8b8c8f', { rough: 0.3, metal: 0.8 }), x + sx * 0.0285, yc - 0.02, 0, g);
   }
 }
 

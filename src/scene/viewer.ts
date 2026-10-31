@@ -20,7 +20,8 @@ import { buildRoom } from './room';
 import { buildFloorItem, group } from './models';
 import { buildCeilingItem, buildRig, buildWallItem, PHOT } from './fixtures';
 import { buildDims } from './dims';
-import { lightHex } from '../core/color';
+import { kelvinToHex, lightHex } from '../core/color';
+import { dayFactor, sunKelvin, sunOf, sunVector } from '../core/sun';
 import { moveChain, setHinge, startChain } from '../core/screens';
 import { box, plain } from './materials';
 import { dolly, frameDistance, look, lookQuat, orbit, pan, stepTween, type Tween } from './nav';
@@ -252,6 +253,37 @@ export class Viewer {
     }
   }
 
+  /**
+   * Sol real según la hora, la fecha, la latitud y la orientación del cuarto. Con vanos vidriados,
+   * los muros (invisibles para la cámara) lo tapan y solo entra por el vidrio. Es liviano: se puede
+   * llamar mientras se arrastra la hora, sin reconstruir la escena.
+   */
+  applySun() {
+    const s = this.s;
+    const st = styleOf(s.style);
+    const win = s.items.some((i) => { const d = product(i.id); return isOpening(d) && (d.style !== 'door' || i.id === 'op-puerta-v'); });
+    const sv = sunVector(sunOf(s));
+    const df = dayFactor(sv.el);
+    const up = Math.max(0, Math.sin(THREE.MathUtils.degToRad(sv.el)));
+    this.sun.position.set(sv.x * 9, Math.max(0.2, sv.y) * 9, sv.z * 9);
+    this.sun.target.position.set(0, 0, 0);
+    this.sun.color.set(kelvinToHex(sunKelvin(sv.el)));
+    this.sun.intensity = sv.el <= 0 ? 0 : (win ? 750 : 300) * PHOT * Math.min(1, up / Math.sin(Math.PI / 6));
+    // Ambientes oscuros: menos luz de relleno para que manden las luces cálidas; de noche, casi nada.
+    const moody = st.key === 'moody';
+    const fill = 0.2 + 0.8 * df;
+    // Con ventanas, menos relleno: el contraste de la luz que entra se lee mejor.
+    this.hemi.intensity = (moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8) * (win ? 0.8 : 1) * fill;
+    this.scene.environmentIntensity = (moody ? 0.32 : 0.55) * fill;
+    // Paisaje de las ventanas y luz de día que entra por ellas.
+    const tint = new THREE.Color(0.06 + 0.94 * df, 0.07 + 0.93 * df, 0.12 + 0.88 * df);
+    this.itemG.traverse((o) => {
+      if (o.name === 'exterior') ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).color.copy(tint);
+      if (o.name === 'daylight') (o as THREE.RectAreaLight).intensity = (o.userData.base as number) * df;
+    });
+    this.dirty = true;
+  }
+
   /** Pide volver a dibujar (por ejemplo, al cambiar cómo se ven los muros). */
   redraw() { this.dirty = true; }
 
@@ -448,30 +480,6 @@ export class Viewer {
     this.itemG = new THREE.Group();
     this.scene.add(this.roomG, this.itemG);
     const R = s.room;
-    // El sol entra por la primera ventana o puerta-ventana; sin vanos, por una ventana imaginaria a la derecha.
-    const win = s.items.find((i) => { const d = product(i.id); return isOpening(d) && (d.style !== 'door' || i.id === 'op-puerta-v'); });
-    if (win) {
-      // El rayo pasa por el centro del vidrio, 38° sobre el horizonte y algo en diagonal.
-      const fr = wallFrame(R, win.wall ?? 'back');
-      const b = wallBox(s, win);
-      const c = onWall(fr, win.w ?? 0, 0);
-      const cy = b.y0 + b.ph * 0.6;
-      const e = THREE.MathUtils.degToRad(38);
-      const dir = new THREE.Vector3(fr.n.x + fr.u.x * 0.35, 0, fr.n.z + fr.u.z * 0.35).normalize().multiplyScalar(Math.cos(e)).setY(-Math.sin(e));
-      this.sun.position.set(c.x, cy, c.z).addScaledVector(dir, -6);
-      this.sun.target.position.set(c.x, cy, c.z).addScaledVector(dir, 2);
-      // Sol directo por el vidrio (los muros ya lo tapan alrededor): más intenso, como una mancha de sol.
-      this.sun.intensity = 750 * PHOT;
-    } else {
-      this.sun.position.set(R.w / 2 + 2.5, R.h + 1.6, R.l * 0.3);
-      this.sun.target.position.set(-0.4, 0, -0.3);
-      this.sun.intensity = 300 * PHOT;
-    }
-    // Ambientes oscuros: menos luz de relleno para que manden las luces cálidas.
-    const moody = st.key === 'moody';
-    // Con ventanas, menos relleno: el contraste de la luz que entra se lee mejor.
-    this.hemi.intensity = (moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8) * (win ? 0.8 : 1);
-    this.scene.environmentIntensity = moody ? 0.32 : 0.55;
     // La sombra cubre justo el cuarto: más resolución donde importa.
     const ext = Math.hypot(R.w, R.l) / 2 + 0.6;
     Object.assign(this.sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.5, far: 20 });
@@ -491,6 +499,7 @@ export class Viewer {
       else if (d.mount === 'ceiling') buildCeilingItem(s, it, this.itemG);
     }
     this.tintLights();
+    this.applySun();
     if (!rig) {
       s.items.filter((i) => product(i.id).mount === 'desk').forEach((it, k) => {
         const g = group(it.uid, this.itemG);

@@ -6,6 +6,7 @@ import type { AppState } from './types';
 import { K } from './rules';
 import { lumenFactor } from './color';
 import { coverBox, wallBox } from './walls';
+import { dayFactor, sunOf, sunVector } from './sun';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
 export function reflectance(styleKey: string): number {
@@ -101,7 +102,8 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       // Luz natural por el vidrio: aporta al ambiente por interreflexión.
       // La cortina o persiana deja pasar una parte según cuánto esté abierta.
       const b = wallBox(s, it);
-      const pass = coverBox(s, it)?.light ?? 1;
+      // La luz de día depende de la hora: de noche no entra.
+      const pass = (coverBox(s, it)?.light ?? 1) * dayFactor(sunVector(sunOf(s)).el);
       flux += b.pw * b.ph * K.dayLmM2 * pass;
       daylight += b.pw * b.ph * K.dayLmM2 * pass;
     } else if (d.kind === 'walldecor') {

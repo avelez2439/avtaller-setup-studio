@@ -273,6 +273,7 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
   box(pw, 0.015, T, lining, 0, y0 + ph - 0.0075, -T / 2, g);
   if (y0 > 0) box(pw, 0.015, T, lining, 0, y0 + 0.0075, -T / 2, g);
   if (glassy) {
+    // El paisaje y la luz de día los ajusta la escena según la hora (Viewer.applySun).
     const ext = new THREE.Mesh(new THREE.PlaneGeometry(pw + 1.2, ph + 1.2), new THREE.MeshBasicMaterial({ map: exterior(), toneMapped: false }));
     ext.position.set(0, cy, -T - 0.9);
     ext.name = 'exterior';
@@ -282,6 +283,8 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     const l = new THREE.RectAreaLight(0xeaf2ff, (lm / (Math.PI * pw * ph)) * PHOT, pw, ph);
     l.position.set(0, cy, -0.02);
     l.rotation.y = Math.PI;
+    l.name = 'daylight';
+    l.userData.base = l.intensity;
     g.add(l);
   }
   if (st2 === 'door') {

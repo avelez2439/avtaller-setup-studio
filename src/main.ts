@@ -3,6 +3,7 @@ import { addItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPre
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
+import { CITIES, dayOfYear, hourText, sunOf, sunVector } from './core/sun';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './core/screens';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
@@ -573,6 +574,60 @@ $('wvBtn').onclick = () => setWallView(WV_ORDER[(WV_ORDER.indexOf(s.wallView ?? 
 {
   const v0 = store.get('avt-wallview') as WallView | null;
   setWallView(v0 && WV_ORDER.includes(v0) ? v0 : 'corte');
+}
+// Sol: hora del día, mes, ciudad (latitud) y orientación del cuarto. La hora se arrastra en vivo.
+{
+  const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const DIRS: [string, number][] = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SO', 225], ['O', 270], ['NO', 315]];
+  const pop = $('sunPop');
+  const h = $<HTMLInputElement>('sunH');
+  const m = $<HTMLSelectElement>('sunM');
+  const c = $<HTMLSelectElement>('sunC');
+  m.innerHTML = MONTHS.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+  c.innerHTML = Object.keys(CITIES).map((n) => `<option>${n}</option>`).join('');
+  const sync = () => {
+    const sun = sunOf(s);
+    const sv = sunVector(sun);
+    h.value = String(sun.hour);
+    $('sunHv').textContent = $('sunLbl').textContent = hourText(sun.hour);
+    m.value = String(new Date(Date.UTC(2026, 0, sun.day)).getUTCMonth());
+    c.value = Object.entries(CITIES).find(([, v]) => Math.abs(v - sun.lat) < 0.01)?.[0] ?? 'Medellín';
+    $('sunN').innerHTML = DIRS.map(([n, d]) => `<button class="btn" data-n="${d}" aria-pressed="${sun.north === d}">${n}</button>`).join('');
+    $('sunN').querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) => (b.onclick = () => set({ north: +(b.dataset.n as string) }, false)));
+    $('sunInfo').textContent = sv.el > 0 ? `Sol a ${Math.round(sv.el)}° de altura` : 'De noche';
+  };
+  const set = (p: NonNullable<AppState['sun']>, live: boolean) => {
+    s.sun = { ...sunOf(s), ...p };
+    store.set('avt-sun', JSON.stringify(s.sun));
+    sync();
+    // Arrastrando la hora solo se mueve el sol; al soltar se recalcula todo (luz natural, lux).
+    if (live) viewer.applySun(); else refresh();
+  };
+  try { const sv = JSON.parse(store.get('avt-sun') ?? 'null'); if (sv) s.sun = sv; } catch { /* sin preferencia guardada */ }
+  h.addEventListener('input', () => set({ hour: +h.value }, true));
+  h.addEventListener('change', () => set({ hour: +h.value }, false));
+  m.onchange = () => set({ day: dayOfYear(new Date(2026, +m.value, 15)) }, false);
+  c.onchange = () => set({ lat: CITIES[c.value] }, false);
+  $('sunBtn').onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; sync(); };
+  document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#sunPop,#sunBtn')) pop.hidden = true; });
+  let anim = 0;
+  $('sunPlay').onclick = () => {
+    if (anim) { cancelAnimationFrame(anim); anim = 0; ($('sunPlay') as HTMLButtonElement).textContent = '▶ Animar el día'; refresh(); return; }
+    ($('sunPlay') as HTMLButtonElement).textContent = '■ Detener';
+    let t0 = 0;
+    const step = (t: number) => {
+      if (!t0) t0 = t;
+      // Un día de 6:00 a 18:30 en 12 segundos.
+      const hr = 6 + (((t - t0) / 12000) % 1) * 12.5;
+      s.sun = { ...sunOf(s), hour: Math.round(hr * 4) / 4 };
+      $('sunHv').textContent = $('sunLbl').textContent = hourText(s.sun.hour ?? 15);
+      h.value = String(s.sun.hour);
+      viewer.applySun();
+      anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  };
+  sync();
 }
 // Menú de perfiles: un botón con el perfil activo en lugar de seis.
 $('pmBtn').onclick = (e) => { e.stopPropagation(); $('pmenu').classList.toggle('open'); };

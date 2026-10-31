@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { isLight, isRgb, kelvinToHex, lumenFactor } from './color';
+import { dayFactor, sunPosition, sunVector } from './sun';
 import { CATALOG } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
@@ -1000,5 +1001,34 @@ describe('cortinas y persianas', () => {
     expect(rule(s, 'win-glare')?.status).toBe('warn');
     v.cover = 'enrollable'; v.coverOpen = 0;
     expect(rule(s, 'win-glare')?.status).toBe('ok');
+  });
+});
+
+describe('hora del día', () => {
+  it('posición del sol: mediodía alto en el trópico, mañana al oriente, tarde al occidente', () => {
+    expect(sunPosition(0, 80, 12).el).toBeGreaterThan(85);
+    const am = sunPosition(6.25, 304, 8);
+    const pm = sunPosition(6.25, 304, 16);
+    expect(am.az).toBeGreaterThan(60); expect(am.az).toBeLessThan(130);
+    expect(pm.az).toBeGreaterThan(230); expect(pm.az).toBeLessThan(300);
+    expect(sunPosition(6.25, 304, 2).el).toBeLessThan(0);
+  });
+  it('la orientación del cuarto gira el sol en la escena', () => {
+    const am = { hour: 8, day: 80, lat: 0, north: 0 };
+    // Muro de fondo al norte: el oriente queda a la derecha (+x).
+    expect(sunVector(am).x).toBeGreaterThan(0.5);
+    // Muro de fondo al oriente: el sol de la mañana queda al fondo (−z).
+    expect(sunVector({ ...am, north: 90 }).z).toBeLessThan(-0.5);
+  });
+  it('de noche no entra luz natural', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    addItem(s, 'op-pventana');
+    s.sun = { hour: 12 };
+    const day = workLux(s, computeRig(s)).daylight;
+    s.sun = { hour: 22 };
+    expect(day).toBeGreaterThan(0);
+    expect(workLux(s, computeRig(s)).daylight).toBe(0);
+    expect(dayFactor(-10)).toBe(0);
   });
 });

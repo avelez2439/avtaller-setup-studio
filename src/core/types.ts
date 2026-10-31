@@ -219,6 +219,8 @@ export interface AppState {
   ceilingTone?: string;
   /** Superficie elegida para cambiar su acabado (piso, techo o un muro). */
   selSurface?: 'floor' | 'ceiling' | Wall;
+  /** Sol: hora solar, día del año, latitud y orientación del cuarto (rumbo del muro de fondo). */
+  sun?: { hour?: number; day?: number; lat?: number; north?: number };
   /** Acabado del techo; vacío = liso. */
   ceiling?: CeilingKind;
   /** Cómo se ven los muros que quedan entre la cámara y el espacio. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { artLoaded } from './art';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -158,6 +159,8 @@ export class Viewer {
     this.composer.addPass(new OutputPass());
 
     new ResizeObserver(() => this.resize()).observe(el);
+    // Las láminas de arte cargan después: al llegar cada imagen, se redibuja.
+    artLoaded.addEventListener('load', () => this.redraw());
     this.bindPointer();
     const loop = () => {
       const now = performance.now();

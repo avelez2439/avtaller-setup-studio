@@ -7,6 +7,7 @@ import { addItem, newState } from '../core/layout';
 import { computeRig } from '../core/rig';
 import { buildCeilingItem, buildRig, buildWallItem } from './fixtures';
 import { buildFloorItem } from './models';
+import { preloadArt } from './art';
 
 /**
  * Miniaturas del catálogo: cada producto se arma con el mismo modelo 3D de la escena, solo, en
@@ -118,8 +119,9 @@ function pump() {
   if (!job) return;
   busy = true;
   const key = `${job.id}|${job.style}`;
-  // Una por cuadro: la interfaz sigue respondiendo mientras se generan.
-  setTimeout(() => {
+  // Una por cuadro: la interfaz sigue respondiendo mientras se generan. Los cuadros esperan sus láminas.
+  const ready = product(job.id).style === 'poster' ? preloadArt() : Promise.resolve();
+  ready.then(() => setTimeout(() => {
     let url = '';
     try { url = shoot(job.id, job.style); } catch { url = ''; }
     cache.set(key, url);
@@ -127,7 +129,7 @@ function pump() {
     waiting.delete(key);
     busy = false;
     pump();
-  }, 0);
+  }, 0));
 }
 
 /** Miniatura del producto (data URL); la llama cuando está lista. Vacía si no se pudo dibujar. */

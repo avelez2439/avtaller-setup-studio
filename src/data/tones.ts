@@ -18,6 +18,12 @@ export const ALEX: Tone[] = [
   { name: 'Negro', c: '#2a2a2a' },
   { name: 'Efecto roble', c: '#d6c19c' },
 ];
+/** Marcos de los cuadros. */
+export const FRAMES: Tone[] = [
+  { name: 'Negro', c: '#1b1b1b' },
+  { name: 'Roble', c: '#b08a62' },
+  { name: 'Blanco', c: '#f1efea' },
+];
 /** Colores del módulo EKET. */
 export const EKET: Tone[] = [
   { name: 'Café efecto nogal', c: '#8a5f3e' },
@@ -70,6 +76,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
   if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
+  if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];
   if (d.style === 'eket') return [{ key: 'tone', label: 'Color', list: EKET }];
   if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];
   if (d.style === 'alex') return [{ key: 'tone', label: 'Color', list: ALEX }];

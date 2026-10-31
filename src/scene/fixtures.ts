@@ -8,6 +8,7 @@ import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { modernPalette, wallShelfDecor } from './decor';
+import { wallArt } from './art';
 import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
@@ -173,6 +174,7 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     else if (d.style === 'wallshelf') wallShelf(b.pw, b.ph, dec, st, it.tone);
     else if (d.style === 'donut') donut(b.pw, d.lm ?? 400, dec);
     else if (d.style === 'eket') eket(b.pw, b.ph, dec, it.tone);
+    else if (d.style === 'poster') wallArt(d.id, b.pw, b.ph, dec, it.tone);
     it.len = b.pw;
   } else if (d.kind === 'split') {
     const pw = d.pw ?? 0.8;

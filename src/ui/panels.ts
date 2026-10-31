@@ -1,7 +1,7 @@
 import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
 import { ACCENTS, CEILINGS, finishesOf, FLOORS, PROFILE_NAMES, STYLES, styleOf, wallFinish } from '../data/styles';
 import { budget } from '../core/rules';
-import { computeRig, type Rig } from '../core/rig';
+import { ANTHRO, computeRig, deskHeightRange, type Rig } from '../core/rig';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
 import { BOISERIE_H, coverBox, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { COVERS } from '../data/covers';
@@ -70,6 +70,8 @@ export interface UiActions {
   flipDoor(uid: number): void;
   /** Largo y fondo de un mueble a medida (m). */
   setSize(uid: number, w: number, dp: number): void;
+  /** Altura del tablero (m); null = automática (ergonómica o de fábrica). */
+  setDeskH(uid: number, h: number | null, live?: boolean): void;
   /** Lleva un mueble a medida de muro a muro. */
   wallToWall(uid: number): void;
   /** Altura del boiserie (m). */
@@ -324,13 +326,20 @@ export function renderSelection(s: AppState, a: UiActions) {
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn" id="sDup" title="Ctrl + C y Ctrl + V, o Ctrl + D">Duplicar</button>
     <button class="btn danger" id="sDel">Quitar</button></div>
-    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${isLight(d) ? lightHtml(it, d) : ''}
+    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${d.kind === 'desk' ? deskHHtml(s, it) : ''}${isLight(d) ? lightHtml(it, d) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
   const det = el.querySelector('details') as HTMLDetailsElement;
   det.ontoggle = () => { moreOpen = det.open; };
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
   $('sDup').onclick = () => a.duplicate(it.uid);
+  const dh = el.querySelector<HTMLInputElement>('#dhR');
+  if (dh) {
+    const out = $('dhV');
+    dh.oninput = () => { out.textContent = `${dh.value} cm`; a.setDeskH(it.uid, Number(dh.value) / 100, true); };
+    dh.onchange = () => a.setDeskH(it.uid, Number(dh.value) / 100);
+    el.querySelectorAll<HTMLButtonElement>('[data-dh]').forEach((b) => (b.onclick = () => a.setDeskH(it.uid, b.dataset.dh === 'auto' ? null : Number(b.dataset.dh))));
+  }
   el.querySelector<HTMLButtonElement>('#sReset')?.addEventListener('click', () => a.resetAcc(it.uid));
   el.querySelectorAll<HTMLButtonElement>('.tn[data-k]').forEach((b) => (b.onclick = () => a.setTone(it.uid, b.dataset.k as 'tone', b.dataset.c ?? '')));
   if (d.kind === 'panel') {
@@ -619,6 +628,33 @@ function screenHtml(s: AppState, it: AppState['items'][number], r: Rig): string 
       : `<div class="posgrid two"><div class="field"><label for="scHinge">Bisagra (°)</label><input id="scHinge" type="number" step="5" min="-20" max="80" value="${Math.round(hinge)}"></div></div>
         <div class="note">Pegada a su vecina: el anillo la gira sobre la bisagra (5° con imán). Arrastrarla mueve toda la cadena.</div>`}
     ${r.chained ? '<div class="row"><button class="btn" id="scAuto">Arco automático hacia el ojo</button></div>' : ''}`;
+}
+
+/**
+ * Altura del tablero: deslizador dentro del rango del escritorio (motor del elevable o fabricación
+ * a medida) y atajos a la altura ideal sentado y de pie para la estatura del usuario.
+ */
+function deskHHtml(s: AppState, it: AppState['items'][number]): string {
+  const d = product(it.id);
+  const r = deskHeightRange(d);
+  const rig = computeRig(s);
+  const cur = rig?.host === it ? rig.top : it.deskH ?? (d.dims as number[])[2];
+  const cmv = (m: number) => Math.round(m * 100);
+  if (!r) return `<div class="note">Altura fija de fábrica: ${cmv((d.dims as number[])[2])} cm. Para cambiarla, elige un escritorio elevable o uno a medida AV Taller.</div>`;
+  const S = s.stature / 100;
+  const kb = rig?.host === it && rig.kbHomeY != null ? rig.kbHomeY - rig.top : 0;
+  // Sentado: en el elevable la fila guía del teclado va al codo; en el fijo, la silla compensa.
+  const sit = Math.min(r[1], Math.max(r[0], (rig?.idealDesk ?? (ANTHRO.popliteal + ANTHRO.elbowSeated) * S) - (d.lift ? kb : 0)));
+  const stand = ANTHRO.elbowStanding * S - kb;
+  const canStand = stand <= r[1] + 0.005;
+  return `<div class="field dh"><label for="dhR">Altura del tablero <b id="dhV">${cmv(cur)} cm</b>${rig?.host === it && rig.standing ? ' · de pie' : ''}</label>
+      <input id="dhR" type="range" min="${cmv(r[0])}" max="${cmv(r[1])}" step="1" value="${cmv(cur)}"></div>
+    <div class="row">
+      <button class="btn" data-dh="${sit.toFixed(3)}">Sentado ${cmv(sit)} cm</button>
+      ${canStand ? `<button class="btn" data-dh="${Math.min(r[1], stand).toFixed(3)}">De pie ${cmv(Math.min(r[1], stand))} cm</button>` : ''}
+      ${it.deskH != null ? '<button class="btn" data-dh="auto">Automática</button>' : ''}
+    </div>
+    <div class="note">${d.lift ? `Elevable de ${cmv(r[0])} a ${cmv(r[1])} cm.` : `A medida: AV Taller lo fabrica entre ${cmv(r[0])} y ${cmv(r[1])} cm.`} Ideal para ${s.stature} cm de estatura: sentado ${cmv(sit)} cm${canStand ? `, de pie ${cmv(stand)} cm` : ''}.</div>`;
 }
 
 /** Campos de un mueble a medida: largo y fondo dentro de su rango de fabricación, y de muro a muro. */

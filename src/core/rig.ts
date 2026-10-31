@@ -23,6 +23,24 @@ export const ANTHRO = {
   elbowStanding: 0.63,
 };
 
+/**
+ * Rango de altura del tablero que se puede elegir: los elevables dentro de su motor; los de AV Taller
+ * se fabrican a la altura pedida; los demás escritorios comerciales son fijos (null).
+ */
+export function deskHeightRange(d: Product): [number, number] | null {
+  if (d.kind !== 'desk') return null;
+  if (d.lift && d.hMin != null && d.hMax != null) return [d.hMin, d.hMax];
+  if (d.brand === 'AV Taller') return ERGO.deskHCustom;
+  return null;
+}
+
+/** Fija la altura del tablero (m) dentro de su rango; null vuelve a la automática. */
+export function setDeskHeight(it: Placed, h: number | null): void {
+  const r = deskHeightRange(itemProduct(it));
+  if (!r || h == null) { delete it.deskH; return; }
+  it.deskH = Math.round(Math.min(r[1], Math.max(r[0], h)) * 1000) / 1000;
+}
+
 export const ERGO = {
   /** El borde superior de la pantalla queda entre 0 y 5 cm bajo el ojo. */
   topBelowEye: 0.03,
@@ -39,6 +57,10 @@ export const ERGO = {
   wheelGap: 0.15,
   /** Holgura de altura de escritorio sin ajuste (m). */
   deskTol: 0.03,
+  /** Alturas de tablero que AV Taller fabrica a medida (m): de puesto sentado a barra de pie. */
+  deskHCustom: [0.6, 1.1] as [number, number],
+  /** Sobre la altura ideal sentado más esto, se trabaja de pie (m). */
+  standOver: 0.15,
   /** Espacio libre entre el borde del escritorio y el teclado para apoyar las muñecas (m). */
   kbFromEdge: 0.1,
   /** Separación entre teclado y mouse (m). */
@@ -155,6 +177,8 @@ export interface Rig {
   topVsEye: number;
   /** Altura ideal del tablero sentado para la estatura (m). */
   idealDesk: number;
+  /** El tablero está a altura de trabajo de pie: el ojo y la ergonomía pasan a de pie. */
+  standing: boolean;
   idealSeat: number;
   hasArm: boolean;
   /** Las pantallas usan la base propia (escritorio) o el soporte del cockpit. */
@@ -232,12 +256,18 @@ export function computeRig(s: AppState): Rig | null {
   let top: number;
   let eye: { x: number; y: number; z: number };
   let wheelZ = 0;
+  let standing = false;
   if (isDesk) {
     // El escritorio elevable baja lo que mide el teclado para dejar la fila guía al nivel del codo.
-    top = hd.lift && hd.hMin != null && hd.hMax != null ? Math.min(hd.hMax, Math.max(hd.hMin, idealDesk - kbHome)) : D[2];
-    // Con escritorio fijo más alto que el ideal, el usuario sube la silla (y usa reposapiés).
-    if (!hd.lift) seatH = Math.max(seatH, top + kbHome - ANTHRO.elbowSeated * S);
-    eye = { x: 0, y: seatH + ANTHRO.eyeSeated * S, z: D[1] / 2 + ERGO.eyeBehindEdge };
+    const auto = hd.lift && hd.hMin != null && hd.hMax != null ? Math.min(hd.hMax, Math.max(hd.hMin, idealDesk - kbHome)) : D[2];
+    // Altura elegida a mano, dentro de lo que permite el escritorio.
+    const range = deskHeightRange(hd);
+    top = range && host.deskH != null ? Math.min(range[1], Math.max(range[0], host.deskH)) : auto;
+    // De pie solo cuando el usuario sube el tablero a mano (la altura automática siempre es sentado).
+    standing = host.deskH != null && !!range && top > idealDesk + ERGO.standOver;
+    // Con escritorio fijo más alto que el ideal (sentado), el usuario sube la silla (y usa reposapiés).
+    if (!hd.lift && !standing) seatH = Math.max(seatH, top + kbHome - ANTHRO.elbowSeated * S);
+    eye = { x: 0, y: standing ? ANTHRO.eyeStanding * S : seatH + ANTHRO.eyeSeated * S, z: D[1] / 2 + ERGO.eyeBehindEdge };
   } else {
     top = 0;
     seatH = 0.32;
@@ -370,7 +400,7 @@ export function computeRig(s: AppState): Rig | null {
   return {
     host, hd, isDesk, top, seatH, eye, dist, panels, anchor, chained, fov,
     topVsEye: panels.length ? topY - eye.y : 0,
-    idealDesk, idealSeat, hasArm,
+    idealDesk, standing, idealSeat, hasArm,
     mountKind: isDesk ? (hasArm ? 'brazo' : 'base') : 'cockpit',
     wheelZ, speakers, acc, clashes, spkClash,
     standY: top + riserH,

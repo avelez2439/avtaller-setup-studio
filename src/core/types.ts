@@ -150,6 +150,8 @@ export interface Placed {
   coverOpen?: number;
   /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
   flip?: boolean;
+  /** Escritorio: altura del tablero elegida a mano (m); vacío = la ergonómica (elevables) o la de fábrica. */
+  deskH?: number;
   /** Mueble a medida: largo y fondo elegidos (m). */
   size?: [number, number];
   /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */

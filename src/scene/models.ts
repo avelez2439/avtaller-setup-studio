@@ -88,7 +88,7 @@ function deskSteel(d: Product, g: THREE.Group, c: ModelCtx) {
 /** Tablero flotante anclado al muro: faldón trasero con canaleta y ménsulas ocultas, sin patas. */
 function deskFloat(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
-  const H = (d.dims as number[])[2];
+  const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.05;
   const wood = M.oak(c.st, W, c.tone);
   rbox(W, t, D, 0.004, wood, 0, H - t / 2, 0, g);
@@ -106,7 +106,7 @@ function deskFloat(d: Product, g: THREE.Group, c: ModelCtx) {
 /** Tablero sobre dos cajoneras en los extremos (ALEX de IKEA o cajoneras AV Taller). */
 function deskDrawers(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
-  const H = (d.dims as number[])[2];
+  const H = c.deskTop ?? (d.dims as number[])[2];
   const t = d.top ?? 0.04;
   const ikea = d.brand === 'IKEA';
   rbox(W, t, D, 0.004, ikea ? M.walnut(W, c.tone) : M.oak(c.st, W, c.tone), 0, H - t / 2, 0, g);

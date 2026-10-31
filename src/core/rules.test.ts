@@ -7,7 +7,7 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { applyDesign, designOf, designParam, packDesign, unpackDesign, upsertSaved } from './share';
-import { BEZEL, computeRig, ERGO } from './rig';
+import { ANTHRO, BEZEL, computeRig, ERGO, setDeskHeight } from './rig';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './screens';
 import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, coverBox, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
 import { canRotate, duplicateItem, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
@@ -1155,5 +1155,41 @@ describe('copiar y pegar objetos', () => {
     expect(b.wall).toBe(a.wall);
     expect(Math.abs((b.w ?? 0) - (a.w ?? 0))).toBeGreaterThanOrEqual(0.35);
     expect(wallConflicts(s, b, outline).length).toBe(0);
+  });
+});
+
+describe('altura del escritorio a mano', () => {
+  it('un elevable sube dentro del rango de su motor y pasa a trabajo de pie', () => {
+    const s = newState();
+    addItem(s, 'desk-uplift');
+    addItem(s, 'ch-aeron');
+    addItem(s, 'mon-27');
+    const h = s.items[0];
+    setDeskHeight(h, 2);
+    expect(h.deskH).toBeCloseTo(product('desk-uplift').hMax ?? 0, 3);
+    const r = computeRig(s);
+    expect(r?.top).toBeCloseTo(product('desk-uplift').hMax ?? 0, 3);
+    expect(r?.standing).toBe(true);
+    // De pie, el ojo va a la altura de pie de la estatura.
+    expect(r?.eye.y).toBeCloseTo(ANTHRO.eyeStanding * s.stature / 100, 3);
+  });
+  it('a la altura ideal de pie la regla de ergonomía queda en verde', () => {
+    const s = newState();
+    addItem(s, 'desk-uplift');
+    addItem(s, 'ch-aeron');
+    const h = s.items[0];
+    setDeskHeight(h, ANTHRO.elbowStanding * s.stature / 100);
+    expect(rule(s, 'ergo-desk')?.status).toBe('ok');
+  });
+  it('un escritorio a medida AV Taller se fabrica a la altura pedida; uno comercial fijo no cambia', () => {
+    const s = newState();
+    const a = addItem(s, 'desk-avt');
+    setDeskHeight(a, 0.8);
+    expect(computeRig(s)?.top).toBeCloseTo(0.8, 3);
+    const k = { uid: 99, id: 'desk-karlby246', x: 0, z: 0, rot: 0 };
+    setDeskHeight(k, 0.9);
+    expect(k).not.toHaveProperty('deskH');
+    setDeskHeight(a, null);
+    expect(a.deskH).toBeUndefined();
   });
 });

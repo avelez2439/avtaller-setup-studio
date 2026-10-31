@@ -2,7 +2,7 @@ import './styles.css';
 import { addItem, duplicateItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
-import { computeRig } from './core/rig';
+import { computeRig, setDeskHeight } from './core/rig';
 import { CITIES, dayOfYear, hourText, sunOf, sunVector } from './core/sun';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './core/screens';
 import { analyze, budget } from './core/rules';
@@ -237,6 +237,13 @@ const actions: UiActions = {
     if (!it) return;
     it.flip = !it.flip;
     refresh();
+  },
+  setDeskH(uid, h, live) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    setDeskHeight(it, h);
+    // Mientras se arrastra el deslizador, se redibuja sin rehacer la ficha.
+    if (live) refreshKeepCard(); else refresh();
   },
   setSize(uid, w, dp) {
     const it = s.items.find((i) => i.uid === uid);

@@ -529,3 +529,7 @@ img[data-thumb]:not(.ok){background:linear-gradient(90deg,var(--chip-bg),color-m
 .saved li button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}
 .saved li button:hover{color:var(--bad)}
 @media (max-width:900px){.txt{font-size:16px}}
+
+/* Altura del tablero */
+.field.dh label{display:flex;gap:6px;align-items:baseline}
+.field.dh input[type=range]{width:100%;accent-color:var(--fg)}

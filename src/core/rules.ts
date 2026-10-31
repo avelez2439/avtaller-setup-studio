@@ -2,7 +2,7 @@ import { itemProduct, product } from '../data/catalog';
 import { collides, footprint, hostOf, inside, outline } from './layout';
 import { wallConflicts } from './coexist';
 import { deg, onWall, overlap, toWorld, wallFrame } from './geometry';
-import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig';
+import { computeRig, ANTHRO, deskHeightRange, ERGO, panelSize, panelSpan, type Rig } from './rig';
 import { midRt, reverbBands } from './acoustics';
 import { workLux } from './lighting';
 import { n0, n1 } from './format';
@@ -205,12 +205,18 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   if (rig?.isDesk && hd) {
     const S = s.stature / 100;
     // En un escritorio elevable la meta descuenta el alto del teclado: la fila guía va a la altura del codo.
-    const ideal = hd.lift && rig.kbHomeY != null ? rig.idealDesk - (rig.kbHomeY - rig.top) : rig.idealDesk;
+    // De pie, la meta es el codo de pie; sentado, el codo sentado. Con teclado, la fila guía va al codo.
+    const kbOff = rig.kbHomeY != null ? rig.kbHomeY - rig.top : 0;
+    const ideal = rig.standing ? ANTHRO.elbowStanding * S - kbOff : hd.lift && rig.kbHomeY != null ? rig.idealDesk - kbOff : rig.idealDesk;
     const dTop = rig.top - ideal;
-    add('ergo-desk', 'Ergonomía', Math.abs(dTop) <= ERGO.deskTol ? 'ok' : 'warn', 'Altura del tablero', `${cm(rig.top)} cm (ideal ${cm(ideal)})`,
-      Math.abs(dTop) <= ERGO.deskTol ? `Codos a 90° para una estatura de ${s.stature} cm.`
-        : dTop > 0 ? (hd.lift ? `El escritorio no baja de ${cm(rig.top)} cm, ${cm(dTop)} cm sobre lo ideal: sube la silla y usa reposapiés.` : `El tablero queda ${cm(dTop)} cm alto: sube la silla y usa reposapiés, o elige un escritorio elevable.`)
-          : `El tablero queda ${cm(-dTop)} cm bajo para esta estatura.`);
+    const hRange = deskHeightRange(hd);
+    const manualH = rig.host.deskH != null && !!hRange;
+    add('ergo-desk', 'Ergonomía', Math.abs(dTop) <= ERGO.deskTol ? 'ok' : 'warn', rig.standing ? 'Altura del tablero (de pie)' : 'Altura del tablero', `${cm(rig.top)} cm (ideal ${cm(ideal)})`,
+      Math.abs(dTop) <= ERGO.deskTol ? `Codos a 90° ${rig.standing ? 'de pie' : 'sentado'} para una estatura de ${s.stature} cm.`
+        : manualH && (dTop > 0 ? ideal >= (hRange?.[0] ?? 9) : ideal <= (hRange?.[1] ?? 0))
+          ? `El tablero queda ${cm(Math.abs(dTop))} cm ${dTop > 0 ? 'alto' : 'bajo'}: ${dTop > 0 ? 'bájalo' : 'súbelo'} a ${cm(ideal)} cm.`
+          : dTop > 0 ? (hd.lift ? `El escritorio no baja de ${cm(rig.top)} cm, ${cm(dTop)} cm sobre lo ideal: sube la silla y usa reposapiés.` : `El tablero queda ${cm(dTop)} cm alto: sube la silla y usa reposapiés, o elige un escritorio elevable.`)
+            : `El tablero queda ${cm(-dTop)} cm bajo para esta estatura.`);
     if (hd.lift && hd.hMax != null) {
       const stand = ANTHRO.elbowStanding * S;
       add('ergo-stand', 'Ergonomía', hd.hMax >= stand - 0.02 ? 'ok' : 'warn', 'Trabajo de pie', `máx. ${cm(hd.hMax)} cm`,

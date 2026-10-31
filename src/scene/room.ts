@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { AppState, StyleDef } from '../core/types';
 import { finishesOf } from '../data/styles';
-import { box, pbr, plain, repFor, type TexKind } from './materials';
+import { box, glow, pbr, plain, repFor, type TexKind } from './materials';
+import { CEILINGS } from '../data/styles';
+import { PHOT } from './fixtures';
 import { openingsOn, wallPieces, ZOCALO_H, zocaloRuns, type WallRect } from '../core/walls';
 import { onWall, WALLS, wallFrame } from '../core/geometry';
 
@@ -128,6 +130,48 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
       box(a1 - a0, ZOCALO_H, 0.014, skM, 0, ZOCALO_H / 2, 0.007, zg);
       box(a1 - a0, 0.006, 0.006, skM, 0, ZOCALO_H + 0.003, 0.01, zg);
     }
+  }
+
+  // Techo: liso, listones de madera, concreto a la vista o cielo con buña y luz indirecta.
+  // La escena lo muestra solo cuando la cámara está bajo él (vista del usuario, recorrido o muy cerca).
+  const ceil = new THREE.Group();
+  ceil.name = 'ceiling';
+  g.add(ceil);
+  const ck = s.ceiling ?? 'liso';
+  const slab = (m: THREE.Material, y = R.h) => { const b = box(R.w, 0.06, R.l, m, 0, y + 0.03, 0, ceil); b.castShadow = false; return b; };
+  if (ck === 'concreto') slab(pbr('concrete', '#9c9890', { rep: repFor('concrete', R.w, R.l), rough: 1, normal: 0.7 }));
+  else if (ck === 'madera') {
+    slab(plain('#2a2826', { rough: 1 }));
+    // Listones de 9 cm con junta de 1,5 cm, a lo largo del cuarto.
+    const sw = 0.09, gap = 0.015;
+    const n = Math.floor(R.w / (sw + gap));
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(sw, 0.02, R.l - 0.02), pbr('wood', st.wood, { rep: [0.2, R.l / 1.2], rot: Math.PI / 2, rough: 1, normal: 0.6, clearcoat: 0.1 }), n);
+    const m4 = new THREE.Matrix4();
+    const x0 = -((n - 1) * (sw + gap)) / 2;
+    for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + i * (sw + gap), R.h - 0.01, 0); inst.setMatrixAt(i, m4); }
+    inst.receiveShadow = true;
+    ceil.add(inst);
+  } else {
+    const white = plain('#f4f2ec', { rough: 0.9 });
+    if (ck === 'buna') {
+      // Cielo falso 12 cm más bajo, separado 10 cm de los muros; en la buña, la tira de luz.
+      const drop = CEILINGS.buna.drop, gapW = 0.1;
+      slab(white);
+      box(R.w - 2 * gapW, drop, R.l - 2 * gapW, white, 0, R.h - drop / 2, 0, ceil).castShadow = false;
+      const led = glow('#ffd9ad', 2.2);
+      for (const [w, l, x, z] of [[R.w - 2 * gapW, 0.012, 0, -R.l / 2 + gapW + 0.006], [R.w - 2 * gapW, 0.012, 0, R.l / 2 - gapW - 0.006], [0.012, R.l - 2 * gapW, -R.w / 2 + gapW + 0.006, 0], [0.012, R.l - 2 * gapW, R.w / 2 - gapW - 0.006, 0]] as number[][])
+        box(w, 0.01, l, led, x, R.h - 0.015, z, ceil);
+      // Luz rasante sobre los muros, desde la buña.
+      const lmM = CEILINGS.buna.coveLm;
+      for (const side of WALLS) {
+        const fr = wallFrame(R, side);
+        const c = onWall(fr, 0, gapW / 2);
+        const l = new THREE.RectAreaLight(0xffd9ad, ((lmM * fr.len) / (Math.PI * fr.len * 0.05)) * PHOT, fr.len, 0.05);
+        l.position.set(c.x, R.h - drop - 0.01, c.z);
+        l.rotation.x = -Math.PI / 2;
+        ceil.add(l);
+      }
+    } else slab(white);
   }
 
   // Retícula de 50 cm.

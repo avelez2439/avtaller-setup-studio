@@ -220,6 +220,10 @@ const actions: UiActions = {
     delete it.spRr;
     refresh();
   },
+  setCeiling(k) {
+    s.ceiling = k === 'liso' ? undefined : k;
+    refresh();
+  },
   setZocalo(on) {
     s.noZocalo = on ? undefined : true;
     refresh();

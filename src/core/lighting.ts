@@ -1,5 +1,5 @@
 import { product } from '../data/catalog';
-import { FLOORS, finishesOf, styleOf } from '../data/styles';
+import { CEILINGS, FLOORS, finishesOf, styleOf } from '../data/styles';
 import { toWorld } from './geometry';
 import type { Rig } from './rig';
 import type { AppState } from './types';
@@ -12,10 +12,12 @@ export function reflectance(styleKey: string): number {
 }
 
 /** Reflectancia media corregida por el piso elegido (el piso es ≈ 1/4 de la superficie). */
-export function roomReflectance(s: Pick<AppState, 'style' | 'floor' | 'accent'>): number {
+export function roomReflectance(s: Pick<AppState, 'style' | 'floor' | 'accent' | 'ceiling'>): number {
   const st = styleOf(s.style);
   const dFloor = FLOORS[finishesOf(s).floor].rho - FLOORS[st.floor].rho;
-  return Math.min(0.85, Math.max(0.05, reflectance(st.key) + dFloor * 0.25));
+  // El techo es ≈ 1/6 de la superficie; la referencia es un techo liso blanco.
+  const dCeil = CEILINGS[s.ceiling ?? 'liso'].rho - CEILINGS.liso.rho;
+  return Math.min(0.85, Math.max(0.05, reflectance(st.key) + dFloor * 0.25 + dCeil * 0.17));
 }
 
 export interface LightCalc {
@@ -113,6 +115,9 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       }
     }
   }
+  // Luz indirecta del cielo con buña: tira LED en todo el perímetro.
+  const cove = CEILINGS[s.ceiling ?? 'liso'].coveLm * 2 * (R.w + R.l);
+  flux += cove;
   const rho = roomReflectance(s);
   const S = 2 * R.w * R.l + 2 * (R.w + R.l) * R.h;
   const indirect = (flux * rho) / (S * (1 - rho));

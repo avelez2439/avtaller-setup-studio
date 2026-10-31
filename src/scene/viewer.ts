@@ -197,6 +197,9 @@ export class Viewer {
     const mode = this.s.wallView ?? 'corte';
     const out: Record<string, boolean> = { back: c.z < -R.l / 2, front: c.z > R.l / 2, left: c.x < -R.w / 2, right: c.x > R.w / 2 };
     const hidden = new Set<string>();
+    // El techo se ve solo desde abajo (adentro o muy cerca), nunca tapando la vista desde arriba.
+    const ceil = this.roomG.getObjectByName('ceiling');
+    if (ceil) ceil.visible = c.y < R.h - 0.02 || inside;
     for (const wg of this.roomG.children) {
       const w = wg.userData.wall as string | undefined;
       if (!w) continue;

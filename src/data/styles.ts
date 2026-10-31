@@ -1,4 +1,4 @@
-import type { AccentKind, AppState, FloorKind, Placed, Profile, Room, StyleDef } from '../core/types';
+import type { AccentKind, AppState, CeilingKind, FloorKind, Placed, Profile, Room, StyleDef } from '../core/types';
 
 export const STYLES: StyleDef[] = [
   { key: 'roble', name: 'Roble y piedra', wall: '#e7e2d6', accent: 'stone', floor: 'planks', floorC: '#a3896c', wood: '#b08a62', metal: '#2a2928', fabric: '#cfc6b8', led: '#ffd3a0' },
@@ -19,6 +19,17 @@ export const FLOORS: Record<FloorKind, { name: string; color: string; rho: numbe
   travertine: { name: 'Travertino 120 × 60', color: '#d6cab5', rho: 0.5 },
   concrete: { name: 'Concreto pulido', color: '#8f8c86', rho: 0.25 },
   rubber: { name: 'Caucho deportivo', color: '#2a2a28', rho: 0.06 },
+};
+
+/**
+ * Acabados del techo: nombre, reflectancia aproximada, luz indirecta perimetral (lm por metro)
+ * y cuánto baja la cara inferior respecto a la altura del cuarto (m), para colgar las lámparas.
+ */
+export const CEILINGS: Record<CeilingKind, { name: string; rho: number; coveLm: number; drop: number }> = {
+  liso: { name: 'Liso en yeso pintado', rho: 0.8, coveLm: 0, drop: 0 },
+  madera: { name: 'Listones de madera', rho: 0.35, coveLm: 0, drop: 0.02 },
+  concreto: { name: 'Concreto a la vista', rho: 0.3, coveLm: 0, drop: 0 },
+  buna: { name: 'Cielo con buña perimetral y luz indirecta', rho: 0.8, coveLm: 350, drop: 0.12 },
 };
 
 /** Acabados del muro de fondo. */

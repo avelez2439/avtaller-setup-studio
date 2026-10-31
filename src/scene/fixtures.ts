@@ -4,6 +4,7 @@ import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
+import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { pot, pothos } from './flora';
@@ -378,7 +379,8 @@ export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D
   const d = product(it.id);
   const g = group(it.uid, parent);
   g.rotation.y = (it.rot * Math.PI) / 180;
-  const h = s.room.h;
+  // Se apoya en la cara inferior del techo (más baja en el cielo con buña).
+  const h = s.room.h - CEILINGS[s.ceiling ?? 'liso'].drop;
   rbox(0.6, 0.025, 0.6, 0.008, plain('#f2f0ea', { rough: 0.5 }), 0, h - 0.0125, 0, g).castShadow = false;
   box(0.56, 0.002, 0.56, glow('#fff6e8', 4), 0, h - 0.026, 0, g);
   const l = areaLight(0xfff1de, d.lm ?? 3000, 0.56, 0.56);

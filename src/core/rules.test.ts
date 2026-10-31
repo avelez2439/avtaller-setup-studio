@@ -8,7 +8,7 @@ import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, wallPieces, DECO
 import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
-import { deskLampLux, DESK_LAMP_BEAM, workLux } from './lighting';
+import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lighting';
 import { finishesOf, styleOf } from '../data/styles';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
@@ -839,5 +839,18 @@ describe('puertas y ventanas', () => {
     const fr = { x: d.w ?? 0, z: s.room.l / 2 - 0.4 };
     lib.rot = 0; lib.x = fr.x; lib.z = fr.z;
     expect(rule(s, 'door-swing')?.status).toBe('warn');
+  });
+});
+
+describe('techo', () => {
+  it('un techo oscuro baja la reflectancia y el cielo con buña suma luz indirecta', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const base = workLux(s, computeRig(s));
+    const rho0 = roomReflectance(s);
+    s.ceiling = 'madera';
+    expect(roomReflectance(s)).toBeLessThan(rho0);
+    s.ceiling = 'buna';
+    expect(workLux(s, computeRig(s)).indirect).toBeGreaterThan(base.indirect);
   });
 });

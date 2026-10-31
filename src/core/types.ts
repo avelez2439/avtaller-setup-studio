@@ -145,6 +145,9 @@ export interface Placed {
   tone2?: string;
 }
 
+/** Acabados del techo. */
+export type CeilingKind = 'liso' | 'madera' | 'concreto' | 'buna';
+
 /** Muros hacia la cámara: ocultos, cortados a 30 cm o transparentes. */
 export type WallView = 'oculto' | 'corte' | 'transparente';
 
@@ -195,6 +198,8 @@ export interface AppState {
   floorTone?: string;
   accentTone?: string;
   wallTone?: string;
+  /** Acabado del techo; vacío = liso. */
+  ceiling?: CeilingKind;
   /** Cómo se ven los muros que quedan entre la cámara y el espacio. */
   wallView?: WallView;
   /** Parlante seleccionado del par (−1 izquierdo, 1 derecho). */

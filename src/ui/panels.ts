@@ -1,11 +1,11 @@
 import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
-import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
+import { ACCENTS, CEILINGS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
 import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
-import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
+import type { AppState, CeilingKind, FamKey, Metrics, Rule, Tier } from '../core/types';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -53,6 +53,8 @@ export interface UiActions {
   wallToWall(uid: number): void;
   /** Altura del boiserie (m). */
   setBoiserie(uid: number, h: number): void;
+  /** Acabado del techo. */
+  setCeiling(k: CeilingKind): void;
   /** Pone o quita el zócalo de los muros. */
   setZocalo(on: boolean): void;
   /** Tono de piso, muro de fondo o muros laterales. */
@@ -88,6 +90,9 @@ export function renderStyles(s: AppState, a: UiActions) {
   fF.innerHTML = opts(FLOORS, st.floor, s.floor);
   fA.innerHTML = opts(ACCENTS, st.accent, s.accent);
   fF.onchange = () => a.setFinish('floor', fF.value);
+  const fC = $<HTMLSelectElement>('fCeil');
+  fC.innerHTML = Object.entries(CEILINGS).map(([k, v]) => `<option value="${k}"${k === (s.ceiling ?? 'liso') ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
+  fC.onchange = () => a.setCeiling(fC.value as CeilingKind);
   fA.onchange = () => a.setFinish('accent', fA.value);
   // Tonos de piso, muro de fondo y muros laterales
   const floorK = s.floor ?? st.floor;

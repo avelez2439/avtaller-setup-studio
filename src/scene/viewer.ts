@@ -25,7 +25,7 @@ import { buildDims } from './dims';
 import { kelvinToHex, lightHex } from '../core/color';
 import { dayFactor, sunKelvin, sunOf, sunVector } from '../core/sun';
 import { moveChain, setHinge, startChain } from '../core/screens';
-import { box, plain } from './materials';
+import { box, plain, texEvents } from './materials';
 import { dolly, frameDistance, look, lookQuat, orbit, pan, stepTween, type Tween } from './nav';
 
 export type ViewMode = 'iso' | 'plan' | 'eye' | 'walk';
@@ -101,6 +101,13 @@ export class Viewer {
   private liveT = 0;
   private downAt: [number, number] | null = null;
   private dirty = true;
+  /** Mientras los shaders nuevos se compilan en paralelo no se dibuja (el navegador no se congela). */
+  private compiling = false;
+  private compileTk = 0;
+  /** Tope de resolución que baja solo si el equipo no alcanza a dibujar con fluidez. */
+  private prCap = 2;
+  private slow = { ema: 0, n: 0, prev: 0 };
+  private loadingEl: HTMLDivElement;
   private rig: Rig | null = null;
   view: ViewMode = 'iso';
   /** Recorrido: posición, giro (yaw) e inclinación (pitch) de la cabeza; entrada del joystick y del teclado. */
@@ -125,6 +132,10 @@ export class Viewer {
     this.tip.className = 'gtip';
     this.tip.hidden = true;
     el.appendChild(this.tip);
+    this.loadingEl = document.createElement('div');
+    this.loadingEl.className = 'vload';
+    this.loadingEl.innerHTML = '<i></i><span>Preparando la escena…</span>';
+    el.appendChild(this.loadingEl);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -162,6 +173,8 @@ export class Viewer {
     new ResizeObserver(() => this.resize()).observe(el);
     // Las láminas de arte cargan después: al llegar cada imagen, se redibuja.
     artLoaded.addEventListener('load', () => this.redraw());
+    // Las texturas definitivas reemplazan a las livianas del arranque.
+    texEvents.addEventListener('upgrade', () => this.redraw());
     this.bindPointer();
     const loop = () => {
       const now = performance.now();
@@ -180,13 +193,14 @@ export class Viewer {
         if (!this.gesture && now > this.markUntil) this.pivotMark.visible = false;
         this.dirty = true;
       }
-      if (this.dirty) {
+      if (this.dirty && !this.compiling) {
         this.dirty = false;
         // Las matrices del mundo deben estar al día antes de medir la caja de selección.
         this.updateWalls();
         if (this.selHelper) { this.scene.updateMatrixWorld(); this.selHelper.update(); }
         if (this.s.quality === 'alta') this.composer.render();
         else this.renderer.render(this.scene, this.camera);
+        this.watchSpeed(now);
         this.labels.render(this.scene, this.camera);
       }
       requestAnimationFrame(loop);
@@ -292,6 +306,25 @@ export class Viewer {
   redraw() { this.dirty = true; }
 
   /**
+   * Resolución adaptable: si al mover la cámara los cuadros seguidos tardan más de ~45 ms
+   * (menos de 22 por segundo), baja un escalón la resolución interna. Nunca por debajo de 1×.
+   */
+  private watchSpeed(now: number) {
+    const w = this.slow;
+    const dt = now - w.prev;
+    w.prev = now;
+    // Solo cuenta cuando se dibuja cuadro tras cuadro (navegando); una pausa reinicia la medida.
+    if (dt > 250) { w.n = 0; w.ema = 0; return; }
+    w.ema = w.n ? w.ema * 0.9 + dt * 0.1 : dt;
+    w.n++;
+    if (w.n > 40 && w.ema > 45 && this.renderer.getPixelRatio() > 1) {
+      this.prCap = Math.max(1, this.renderer.getPixelRatio() - 0.25);
+      w.n = 0;
+      this.resize();
+    }
+  }
+
+  /**
    * Foto de una vista para el PDF: se dibuja a w × h px sin cotas, selección ni marca de giro
    * (JPEG en data URL) y la cámara vuelve a donde estaba.
    */
@@ -331,7 +364,8 @@ export class Viewer {
     const w = this.el.clientWidth;
     const h = this.el.clientHeight;
     if (!w || !h) return;
-    const pr = Math.min(window.devicePixelRatio || 1, this.s.quality === 'alta' ? 2 : 1.25);
+    // Alta: hasta 1,5× (en pantallas Retina 2× cuadruplica el trabajo del GTAO sin ganancia visible).
+    const pr = Math.min(window.devicePixelRatio || 1, this.s.quality === 'alta' ? 1.5 : 1.25, this.prCap);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(pr);
@@ -510,6 +544,7 @@ export class Viewer {
     const s = this.s;
     this.rig = rig;
     const st = styleOf(s.style);
+    const oldG = [this.roomG, this.itemG];
     this.scene.remove(this.roomG, this.itemG);
     this.roomG = buildRoom(s, st);
     this.itemG = new THREE.Group();
@@ -555,20 +590,83 @@ export class Viewer {
     // La cámara se queda donde el usuario la dejó; solo sale de la vista del usuario si ya no hay escritorio.
     if (this.view === 'eye' && !rig) this.setView('iso');
     if (this.view === 'walk') this.placeWalkCam();
+    this.release(oldG);
     this.dirty = true;
+    // Los materiales nuevos se compilan en paralelo (KHR_parallel_shader_compile) antes de dibujarlos.
+    const tk = ++this.compileTk;
+    this.compiling = true;
+    const done = () => {
+      if (tk !== this.compileTk) return;
+      this.compiling = false;
+      this.dirty = true;
+      this.loadingEl.hidden = true;
+    };
+    this.compileThen(done);
+  }
+
+  /**
+   * Como renderer.compileAsync, pero tolera que un material se libere mientras se espera
+   * (pasa si llegan dos cambios seguidos). Sin la extensión de compilación en paralelo, sigue de una vez.
+   */
+  private compileThen(done: () => void) {
+    const r = this.renderer;
+    let mats: Set<THREE.Material>;
+    try { mats = r.compile(this.scene, this.camera) as unknown as Set<THREE.Material>; } catch { done(); return; }
+    if (!r.extensions.has('KHR_parallel_shader_compile')) { done(); return; }
+    const props = (r as unknown as { properties: { get(m: THREE.Material): { currentProgram?: { isReady(): boolean } } } }).properties;
+    const check = () => {
+      try {
+        mats.forEach((m) => { const pg = props.get(m).currentProgram; if (!pg || pg.isReady()) mats.delete(m); });
+      } catch { mats.clear(); }
+      if (mats.size === 0) done(); else setTimeout(check, 10);
+    };
+    check();
+  }
+
+  /**
+   * Libera la memoria de video de lo que se quitó: geometrías, materiales, texturas y mapas de sombra
+   * que la escena nueva ya no usa. Sin esto cada cambio dejaba el cuarto anterior ocupando la GPU hasta congelarla.
+   */
+  private release(old: THREE.Object3D[]) {
+    const collect = (roots: THREE.Object3D[]) => {
+      const g = new Set<THREE.BufferGeometry>();
+      const m = new Set<THREE.Material>();
+      const t = new Set<THREE.Texture>();
+      const l = new Set<THREE.Light>();
+      roots.forEach((r) => r.traverse((o) => {
+        if ((o as THREE.Light).isLight) l.add(o as THREE.Light);
+        const mesh = o as THREE.Mesh;
+        if (mesh.geometry) g.add(mesh.geometry);
+        const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+        mats.forEach((mt) => {
+          m.add(mt);
+          for (const v of Object.values(mt)) if (v && (v as THREE.Texture).isTexture) t.add(v as THREE.Texture);
+        });
+      }));
+      return { g, m, t, l };
+    };
+    const was = collect(old);
+    const now = collect([this.scene]);
+    was.g.forEach((x) => { if (!now.g.has(x)) x.dispose(); });
+    was.t.forEach((x) => { if (!now.t.has(x)) x.dispose(); });
+    was.m.forEach((x) => { if (!now.m.has(x)) x.dispose(); });
+    // Cada luz con sombra tiene su propio mapa de sombras (una textura de hasta 2048²).
+    was.l.forEach((x) => { if (!now.l.has(x)) x.dispose(); });
   }
 
   updateDims() {
     this.scene.remove(this.dimsG);
     // Las etiquetas CSS2D quedan en el DOM si no se retiran explícitamente.
     this.dimsG.traverse((o) => { if ((o as { element?: HTMLElement }).element) (o as unknown as { element: HTMLElement }).element.remove(); });
+    const oldDims = this.dimsG;
     this.dimsG = this.s.dims && this.view !== 'eye' && this.view !== 'walk' ? buildDims(this.s, this.rig) : new THREE.Group();
     this.scene.add(this.dimsG);
+    this.release([oldDims]);
     this.dirty = true;
   }
 
   updateSelection() {
-    if (this.selHelper) { this.scene.remove(this.selHelper); this.selHelper = null; }
+    if (this.selHelper) { this.scene.remove(this.selHelper); this.selHelper.geometry.dispose(); this.selHelper = null; }
     if (this.s.sel == null && this.s.selSurface) {
       // Superficie elegida: se resalta su volumen.
       const k = this.s.selSurface;

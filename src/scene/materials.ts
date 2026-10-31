@@ -128,25 +128,41 @@ const toCanvas = (data: Uint8ClampedArray, N: number) => {
  * se calculan una sola vez por tipo; cada color nuevo solo vuelve a teñir el mapa de color.
  */
 export function texSet(kind: TexKind, base: string, size = 512): TexSet {
+  return run(texSetGen(kind, base, size));
+}
+
+/** Corre un generador hasta el final, de una vez. */
+function run<T>(g: Generator<void, T>): T {
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Igual que texSet, pero cede el turno cada tantas filas para poder repartir el trabajo en el tiempo. */
+function* texSetGen(kind: TexKind, base: string, size: number): Generator<void, TexSet> {
   const key = `${kind}|${base}|${size}`;
   const hit = texCache.get(key);
   if (hit) return hit;
-  const f = fields(kind, size);
+  const f = yield* fieldsGen(kind, size);
   const N = f.size;
   const hsl = { h: 0, s: 0, l: 0 };
   new THREE.Color(base).getHSL(hsl);
   const tmp = new THREE.Color();
   const rgb = new Uint8ClampedArray(N * N * 4);
-  for (let i = 0; i < N * N; i++) {
-    tmp.setHSL(frac(hsl.h + f.dh[i]), Math.min(1, Math.max(0, hsl.s + f.ds[i])), Math.min(1, Math.max(0, hsl.l + f.dl[i])));
-    rgb[i * 4] = tmp.r * 255; rgb[i * 4 + 1] = tmp.g * 255; rgb[i * 4 + 2] = tmp.b * 255; rgb[i * 4 + 3] = 255;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      tmp.setHSL(frac(hsl.h + f.dh[i]), Math.min(1, Math.max(0, hsl.s + f.ds[i])), Math.min(1, Math.max(0, hsl.l + f.dl[i])));
+      rgb[i * 4] = tmp.r * 255; rgb[i * 4 + 1] = tmp.g * 255; rgb[i * 4 + 2] = tmp.b * 255; rgb[i * 4 + 3] = 255;
+    }
+    if ((y & 63) === 63) yield;
   }
+  const again = texCache.get(key);
+  if (again) return again;
   const set: TexSet = { map: makeTex(toCanvas(rgb, N), true), normalMap: f.normalMap, roughnessMap: f.roughnessMap };
   texCache.set(key, set);
   return set;
 }
 
-function fields(kind: TexKind, size: number): Fields {
+function* fieldsGen(kind: TexKind, size: number): Generator<void, Fields> {
   const fkey = `${kind}|${size}`;
   const hit = fieldCache.get(fkey);
   if (hit) return hit;
@@ -535,6 +551,7 @@ function fields(kind: TexKind, size: number): Fields {
         }
       }
     }
+    if ((y & 15) === 15) yield;
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
@@ -542,6 +559,7 @@ function fields(kind: TexKind, size: number): Fields {
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (x === 0 && (y & 127) === 127) yield;
     const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x - 1, y) - H(x - 1, y + 1)) * strength;
     const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x, y - 1) - H(x + 1, y - 1)) * strength;
     const len = Math.hypot(dx, dy, 1);
@@ -551,6 +569,8 @@ function fields(kind: TexKind, size: number): Fields {
     nrm[i + 2] = (1 / len * 0.5 + 0.5) * 255;
     nrm[i + 3] = 255;
   }
+  const prev = fieldCache.get(fkey);
+  if (prev) return prev;
   const out: Fields = { dl: dlA, ds: dsA, dh: dhA, normalMap: makeTex(toCanvas(nrm, N), false), roughnessMap: makeTex(toCanvas(rough, N), false), size: N };
   fieldCache.set(fkey, out);
   return out;
@@ -576,6 +596,56 @@ export interface MatOpts {
   side?: THREE.Side;
 }
 
+/** Resolución de la primera pasada: rápida de calcular, para que la escena aparezca enseguida. */
+const PREVIEW = 512;
+
+/** Pone las texturas del juego en el material, con sus repeticiones y giro; libera las anteriores. */
+function applyTex(m: THREE.MeshPhysicalMaterial, t: TexSet, o: MatOpts) {
+  const rep = o.rep ?? [1, 1];
+  const clone = (tx: THREE.Texture) => { const c = tx.clone(); c.repeat.set(rep[0], rep[1]); c.rotation = o.rot ?? 0; c.needsUpdate = true; return c; };
+  const old = [m.map, m.normalMap, m.roughnessMap];
+  m.map = clone(t.map);
+  m.normalMap = clone(t.normalMap);
+  m.roughnessMap = clone(t.roughnessMap);
+  old.forEach((x) => x?.dispose());
+}
+
+/**
+ * Mejora progresiva: los materiales que arrancaron con la versión liviana esperan aquí la definitiva.
+ * Se calcula en tajadas cortas (unos 12 ms) entre cuadros, así la interfaz nunca se congela.
+ */
+const upgrades = new Map<string, { m: THREE.MeshPhysicalMaterial; o: MatOpts }[]>();
+let upgrading = false;
+/** Avisa cuando una textura definitiva reemplazó a la liviana (la escena se redibuja). */
+export const texEvents = new EventTarget();
+
+function wantFull(m: THREE.MeshPhysicalMaterial, kind: TexKind, color: string, o: MatOpts) {
+  const key = `${kind}|${color}`;
+  const list = upgrades.get(key);
+  if (list) list.push({ m, o }); else upgrades.set(key, [{ m, o }]);
+  if (!upgrading) { upgrading = true; setTimeout(nextUpgrade, 400); }
+}
+
+function nextUpgrade() {
+  const first = upgrades.keys().next();
+  if (first.done) { upgrading = false; return; }
+  const key = first.value;
+  const [kind, color] = key.split('|') as [TexKind, string];
+  const gen = texSetGen(kind, color, TEX_SIZE[kind] ?? 512);
+  const step = () => {
+    const t0 = performance.now();
+    let r = gen.next();
+    while (!r.done && performance.now() - t0 < 12) r = gen.next();
+    if (!r.done) { setTimeout(step, 0); return; }
+    const list = upgrades.get(key) ?? [];
+    upgrades.delete(key);
+    list.forEach(({ m, o }) => applyTex(m, r.value as TexSet, o));
+    texEvents.dispatchEvent(new Event('upgrade'));
+    setTimeout(nextUpgrade, 16);
+  };
+  step();
+}
+
 /** Material físico con texturas procedurales del tipo indicado. */
 export function pbr(kind: TexKind | 'plain', color: string, o: MatOpts = {}): THREE.MeshPhysicalMaterial {
   const key = JSON.stringify([kind, color, o]);
@@ -593,13 +663,13 @@ export function pbr(kind: TexKind | 'plain', color: string, o: MatOpts = {}): TH
     side: o.side ?? THREE.FrontSide,
   });
   if (kind !== 'plain') {
-    const t = texSet(kind, color, TEX_SIZE[kind] ?? 512);
-    const rep = o.rep ?? [1, 1];
-    const clone = (tx: THREE.Texture) => { const c = tx.clone(); c.repeat.set(rep[0], rep[1]); c.rotation = o.rot ?? 0; c.needsUpdate = true; return c; };
-    m.map = clone(t.map);
-    m.normalMap = clone(t.normalMap);
+    // Primero una versión liviana (si la definitiva aún no existe); la definitiva llega después.
+    const full = TEX_SIZE[kind] ?? 512;
+    const ready = texCache.has(`${kind}|${color}|${full}`);
+    const t = texSet(kind, color, ready ? full : Math.min(full, PREVIEW));
+    applyTex(m, t, o);
     m.normalScale.set(o.normal ?? 1, o.normal ?? 1);
-    m.roughnessMap = clone(t.roughnessMap);
+    if (!ready && full > PREVIEW) wantFull(m, kind, color, o);
   }
   if (o.opacity != null && o.opacity < 1) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; }
   if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; }

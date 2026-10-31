@@ -12,7 +12,8 @@ import { preloadArt } from './art';
 /**
  * Miniaturas del catálogo: cada producto se arma con el mismo modelo 3D de la escena, solo, en
  * un cuarto vacío, y se fotografía en tres cuartos con fondo transparente. Se generan de a una,
- * sin bloquear la interfaz, y quedan guardadas en memoria por producto y estilo.
+ * en los momentos libres del navegador y solo las que están en pantalla; quedan guardadas en el
+ * navegador por versión, producto y estilo, así la siguiente visita las muestra al instante.
  */
 
 const W = 240;
@@ -21,7 +22,6 @@ let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
 const camera = new THREE.PerspectiveCamera(28, W / H, 0.01, 50);
 const cache = new Map<string, string>();
-const waiting = new Map<string, ((url: string) => void)[]>();
 const queue: { id: string; style: string }[] = [];
 let busy = false;
 
@@ -107,47 +107,149 @@ function shoot(id: string, style: string): string {
   camera.lookAt(c);
   r.setClearColor(0x000000, 0);
   r.render(sc, camera);
-  const url = r.domElement.toDataURL('image/png');
+  // WebP pesa y tarda menos que PNG (Safari no lo codifica y devuelve PNG).
+  const url = r.domElement.toDataURL('image/webp', 0.9);
   sc.remove(obj);
   obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
   return url;
 }
 
+/* ------------------------------------------------------------------ *
+ * Cola y memoria persistente                                          *
+ * ------------------------------------------------------------------ */
+
+/** Las miniaturas no arrancan hasta que la escena principal ya se dibujó (ver startThumbs). */
+let started = false;
+/** Pide tiempo libre al navegador; si no hay requestIdleCallback (Safari), espera un poco. */
+const idle = (f: () => void) => {
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(f, { timeout: 400 }); else setTimeout(f, 60);
+};
+
+/** Miniaturas guardadas en el navegador (IndexedDB), marcadas con la versión de la app. */
+const VER = `v${__APP_VERSION__}|`;
+let dbP: Promise<IDBDatabase | null> | null = null;
+function db(): Promise<IDBDatabase | null> {
+  if (!dbP) dbP = new Promise((res) => {
+    try {
+      const r = indexedDB.open('avt-miniaturas', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('t');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+      r.onblocked = () => res(null);
+    } catch { res(null); }
+  });
+  return dbP;
+}
+/** Carga una sola vez todo lo guardado de esta versión; borra lo de versiones anteriores. */
+let loadedP: Promise<void> | null = null;
+function loadSaved(): Promise<void> {
+  if (!loadedP) loadedP = db().then((d) => new Promise<void>((res) => {
+    if (!d) { res(); return; }
+    try {
+      const tx = d.transaction('t', 'readwrite');
+      const st = tx.objectStore('t');
+      const cur = st.openCursor();
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (!c) return;
+        const k = String(c.key);
+        if (k.startsWith(VER)) { if (!cache.has(k.slice(VER.length))) cache.set(k.slice(VER.length), c.value as string); } else c.delete();
+        c.continue();
+      };
+      tx.oncomplete = () => res();
+      tx.onerror = () => res();
+    } catch { res(); }
+  }));
+  return loadedP;
+}
+function save(key: string, url: string) {
+  if (!url) return;
+  db().then((d) => { try { d?.transaction('t', 'readwrite').objectStore('t').put(url, VER + key); } catch { /* sin almacenamiento */ } });
+}
+
+interface Waiter { done: (url: string) => void; alive: () => boolean }
+const waiters = new Map<string, Waiter[]>();
+
 function pump() {
-  if (busy) return;
-  const job = queue.shift();
+  if (busy || !started) return;
+  // Lo último que se pidió va primero (es lo que está en pantalla); lo que ya nadie espera se descarta.
+  let job: { id: string; style: string } | undefined;
+  while ((job = queue.pop())) {
+    const key = `${job.id}|${job.style}`;
+    const ws = (waiters.get(key) ?? []).filter((w) => w.alive());
+    if (ws.length) { waiters.set(key, ws); break; }
+    waiters.delete(key);
+  }
   if (!job) return;
   busy = true;
-  const key = `${job.id}|${job.style}`;
-  // Una por cuadro: la interfaz sigue respondiendo mientras se generan. Los cuadros esperan sus láminas.
-  const ready = product(job.id).style === 'poster' || product(job.id).kind === 'monitor' ? preloadArt() : Promise.resolve();
-  ready.then(() => setTimeout(() => {
+  const j = job;
+  const key = `${j.id}|${j.style}`;
+  // Los cuadros esperan sus láminas.
+  const ready = product(j.id).style === 'poster' || product(j.id).kind === 'monitor' ? preloadArt() : Promise.resolve();
+  // Una miniatura por momento libre: la escena y la interfaz siguen respondiendo.
+  ready.then(() => idle(() => {
     let url = '';
-    try { url = shoot(job.id, job.style); } catch { url = ''; }
+    try { url = shoot(j.id, j.style); } catch { url = ''; }
     cache.set(key, url);
-    (waiting.get(key) ?? []).forEach((f) => f(url));
-    waiting.delete(key);
+    save(key, url);
+    (waiters.get(key) ?? []).forEach((w) => w.done(url));
+    waiters.delete(key);
     busy = false;
+    setTimeout(pump, 30);
+  }));
+}
+
+/** Arranca la generación de miniaturas (después del primer cuadro de la escena). */
+export function startThumbs(): void {
+  if (started) return;
+  loadSaved().then(() => {
+    started = true;
+    // Lo que ya estaba guardado se entrega de una vez.
+    for (const [key, ws] of [...waiters]) {
+      const hit = cache.get(key);
+      if (hit != null) { ws.forEach((w) => w.done(hit)); waiters.delete(key); }
+    }
     pump();
-  }, 0));
+  });
 }
 
 /** Miniatura del producto (data URL); la llama cuando está lista. Vacía si no se pudo dibujar. */
-export function thumb(id: string, style: string, done: (url: string) => void): void {
+export function thumb(id: string, style: string, done: (url: string) => void, alive: () => boolean = () => true): void {
   const key = `${id}|${style}`;
   const hit = cache.get(key);
   if (hit != null) { done(hit); return; }
-  const w = waiting.get(key);
-  if (w) { w.push(done); return; }
-  waiting.set(key, [done]);
+  const w = waiters.get(key);
+  if (w) w.push({ done, alive }); else waiters.set(key, [{ done, alive }]);
   queue.push({ id, style });
   pump();
 }
 
-/** Llena las imágenes con data-thumb dentro de un contenedor, en el orden en que aparecen. */
+/** Solo se generan las miniaturas que entran en pantalla. */
+let io: IntersectionObserver | null = null;
+const pending = new WeakMap<HTMLImageElement, string>();
+function observe(img: HTMLImageElement, style: string) {
+  if (typeof IntersectionObserver === 'undefined') { request(img, style); return; }
+  if (!io) io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const im = e.target as HTMLImageElement;
+    io?.unobserve(im);
+    const st = pending.get(im);
+    if (st != null) request(im, st);
+  }), { rootMargin: '120px' });
+  pending.set(img, style);
+  io.observe(img);
+}
+function request(img: HTMLImageElement, style: string) {
+  const id = img.dataset.thumb as string;
+  thumb(id, style, (url) => { if (url) { img.src = url; img.classList.add('ok'); } }, () => img.isConnected);
+}
+
+/** Llena las imágenes con data-thumb dentro de un contenedor (las que ya están guardadas, al instante). */
 export function fillThumbs(el: HTMLElement, style: string): void {
   el.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
-    const id = img.dataset.thumb as string;
-    thumb(id, style, (url) => { if (url) { img.src = url; img.classList.add('ok'); } });
+    const hit = cache.get(`${img.dataset.thumb}|${style}`);
+    if (hit) { img.src = hit; img.classList.add('ok'); return; }
+    observe(img, style);
   });
 }

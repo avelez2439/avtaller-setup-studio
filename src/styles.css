@@ -550,3 +550,10 @@ img[data-thumb]:not(.ok){background:linear-gradient(90deg,var(--chip-bg),color-m
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--raise);border-radius:999px;padding:3px 4px 3px 10px;font-size:12px}
 .chip button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;line-height:1;padding:0 4px}
 .row.wrap{flex-wrap:wrap}
+/* Aviso de carga de la escena (mientras se preparan los shaders la primera vez). */
+.vload{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:12px;
+  background:var(--stage);color:var(--fg);font-family:var(--f-head);font-weight:600;font-size:14px;pointer-events:none}
+.vload[hidden]{display:none}
+.vload i{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--orange);animation:vspin .8s linear infinite}
+@keyframes vspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.vload i{animation:none}}

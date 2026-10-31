@@ -14,7 +14,7 @@ export const WOOD: Tone[] = [
 /** Colores de la cajonera ALEX en IKEA Colombia. */
 export const ALEX: Tone[] = [
   { name: 'Blanco', c: '#f1efea' },
-  { name: 'Gris oscuro', c: '#5b5c5c' },
+  { name: 'Gris oscuro', c: '#45474a' },
   { name: 'Negro', c: '#2a2a2a' },
   { name: 'Efecto roble', c: '#d6c19c' },
 ];
@@ -58,6 +58,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'panel' && d.style === 'hex') return [{ key: 'tone', label: 'Color', list: FELT }, { key: 'tone2', label: 'Hexágonos de acento', list: FELT }];
   if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
+  if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
   if (d.style === 'alex') return [{ key: 'tone', label: 'Color', list: ALEX }];
   if (d.kind === 'deskmat') return [{ key: 'tone', label: 'Color', list: FELT }];
   // Piezas AV Taller en madera

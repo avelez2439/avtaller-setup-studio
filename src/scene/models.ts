@@ -265,18 +265,31 @@ function chair(d: Product, g: THREE.Group, c: ModelCtx) {
 
 /* ------------------------------ Almacenamiento ------------------------------ */
 /**
- * ALEX: cuerpo con los cajones embutidos entre los costados, dos cajones bajos arriba y tres altos
- * abajo, agarradera calada en curva al centro de cada frente y patas negras pequeñas.
+ * ALEX: cuerpo con los cajones embutidos entre los costados y agarradera calada en curva al centro
+ * de cada frente. La de 36 × 70 lleva dos cajones bajos arriba y tres altos sobre patas negras; la
+ * de ruedas (67 × 66), seis cajones iguales sobre cuatro ruedas.
  */
 function alex(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp, H] = d.dims as number[];
-  const col = c.tone ?? '#f1efea';
+  const wheels = d.id === 'alex-ruedas';
+  const col = c.tone ?? (wheels ? '#d6c19c' : '#f1efea');
   const oak = col === '#d6c19c';
   const body = oak ? pbr('wood', col, { rep: [0.6, 0.6], rough: 1, normal: 0.3 }) : plain(col, { rough: 0.45 });
   const t = 0.016;
-  const foot = 0.012;
-  // Patas: cuatro deslizadores negros.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(0.012, 0.012, foot, plain('#141414', { rough: 0.7 }), sx * (W / 2 - 0.03), foot / 2, sz * (Dp / 2 - 0.04), g, 16);
+  const foot = wheels ? 0.058 : 0.012;
+  const black = plain('#141414', { rough: 0.6 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (W / 2 - 0.045);
+    const z = sz * (Dp / 2 - 0.05);
+    if (!wheels) { cyl(0.012, 0.012, foot, black, x, foot / 2, z, g, 16); continue; }
+    // Rueda giratoria: placa, horquilla y rueda doble.
+    cyl(0.022, 0.022, 0.006, black, x, foot - 0.003, z, g, 20);
+    box(0.03, 0.02, 0.012, black, x, foot - 0.016, z + 0.008, g);
+    for (const dx of [-0.009, 0.009]) {
+      const w = cyl(0.021, 0.021, 0.014, plain('#1b1b1b', { rough: 0.5 }), x + dx, 0.021, z + 0.016, g, 24);
+      w.rotation.z = Math.PI / 2;
+    }
+  }
   const y0 = foot;
   const ch = H - foot;
   rbox(W, t, Dp, 0.002, body, 0, y0 + ch - t / 2, 0, g);
@@ -284,8 +297,8 @@ function alex(d: Product, g: THREE.Group, c: ModelCtx) {
   for (const sx of [-1, 1]) rbox(t, ch, Dp, 0.002, body, sx * (W / 2 - t / 2), y0 + ch / 2, 0, g);
   // Fondo oscuro entre los frentes (se ve por las juntas y los calados).
   box(W - 2 * t, ch - 2 * t, 0.004, plain('#1a1a1a', { rough: 1 }), 0, y0 + ch / 2, Dp / 2 - 0.03, g);
-  // Cajones de abajo hacia arriba: tres altos (1,4) y dos bajos (1) arriba.
-  const ratios = [1.4, 1.4, 1.4, 1, 1];
+  // Cajones de abajo hacia arriba: en la de 36 × 70, tres altos (1,4) y dos bajos (1); con ruedas, seis iguales.
+  const ratios = wheels ? [1, 1, 1, 1, 1, 1] : [1.4, 1.4, 1.4, 1, 1];
   const inner = ch - 2 * t;
   const gap = 0.003;
   const unit = (inner - gap * (ratios.length + 1)) / ratios.reduce((a, b) => a + b, 0);
@@ -296,7 +309,7 @@ function alex(d: Product, g: THREE.Group, c: ModelCtx) {
     const fw = W - 2 * t - 2 * gap;
     rbox(fw, fh, 0.016, 0.0015, body, 0, y + fh / 2, Dp / 2 - 0.009, g);
     // Calado curvo al borde superior: recto arriba y en arco abajo.
-    const hw = 0.085;
+    const hw = wheels ? 0.11 : 0.085;
     const sh = new THREE.Shape();
     sh.moveTo(-hw, 0);
     sh.lineTo(hw, 0);

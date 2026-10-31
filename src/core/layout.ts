@@ -229,7 +229,7 @@ export function loadPreset(s: AppState, p: Profile): void {
   const P = PRESETS[p];
   s.profile = p;
   s.style = P.style;
-  s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = undefined;
+  s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = s.walls = s.ceiling = s.ceilingTone = s.selSurface = undefined;
   s.room = { ...P.room };
   s.items = [];
   s.sel = null;

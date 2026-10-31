@@ -162,7 +162,7 @@ export interface Room { w: number; l: number; h: number }
 /** Acabados de piso disponibles. */
 export type FloorKind = 'planks' | 'chevron' | 'microcement' | 'travertine' | 'concrete' | 'rubber';
 /** Acabados del muro de fondo (acento). `plain` = mismo pañete pintado de los demás muros. */
-export type AccentKind = 'plain' | 'stone' | 'brick' | 'panel' | 'slats' | 'limewash' | 'travertine' | 'microcement';
+export type AccentKind = 'plain' | 'stone' | 'ledge' | 'brick' | 'formwork' | 'panel' | 'slats' | 'limewash' | 'travertine' | 'microcement';
 
 export interface StyleDef {
   key: string;
@@ -203,6 +203,12 @@ export interface AppState {
   floorTone?: string;
   accentTone?: string;
   wallTone?: string;
+  /** Acabado de cada muro (el de fondo usa accent / accentTone); vacío = pañete con la pintura de muros. */
+  walls?: Partial<Record<Wall, { kind?: AccentKind; tone?: string }>>;
+  /** Color del techo (pintura o madera); vacío = el de referencia. */
+  ceilingTone?: string;
+  /** Superficie elegida para cambiar su acabado (piso, techo o un muro). */
+  selSurface?: 'floor' | 'ceiling' | Wall;
   /** Acabado del techo; vacío = liso. */
   ceiling?: CeilingKind;
   /** Cómo se ven los muros que quedan entre la cámara y el espacio. */

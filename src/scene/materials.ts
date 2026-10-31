@@ -41,7 +41,7 @@ export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnes
 
 export type TexKind =
   | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
-  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet';
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork';
 
 /**
  * Tamaño real (m) que cubre una repetición de la textura en u y v.
@@ -53,15 +53,17 @@ export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
   microcement: [2, 2],
   travertine: [2.4, 1.2], // placas de 120 × 60 cm
   limewash: [3, 3],
-  stone: [2.4, 1.6],
-  brick: [2.1, 1.05],
+  stone: [2.4, 1.2], // caliza en sillares: hiladas de 30 cm, piezas de 40 a 80 cm
+  ledge: [1.2, 0.6], // piedra laja: tiras de 4 a 9 cm de alto
+  formwork: [2.4, 1.2], // concreto a la vista: tableros de 120 × 60 cm con pasadores
+  brick: [2.04, 1.04], // ladrillo tolete 24,5 × 5,5 cm con junta de 1 cm
   concrete: [2, 2],
   plaster: [2, 2],
   rubber: [1, 1],
 };
 
 /** Resolución por tipo: más texeles donde la cámara se acerca (pisos y cubiertas). */
-const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 768, stone: 768 };
+const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 1024, stone: 1024, ledge: 1024, formwork: 1024, brick: 1024 };
 
 export const repFor = (kind: TexKind, w: number, h: number): [number, number] => {
   const m = TEX_M[kind] ?? [1, 1];
@@ -173,6 +175,32 @@ function fields(kind: TexKind, size: number): Fields {
     }
   }
 
+  // Sillares: 3 a 5 piezas por hilada; laja: hiladas de alto variable y tiras de largo variable.
+  const stoneCuts: number[][] = [];
+  if (kind === 'stone') for (let r = 0; r < 4; r++) {
+    const k = 3 + Math.floor(hash(r, 1, 141) * 3);
+    const off = hash(r, 2, 143);
+    const cs: number[] = [];
+    for (let j = 0; j < k; j++) cs.push(frac(off + j / k + (hash(r, j, 147) - 0.5) * 0.5 / k));
+    stoneCuts.push(cs.sort((a, b) => a - b));
+  }
+  const ledgeRows: number[] = [];
+  const ledgeCuts: number[][] = [];
+  if (kind === 'ledge') {
+    // Alturas de 4 a 9 cm que suman exactamente el alto del módulo (para que repita sin costura).
+    const hs: number[] = [];
+    let tot = 0;
+    for (let r = 0; tot < SV - 0.03; r++) { const h = 0.03 + Math.pow(hash(r, 0, 151), 1.5) * 0.07; hs.push(h); tot += h; }
+    let acc = 0;
+    for (const h of hs) { ledgeRows.push(acc / tot); acc += h; }
+    hs.forEach((_, r) => {
+      const cs: number[] = [];
+      let x = hash(r, 1, 153);
+      while (cs.length < 12) { cs.push(frac(x)); x += (0.12 + hash(r, cs.length, 155) * 0.43) / SU; if (x - hash(r, 1, 153) > 1 - 0.1 / SU) break; }
+      ledgeCuts.push(cs.sort((a, b) => a - b));
+    });
+  }
+
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const u = x / N;
@@ -258,27 +286,81 @@ function fields(kind: TexKind, size: number): Fields {
           break;
         }
         case 'stone': {
-          // Sillares con juntas irregulares y cara almohadillada.
+          // Caliza en sillares: hiladas de 30 cm, piezas de 40 a 80 cm, cara plana aserrada con
+          // grano fino, bisel de 3 mm y junta rehundida de 5 mm en mortero del mismo tono.
           const rows = 4;
-          const jit = (fbm(u, v, 12, 12, 3, 6) - 0.5) * 0.06;
-          const vv = v + jit * 0.25;
-          const r = ((Math.floor(vv * rows) % rows) + rows) % rows;
-          const cpr = 3;
-          const bu = frac(u + jit * 0.2 + (r % 2) * 0.5 / cpr + hash(r, 0, 33) * 0.1) * cpr;
-          const bi = Math.floor(bu);
-          const lu = bu - bi;
-          const lv = frac(vv * rows);
-          const d = Math.min(Math.min(lu, 1 - lu) * (SU / cpr), Math.min(lv, 1 - lv) * (SV / rows));
-          const joint = d < 0.006;
-          const n = fbm(u, v, 24, 24, 5, 6);
-          const fine = fbm(u, v, 128, 128, 2, 8);
-          const id = r * 5 + bi;
-          const tone = (hash(id, 0, 31) - 0.5) * 0.09;
-          if (joint) put(i, -0.14 + n * 0.05, 0.95, 0, -0.05);
+          const r = Math.floor(v * rows);
+          const cs = stoneCuts[r];
+          let j = cs.findIndex((c) => c > u) - 1;
+          if (j < 0) j = cs.length - 1;
+          const start = cs[j];
+          const end = j + 1 < cs.length ? cs[j + 1] : cs[0] + 1;
+          const uu = u < start ? u + 1 : u;
+          const lenM = (end - start) * SU;
+          const a = (uu - start) / (end - start);
+          const lv = v * rows - r;
+          const d = Math.min(Math.min(a, 1 - a) * lenM, Math.min(lv, 1 - lv) * (SV / rows));
+          const id = r * 11 + j;
+          const n = fbm(u, v, 6, 3, 4, 6 + (id % 5));
+          const grain = fbm(u, v, 220, 110, 2, 8);
+          const speck = fbm(u, v, 300, 150, 1, 9) > 0.8 ? 1 : 0;
+          const tone = (hash(id, 0, 31) - 0.5) * 0.07;
+          if (d < 0.0025) put(i, 0.03 + (n - 0.5) * 0.03, 0.95, 0.05, -0.06);
           else {
-            const pillow = smooth(0.006, 0.05, d);
-            put(i, tone + (n - 0.5) * 0.12 + (fine - 0.5) * 0.04, 0.7 + n * 0.2, pillow * 0.55 + n * 0.35 + fine * 0.1, (hash(id, 1, 31) - 0.5) * 0.06, (hash(id, 2, 31) - 0.5) * 0.02);
+            const bev = 1 - smooth(0.0025, 0.0055, d);
+            put(i, tone + (n - 0.5) * 0.05 + (grain - 0.5) * 0.03 - speck * 0.05 - bev * 0.05, 0.82 + (grain - 0.5) * 0.1, 0.62 + (n - 0.5) * 0.06 + (grain - 0.5) * 0.04 - bev * 0.35, (hash(id, 1, 31) - 0.5) * 0.04, (hash(id, 2, 31) - 0.5) * 0.012);
           }
+          break;
+        }
+        case 'ledge': {
+          // Piedra laja: tiras apiladas de 4 a 9 cm, de 15 a 45 cm de largo, cada una a su
+          // profundidad, cara partida y tonos que van del gris al ocre; sombra honda entre tiras.
+          let y0 = 0;
+          let r = 0;
+          while (r < ledgeRows.length - 1 && v > ledgeRows[r + 1]) r++;
+          y0 = ledgeRows[r];
+          const y1 = ledgeRows[r + 1] ?? 1;
+          const cs = ledgeCuts[r];
+          let j = cs.findIndex((c) => c > u) - 1;
+          if (j < 0) j = cs.length - 1;
+          const start = cs[j];
+          const end = j + 1 < cs.length ? cs[j + 1] : cs[0] + 1;
+          const uu = u < start ? u + 1 : u;
+          const a = (uu - start) / (end - start);
+          const lv = (v - y0) / (y1 - y0);
+          const ragged = (fbm(u, v, 40, 20, 3, 91) - 0.5) * 0.004;
+          const d = Math.min(Math.min(a, 1 - a) * (end - start) * SU, Math.min(lv, 1 - lv) * (y1 - y0) * SV) + ragged;
+          const id = r * 13 + j;
+          const split = fbm(u, v, 60, 30, 4, 93 + (id % 7));
+          const depth = 0.35 + hash(id, 0, 95) * 0.6;
+          const tint = hash(id, 1, 95);
+          if (d < 0.004) put(i, -0.3, 1, 0.0, -0.1);
+          else {
+            const edge = smooth(0.004, 0.012, d);
+            // Tonos de la piedra natural: grises y arenas poco saturados, algunas piezas óxido.
+            put(i, (tint - 0.5) * 0.14 + (split - 0.5) * 0.1 - (1 - edge) * 0.08, 0.9, depth * edge + (split - 0.5) * 0.22, -0.06 + (tint > 0.85 ? 0.08 : (tint - 0.5) * 0.04), tint > 0.85 ? -0.02 : 0);
+          }
+          break;
+        }
+        case 'formwork': {
+          // Concreto a la vista: tableros de 120 × 60 cm con juntas finas, pasadores (huecos de
+          // 2,5 cm), nubes de fraguado y pequeños poros.
+          const pu2 = u * 2, pv2 = v * 2;
+          const bu = frac(pu2), bv = frac(pv2);
+          const dSeam = Math.min(Math.min(bu, 1 - bu) * (SU / 2), Math.min(bv, 1 - bv) * (SV / 2));
+          const seam = dSeam < 0.0015;
+          // Pasadores: 2 × 2 por tablero, a 30 cm de los bordes cortos y 15 cm de los largos.
+          const tx = Math.min(Math.abs(bu * 1.2 - 0.3), Math.abs(bu * 1.2 - 0.9));
+          const ty = Math.min(Math.abs(bv * 0.6 - 0.15), Math.abs(bv * 0.6 - 0.45));
+          const tie = Math.hypot(tx, ty);
+          const cloud = fbm(u, v, 4, 2, 5, 101);
+          const board = (hash(Math.floor(pu2), Math.floor(pv2), 103) - 0.5) * 0.05;
+          // Poros escasos y finos; textura de la madera del tablero muy suave.
+          const pores = fbm(u, v, 320, 160, 1, 105) > 0.9 ? 1 : 0;
+          const grainB = fbm(u, v, 3, 60, 2, 107);
+          if (tie < 0.0125) put(i, -0.2 + tie * 4, 0.9, 0.1 + tie * 8);
+          else if (seam) put(i, -0.04, 0.85, 0.42);
+          else put(i, board + (cloud - 0.5) * 0.09 + (grainB - 0.5) * 0.015 - pores * 0.04, 0.8 + (cloud - 0.5) * 0.12, 0.5 + (cloud - 0.5) * 0.05 + (grainB - 0.5) * 0.02 - pores * 0.08, -0.03);
           break;
         }
         case 'travertine': {
@@ -366,7 +448,7 @@ function fields(kind: TexKind, size: number): Fields {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 6, stone: 5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

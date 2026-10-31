@@ -1,4 +1,4 @@
-import type { AccentKind, AppState, CeilingKind, FloorKind, Placed, Profile, Room, StyleDef } from '../core/types';
+import type { AccentKind, AppState, CeilingKind, FloorKind, Placed, Profile, Room, StyleDef, Wall } from '../core/types';
 
 export const STYLES: StyleDef[] = [
   { key: 'roble', name: 'Roble y piedra', wall: '#e7e2d6', accent: 'stone', floor: 'planks', floorC: '#a3896c', wood: '#b08a62', metal: '#2a2928', fabric: '#cfc6b8', led: '#ffd3a0' },
@@ -35,7 +35,9 @@ export const CEILINGS: Record<CeilingKind, { name: string; rho: number; coveLm: 
 /** Acabados del muro de fondo. */
 export const ACCENTS: Record<AccentKind, { name: string; color: string }> = {
   plain: { name: 'Pañete pintado', color: '' },
-  stone: { name: 'Piedra en sillares', color: '#a7a196' },
+  stone: { name: 'Caliza en sillares', color: '#cfc6b4' },
+  ledge: { name: 'Piedra laja apilada', color: '#8f8879' },
+  formwork: { name: 'Concreto a la vista con tableros', color: '#a39f98' },
   brick: { name: 'Ladrillo a la vista', color: '#9a5841' },
   panel: { name: 'Panel ranurado oscuro', color: '#3a3633' },
   slats: { name: 'Listones de roble sobre fieltro', color: '#b08a62' },
@@ -59,6 +61,15 @@ export function finishesOf(s: Pick<AppState, 'style' | 'floor' | 'accent' | 'flo
     accentC: s.accentTone ?? (accent === 'plain' ? wallC : ACCENTS[accent].color),
     wallC,
   };
+}
+
+/** Acabado y color de un muro: el de fondo con el acento del estilo; los demás, pañete pintado. */
+export function wallFinish(s: Pick<AppState, 'style' | 'floor' | 'accent' | 'floorTone' | 'accentTone' | 'wallTone' | 'walls'>, w: Wall): { kind: AccentKind; color: string } {
+  const f = finishesOf(s);
+  if (w === 'back') return { kind: f.accent, color: f.accentC };
+  const o = s.walls?.[w];
+  const kind = o?.kind ?? 'plain';
+  return { kind, color: o?.tone ?? (kind === 'plain' ? f.wallC : ACCENTS[kind].color) };
 }
 
 export function styleOf(key: string): StyleDef {

@@ -31,6 +31,8 @@ export const buzz = (ms = 10) => { try { navigator.vibrate?.(ms); } catch { /* s
 
 export interface ViewerEvents {
   select(uid: number | null): void;
+  /** Se tocó una superficie del cuarto (piso, techo o muro) o el vacío (null). */
+  surface(key: 'floor' | 'ceiling' | 'back' | 'left' | 'right' | 'front' | null): void;
   moved(): void;
   /** Durante un arrastre que cambia la geometría (muros, escritorio): redibujar sin cerrar la edición. */
   live(): void;
@@ -469,10 +471,24 @@ export class Viewer {
 
   updateSelection() {
     if (this.selHelper) { this.scene.remove(this.selHelper); this.selHelper = null; }
+    if (this.s.sel == null && this.s.selSurface) {
+      // Superficie elegida: se resalta su volumen.
+      const k = this.s.selSurface;
+      let target: THREE.Object3D | undefined;
+      this.roomG.traverse((o) => { if (!target && (o.userData.surface === k || o.userData.wall === k)) target = o.userData.wall ? o.getObjectByName('full') : o; });
+      if (target) {
+        target.updateWorldMatrix(true, true);
+        this.selHelper = new THREE.BoxHelper(target, 0xd97757);
+        (this.selHelper.material as THREE.LineBasicMaterial).depthTest = false;
+        this.selHelper.renderOrder = 9;
+        this.scene.add(this.selHelper);
+      }
+    }
     if (this.s.sel != null) {
       let target: THREE.Object3D | null = null;
       this.itemG.traverse((o) => { if (!target && o.userData.uid === this.s.sel) target = o; });
       // De un par de parlantes se resalta solo el elegido.
+      if (target) (target as THREE.Object3D).traverse((o) => { if (o.userData.panel != null && o.userData.panel === this.s.selPanel) target = o; });
       if (target) (target as THREE.Object3D).traverse((o) => { if (o.userData.side && o.userData.side === (this.s.selSide ?? -1)) target = o; });
       if (target) {
         (target as THREE.Object3D).updateWorldMatrix(true, true);
@@ -820,6 +836,18 @@ export class Viewer {
     return null;
   }
 
+  /** Superficie del cuarto bajo el puntero (piso, techo o muro visible), para cambiar su acabado. */
+  private pickSurface(): 'floor' | 'ceiling' | 'back' | 'left' | 'right' | 'front' | null {
+    for (const h of this.ray.intersectObject(this.roomG, true)) {
+      if (!shown(h.object)) continue;
+      for (let o: THREE.Object3D | null = h.object; o; o = o.parent) {
+        if (o.userData.surface) return o.userData.surface;
+        if (o.userData.wall) return o.userData.wall;
+      }
+    }
+    return null;
+  }
+
   private topGroup(uid: number): THREE.Object3D | undefined {
     return this.itemG.children.find((c) => c.userData.uid === uid);
   }
@@ -1009,7 +1037,7 @@ export class Viewer {
       const wasDrag = endDrag();
       if (!wasDrag && this.downAt && Math.hypot(e.clientX - this.downAt[0], e.clientY - this.downAt[1]) < 4) {
         this.setPtr(e);
-        if (this.pick() == null && this.s.sel != null) this.ev.select(null);
+        if (this.pick() == null) this.ev.surface(this.pickSurface());
       }
       this.downAt = null;
     });
@@ -1079,7 +1107,8 @@ export class Viewer {
     const now = performance.now();
     const dbl = now - this.lastTap.t < 320 && Math.hypot(e.clientX - this.lastTap.x, e.clientY - this.lastTap.y) < 30;
     this.lastTap = { t: now, x: e.clientX, y: e.clientY };
-    if (uid !== this.s.sel) { this.ev.select(uid); if (uid != null) buzz(); }
+    if (uid == null) this.ev.surface(this.pickSurface());
+    else if (uid !== this.s.sel) { this.ev.select(uid); buzz(); }
     if (dbl && uid != null) this.focus(uid);
   }
 }

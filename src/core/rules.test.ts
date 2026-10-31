@@ -10,7 +10,7 @@ import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wal
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lighting';
-import { finishesOf, styleOf } from '../data/styles';
+import { finishesOf, styleOf, wallFinish } from '../data/styles';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
 
@@ -915,5 +915,24 @@ describe('pantallas con imán y bisagras', () => {
     startChain(s);
     resetChain(s);
     expect(computeRig(s)!.chained).toBe(false);
+  });
+});
+
+describe('acabados por superficie', () => {
+  it('cada muro tiene su acabado; por defecto el de fondo lleva el acento del estilo y los demás pañete', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    expect(wallFinish(s, 'back').kind).toBe(styleOf(s.style).accent);
+    expect(wallFinish(s, 'right').kind).toBe('plain');
+    s.walls = { right: { kind: 'ledge' } };
+    expect(wallFinish(s, 'right').kind).toBe('ledge');
+    expect(wallFinish(s, 'left').kind).toBe('plain');
+  });
+  it('la acústica suma la absorción de cada muro con su acabado', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    const rt0 = reverb(s);
+    s.walls = { left: { kind: 'slats' }, right: { kind: 'slats' } };
+    expect(reverb(s)).toBeLessThan(rt0);
   });
 });

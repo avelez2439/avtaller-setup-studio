@@ -9,7 +9,7 @@ import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
 import { wallFrame } from './core/geometry';
 import { product } from './data/catalog';
-import { PROFILE_NAMES } from './data/styles';
+import { PROFILE_NAMES, wallFinish } from './data/styles';
 import type { AppState, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import {
@@ -228,6 +228,29 @@ const actions: UiActions = {
     delete it.spRr;
     refresh();
   },
+  setSurface(k, kind, tone) {
+    // Un acabado nuevo vuelve a su tono de referencia; un tono vacío también.
+    const tn = tone || undefined;
+    if (k === 'floor') {
+      if (kind) { s.floor = kind as AppState['floor']; s.floorTone = undefined; } else s.floorTone = tn;
+    } else if (k === 'ceiling') {
+      if (kind) { s.ceiling = kind === 'liso' ? undefined : (kind as AppState['ceiling']); s.ceilingTone = undefined; } else s.ceilingTone = tn;
+    } else if (k === 'back') {
+      if (kind) { s.accent = kind as AppState['accent']; s.accentTone = undefined; } else s.accentTone = tn;
+    } else {
+      const o = { ...(s.walls?.[k] ?? {}) };
+      if (kind) { o.kind = kind as NonNullable<AppState['accent']>; delete o.tone; } else o.tone = tn;
+      s.walls = { ...(s.walls ?? {}), [k]: o };
+    }
+    refresh();
+  },
+  surfaceToAll(w) {
+    const f = wallFinish(s, w);
+    const tone = w === 'back' ? s.accentTone : s.walls?.[w]?.tone;
+    s.accent = f.kind; s.accentTone = tone;
+    s.walls = { left: { kind: f.kind, tone }, right: { kind: f.kind, tone }, front: { kind: f.kind, tone } };
+    refresh();
+  },
   setCeiling(k) {
     s.ceiling = k === 'liso' ? undefined : k;
     refresh();
@@ -272,7 +295,7 @@ const actions: UiActions = {
     setPosition(s, it, fromLeft + f.hw, fromBack + f.hd);
     refresh();
   },
-  setStyle(key) { s.style = key; s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = undefined; refresh(); },
+  setStyle(key) { s.style = key; s.floor = s.accent = s.floorTone = s.accentTone = s.wallTone = s.walls = s.ceilingTone = undefined; refresh(); },
   setFinish(part, value) {
     // Al cambiar el tipo de acabado, vuelve al tono de referencia de ese acabado.
     if (part === 'floor') { s.floor = (value || undefined) as AppState['floor']; s.floorTone = undefined; }
@@ -313,7 +336,13 @@ function pinDeskAcc(it: AppState['items'][number]) {
 const viewer = new Viewer($('view'), s, {
   select(uid) {
     s.sel = uid;
+    if (uid != null) s.selSurface = undefined;
     if (uid == null) document.body.classList.remove('details');
+    viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
+  },
+  surface(key) {
+    s.sel = null;
+    s.selSurface = key ?? undefined;
     viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
   },
   moved() { refresh(); },

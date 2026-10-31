@@ -1,12 +1,14 @@
 import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
-import { ACCENTS, CEILINGS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
+import { ACCENTS, CEILINGS, finishesOf, FLOORS, PROFILE_NAMES, STYLES, styleOf, wallFinish } from '../data/styles';
 import { budget } from '../core/rules';
 import { computeRig, type Rig } from '../core/rig';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
 import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
-import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
+import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
-import type { AppState, CeilingKind, FamKey, Metrics, Rule, Tier } from '../core/types';
+import type { AccentKind, AppState, CeilingKind, FamKey, Metrics, Rule, Tier, Wall } from '../core/types';
+import { texSet, type TexKind } from '../scene/materials';
+import { wallFrame } from '../core/geometry';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,6 +62,10 @@ export interface UiActions {
   wallToWall(uid: number): void;
   /** Altura del boiserie (m). */
   setBoiserie(uid: number, h: number): void;
+  /** Acabado (kind) o tono (tone; vacío vuelve al de referencia) de una superficie. */
+  setSurface(k: NonNullable<AppState['selSurface']>, kind?: string, tone?: string): void;
+  /** Copia el acabado de un muro a los otros tres. */
+  surfaceToAll(w: Wall): void;
   /** Acabado del techo. */
   setCeiling(k: CeilingKind): void;
   /** Pone o quita el zócalo de los muros. */
@@ -88,32 +94,9 @@ export function renderStyles(s: AppState, a: UiActions) {
     <span class="sw"><i style="background:${st.wall}"></i><i style="background:${st.floorC}"></i><i style="background:${st.wood}"></i><i style="background:${st.led}"></i></span>
     <b>${esc(st.name)}</b></button>`).join('');
   el.querySelectorAll<HTMLButtonElement>('.sty').forEach((b) => (b.onclick = () => a.setStyle(b.dataset.s as string)));
-  const st = styleOf(s.style);
-  const opts = (rec: Record<string, { name: string }>, def: string, cur?: string) =>
-    `<option value="">Del estilo · ${esc(rec[def].name)}</option>` +
-    Object.entries(rec).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
-  const fF = $<HTMLSelectElement>('fFloor');
-  const fA = $<HTMLSelectElement>('fAccent');
-  fF.innerHTML = opts(FLOORS, st.floor, s.floor);
-  fA.innerHTML = opts(ACCENTS, st.accent, s.accent);
-  fF.onchange = () => a.setFinish('floor', fF.value);
-  const fC = $<HTMLSelectElement>('fCeil');
-  fC.innerHTML = Object.entries(CEILINGS).map(([k, v]) => `<option value="${k}"${k === (s.ceiling ?? 'liso') ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
-  fC.onchange = () => a.setCeiling(fC.value as CeilingKind);
-  fA.onchange = () => a.setFinish('accent', fA.value);
-  // Tonos de piso, muro de fondo y muros laterales
-  const floorK = s.floor ?? st.floor;
-  const accK = s.accent ?? st.accent;
-  const ft = floorTones(floorK);
-  const at = accentTones(accK);
-  $('fTones').innerHTML =
-    (ft.length ? `<div class="tl">Tono del piso · <em>${esc(toneName(ft, s.floorTone))}</em></div>${swatches(ft, s.floorTone, 'data-p="floorTone"')}` : '') +
-    (at.length && accK !== 'plain' ? `<div class="tl">Tono del muro de fondo · <em>${esc(toneName(at, s.accentTone))}</em></div>${swatches(at, s.accentTone, 'data-p="accentTone"')}` : '') +
-    `<div class="tl">Pintura de muros · <em>${esc(toneName(PAINT, s.wallTone))}</em></div>${swatches(PAINT, s.wallTone, 'data-p="wallTone"')}`;
   const z = $<HTMLInputElement>('fZocalo');
   z.checked = !s.noZocalo;
   z.onchange = () => a.setZocalo(z.checked);
-  $('fTones').querySelectorAll<HTMLButtonElement>('.tn').forEach((b) => (b.onclick = () => a.setFinishTone(b.dataset.p as 'floorTone', b.dataset.c ?? '')));
 }
 
 export function renderFams(s: AppState, a: UiActions) {
@@ -151,12 +134,78 @@ export function renderSceneList(s: AppState, a: UiActions) {
   }));
 }
 
+/* ------------------------------ Acabados por superficie ------------------------------ */
+const SURF_NAMES: Record<string, string> = { floor: 'Piso', ceiling: 'Techo', back: 'Muro de fondo', left: 'Muro izquierdo', right: 'Muro derecho', front: 'Muro frontal' };
+/** Textura que representa cada acabado en su muestra. */
+const WALL_TEX: Record<AccentKind, TexKind> = { plain: 'plaster', stone: 'stone', ledge: 'ledge', brick: 'brick', formwork: 'formwork', panel: 'panel', slats: 'wood', limewash: 'limewash', travertine: 'travertine', microcement: 'microcement' };
+const CEIL_TEX: Record<CeilingKind, TexKind> = { liso: 'plaster', madera: 'wood', concreto: 'concrete', buna: 'plaster' };
+const swatchCache = new Map<string, string>();
+/** Muestra pequeña del material real (la misma textura procedural, a baja resolución). */
+function swatch(kind: TexKind, color: string): string {
+  const key = kind + color;
+  let url = swatchCache.get(key);
+  if (!url) {
+    const src = texSet(kind, color, 128).map.image as HTMLCanvasElement;
+    const c = document.createElement('canvas');
+    c.width = c.height = 72;
+    (c.getContext('2d') as CanvasRenderingContext2D).drawImage(src, 0, 0, 128, 128, 0, 0, 72, 72);
+    url = c.toDataURL();
+    swatchCache.set(key, url);
+  }
+  return url;
+}
+
+/**
+ * Ficha de una superficie tocada en el 3D: muestras de los acabados posibles con su textura real,
+ * tonos del acabado elegido y, en los muros, aplicar a los cuatro.
+ */
+function renderSurface(s: AppState, a: UiActions, el: HTMLElement) {
+  const k = s.selSurface as NonNullable<AppState['selSurface']>;
+  const st = styleOf(s.style);
+  const R = s.room;
+  let opts: { k: string; name: string; tex: TexKind; c: string }[];
+  let cur: string;
+  let curC: string;
+  let tones: Tone[];
+  let size: string;
+  if (k === 'floor') {
+    const f = finishesOf(s);
+    cur = f.floor; curC = f.floorC;
+    opts = Object.entries(FLOORS).map(([key, v]) => ({ k: key, name: v.name, tex: key as TexKind, c: key === f.floor ? f.floorC : key === st.floor ? st.floorC : v.color }));
+    tones = floorTones(f.floor);
+    size = `${n1(R.w)} × ${n1(R.l)} m`;
+  } else if (k === 'ceiling') {
+    cur = s.ceiling ?? 'liso';
+    curC = s.ceilingTone ?? (cur === 'madera' ? st.wood : cur === 'concreto' ? '#9c9890' : '#f4f2ec');
+    opts = Object.entries(CEILINGS).map(([key, v]) => ({ k: key, name: v.name, tex: CEIL_TEX[key as CeilingKind], c: key === cur ? curC : key === 'madera' ? st.wood : key === 'concreto' ? '#9c9890' : '#f4f2ec' }));
+    tones = cur === 'madera' ? WOOD : cur === 'concreto' ? STONE : PAINT;
+    size = `${n1(R.w)} × ${n1(R.l)} m`;
+  } else {
+    const wf = wallFinish(s, k);
+    cur = wf.kind; curC = wf.color;
+    const wallC = finishesOf(s).wallC;
+    opts = (Object.keys(ACCENTS) as AccentKind[]).map((key) => ({ k: key, name: ACCENTS[key].name, tex: WALL_TEX[key], c: key === wf.kind ? wf.color : key === 'plain' ? wallC : ACCENTS[key].color }));
+    tones = accentTones(wf.kind);
+    size = `${n1(wallFrame(R, k).len)} × ${n1(R.h)} m`;
+  }
+  el.hidden = false;
+  el.innerHTML = `<div class="sc-head"><div class="b selbrand">Acabado · ${size}</div><h3>${SURF_NAMES[k]}</h3></div>
+    <div class="mats">${opts.map((o) => `<button class="mat" data-mk="${o.k}" aria-pressed="${o.k === cur}" title="${esc(o.name)}"><i style="background-image:url(${swatch(o.tex, o.c)})"></i><span>${esc(o.name)}</span></button>`).join('')}</div>
+    ${tones.length ? `<div class="tl">Tono · <em>${esc(toneName(tones, curC))}</em></div>${swatches(tones, tones.some((t) => t.c === curC) ? curC : undefined, 'data-st="1"')}` : ''}
+    ${k !== 'floor' && k !== 'ceiling' ? '<div class="row"><button class="btn" id="sfAll">Aplicar a los cuatro muros</button></div>' : ''}
+    <div class="note">Toca otro muro, el piso o el techo para cambiar su acabado.</div>`;
+  el.querySelectorAll<HTMLButtonElement>('[data-mk]').forEach((b) => (b.onclick = () => a.setSurface(k, b.dataset.mk as string)));
+  el.querySelectorAll<HTMLButtonElement>('.tn[data-st]').forEach((b) => (b.onclick = () => a.setSurface(k, undefined, b.dataset.c ?? '')));
+  el.querySelector<HTMLButtonElement>('#sfAll')?.addEventListener('click', () => a.surfaceToAll(k as Wall));
+}
+
 /** La sección de ajustes de la ficha queda abierta o cerrada entre selecciones. */
 let moreOpen = false;
 
 export function renderSelection(s: AppState, a: UiActions) {
   const el = $('selcard');
   const it = s.items.find((i) => i.uid === s.sel);
+  if (!it && s.selSurface) { renderSurface(s, a, el); return; }
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
   const acc = isDeskAcc(it);

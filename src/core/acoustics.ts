@@ -1,6 +1,7 @@
 import { product } from '../data/catalog';
-import { finishesOf } from '../data/styles';
-import type { AppState } from './types';
+import { finishesOf, wallFinish } from '../data/styles';
+import { WALLS, wallFrame } from './geometry';
+import type { AccentKind, AppState } from './types';
 import { panelBox } from './walls';
 
 /** Bandas de octava (Hz). */
@@ -43,18 +44,17 @@ export function reverbBands(s: AppState): number[] {
   const R = s.room;
   const f = finishesOf(s);
   const floor = R.w * R.l;
-  const backWall = R.w * R.h;
-  const otherWalls = 2 * (R.w + R.l) * R.h - backWall;
+
   const V = floor * R.h;
   const S = 2 * floor + 2 * (R.w + R.l) * R.h;
 
   const floorA = ({ planks: ALPHA.woodFloor, chevron: ALPHA.woodFloor, rubber: ALPHA.rubber, travertine: ALPHA.stoneFloor, microcement: ALPHA.concrete, concrete: ALPHA.concrete })[f.floor];
-  const backA = ({ brick: ALPHA.brick, stone: ALPHA.stone, travertine: ALPHA.stone, panel: ALPHA.woodPanel, slats: ALPHA.slatsFelt, microcement: ALPHA.concrete, limewash: ALPHA.plaster, plain: ALPHA.plaster })[f.accent];
+  const wallA = (k: AccentKind) => ({ brick: ALPHA.brick, stone: ALPHA.stone, ledge: ALPHA.stone, formwork: ALPHA.concrete, travertine: ALPHA.stone, panel: ALPHA.woodPanel, slats: ALPHA.slatsFelt, microcement: ALPHA.concrete, limewash: ALPHA.plaster, plain: ALPHA.plaster })[k];
   let A = BANDS.map(() => 0);
   A = add(A, floorA, floor);
   A = add(A, ALPHA.drywall, floor);
-  A = add(A, backA, backWall);
-  A = add(A, ALPHA.plaster, otherWalls);
+  // Cada muro con su acabado.
+  for (const w of WALLS) A = add(A, wallA(wallFinish(s, w).kind), wallFrame(R, w).len * R.h);
   A = add(A, UNIT_SABINS.person);
 
   for (const it of s.items) {

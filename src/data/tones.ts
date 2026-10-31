@@ -65,7 +65,7 @@ export function floorTones(k: FloorKind): Tone[] {
 export function accentTones(k: AccentKind): Tone[] {
   switch (k) {
     case 'slats': return WOOD;
-    case 'stone': case 'travertine': case 'microcement': return STONE;
+    case 'stone': case 'ledge': case 'formwork': case 'travertine': case 'microcement': return STONE;
     case 'brick': return BRICK;
     case 'panel': return FELT;
     default: return PAINT;

@@ -309,39 +309,118 @@ function alex(d: Product, g: THREE.Group, c: ModelCtx) {
   }
 }
 
-/** FJÄLLBO: estructura de tubo de acero negro, cuatro entrepaños de madera maciza y cruces atrás. */
+/** Malla de metal expandido (rombos) como textura con transparencia; se repite cada ~3 cm. */
+let meshTex: THREE.CanvasTexture | null = null;
+function expandedMetal(w: number, h: number): THREE.MeshStandardMaterial {
+  if (!meshTex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const c = cv.getContext('2d') as CanvasRenderingContext2D;
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 16;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(0, 64); c.lineTo(64, 0); c.lineTo(128, 64); c.lineTo(64, 128); c.closePath();
+    c.moveTo(-64, 0); c.lineTo(0, -64);
+    c.stroke();
+    meshTex = new THREE.CanvasTexture(cv);
+    meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
+  }
+  const t = meshTex.clone();
+  t.repeat.set(w / 0.03, h / 0.018);
+  t.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ color: '#1a1a19', alphaMap: t, alphaTest: 0.5, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide });
+}
+
+/** Panel de malla con marco de tubo de esquinas redondeadas, en el plano xy, centrado en (x, y, z). */
+function meshPanel(g: THREE.Object3D, w: number, h: number, x: number, y: number, z: number, rotY: number, steel: THREE.Material) {
+  const pg = new THREE.Group();
+  pg.position.set(x, y, z);
+  pg.rotation.y = rotY;
+  g.add(pg);
+  const r = Math.min(0.05, w * 0.25);
+  const sh = roundRect(w, h, r);
+  const pts = sh.getSpacedPoints(64).map((p) => new THREE.Vector3(p.x, p.y, 0));
+  const frame = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 128, 0.005, 8, true), steel);
+  frame.castShadow = true;
+  pg.add(frame);
+  const panel = new THREE.Mesh(new THREE.ShapeGeometry(roundRect(w - 0.006, h - 0.006, r * 0.9), 12), expandedMetal(w, h));
+  // UV de ShapeGeometry en metros: se normalizan al panel.
+  const uv = panel.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / h + 0.5);
+  panel.castShadow = true;
+  pg.add(panel);
+  return pg;
+}
+
+/**
+ * FJÄLLBO 100 × 95: estructura de acero negro con poste central, tablero de madera, entrepaño
+ * abierto arriba con esquinas en arco y abajo un mueble con dos puertas y costados de malla.
+ */
 function fjallbo(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp, H] = d.dims as number[];
   const steel = M.powder('#161615');
-  const wood = pbr('wood', '#3b2c22', { rep: [W / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.1 });
-  const p = 0.02;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(p, H, p, steel, sx * (W / 2 - p / 2), H / 2, sz * (Dp / 2 - p / 2), g);
-  const levels = [0.08, 0.08 + (H - 0.12) / 3, 0.08 + (2 * (H - 0.12)) / 3, H - 0.012];
-  const B = new Books();
-  const palette = modernPalette(c.st);
-  levels.forEach((y, i) => {
-    // Bastidor perimetral de ángulo y tablero de 18 mm.
-    for (const sz of [-1, 1]) box(W, 0.02, 0.012, steel, 0, y - 0.019, sz * (Dp / 2 - 0.006), g);
-    for (const sx of [-1, 1]) box(0.012, 0.02, Dp, steel, sx * (W / 2 - 0.006), y - 0.019, 0, g);
-    rbox(W - 0.03, 0.018, Dp - 0.02, 0.002, wood, 0, y - 0.0, 0, g);
-    if (i < levels.length - 1) {
-      const h = levels[i + 1] - y - 0.04;
-      fillCell(g, B, -W / 2 + 0.03, W / 2 - 0.03, y + 0.009, { h, d: Dp - 0.04, zFront: Dp / 2 - 0.015, trail: i > 0, decor: 0.45, palette }, 9100 + i * 17);
+  const wood = pbr('wood', '#6b4a32', { rep: [W / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
+  const p = 0.022;
+  const xs = [-W / 2 + p / 2, 0, W / 2 - p / 2];
+  const zs = [-Dp / 2 + p / 2, Dp / 2 - p / 2];
+  const topY = H - 0.022;
+  // Postes: cuatro esquinas y uno al centro adelante y atrás.
+  for (const x of xs) for (const z of zs) box(x === 0 ? 0.018 : p, topY, x === 0 ? 0.018 : p, steel, x, topY / 2, z, g);
+  // Tablero superior de madera sobre su marco.
+  rbox(W + 0.01, 0.022, Dp + 0.01, 0.003, wood, 0, H - 0.011, 0, g);
+  const rail = (y: number, hh = 0.02) => {
+    for (const z of zs) box(W, hh, 0.015, steel, 0, y, z, g);
+    for (const x of [xs[0], xs[2]]) box(0.015, hh, Dp, steel, x, y, 0, g);
+  };
+  rail(topY - 0.01);
+  // Entrepaño medio de madera (a 52 cm) y fondo del mueble bajo (a 8 cm).
+  const midY = 0.52;
+  const lowY = 0.085;
+  rail(midY - 0.02);
+  rbox(W - 0.03, 0.02, Dp - 0.02, 0.002, wood, 0, midY, 0, g);
+  rail(lowY - 0.012, 0.016);
+  box(W - 0.03, 0.012, Dp - 0.03, steel, 0, lowY, 0, g);
+  // Esquinas en arco arriba (frente y fondo) y arcos entre las patas abajo.
+  const arcs = (y: number, up: boolean) => {
+    for (const z of zs) for (const side of [-1, 1]) for (const [xa, xb] of [[xs[0], xs[1]], [xs[1], xs[2]]]) {
+      const x0 = side < 0 ? xa + p / 2 : xb - p / 2;
+      const R = 0.05;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = (i / 10) * (Math.PI / 2);
+        const dx = R - Math.cos(t) * R;
+        const dy = R - Math.sin(t) * R;
+        pts.push(new THREE.Vector3(x0 - side * dx, up ? y - dy : y + dy, z));
+      }
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.004, 6), steel);
+      m.castShadow = true;
+      g.add(m);
     }
-  });
-  // Cruces de acero atrás, entre cada nivel.
-  for (let i = 0; i < levels.length - 1; i++) {
-    const y0 = levels[i];
-    const y1 = levels[i + 1] - 0.03;
-    const len = Math.hypot(W - 0.04, y1 - y0);
-    const ang = Math.atan2(y1 - y0, W - 0.04);
-    for (const sgn of [-1, 1]) {
-      const bar = box(len, 0.008, 0.003, steel, 0, (y0 + y1) / 2, -Dp / 2 + 0.004, g);
-      bar.rotation.z = sgn * ang;
-    }
+  };
+  arcs(topY - 0.02, true);
+  arcs(lowY - 0.02 - 0.05, false);
+  // Mueble bajo: dos puertas de malla al frente, costados y fondo de malla.
+  const dh = midY - lowY - 0.05;
+  const dyc = (midY + lowY) / 2 - 0.005;
+  const dw = W / 2 - p - 0.02;
+  for (const side of [-1, 1]) {
+    meshPanel(g, dw, dh, side * (W / 4), dyc, Dp / 2 + 0.002, 0, steel);
+    // Tirador: aro pequeño junto al poste central.
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0018, 6, 16), steel);
+    ring.position.set(side * 0.025, dyc + 0.04, Dp / 2 + 0.008);
+    g.add(ring);
+    meshPanel(g, Dp - 2 * p - 0.01, dh, side * (W / 2 - 0.004), dyc, 0, Math.PI / 2, steel);
   }
-  // Decoración arriba: un par de piezas sobre el último tablero.
-  fillCell(g, B, -W / 2 + 0.05, W / 2 - 0.05, H - 0.003, { h: 0.3, d: Dp - 0.04, zFront: Dp / 2 - 0.015, decor: 1, palette }, 9177);
+  meshPanel(g, W - 2 * p - 0.01, dh, 0, dyc, -Dp / 2 + 0.004, 0, steel);
+  // Decoración moderna en el entrepaño abierto y sobre el tablero.
+  const palette = modernPalette(c.st);
+  const B = new Books();
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? -W / 2 + p + 0.01 : 0.02;
+    fillCell(g, B, x0, x0 + W / 2 - p - 0.03, midY + 0.01, { h: topY - midY - 0.05, d: Dp - 0.05, zFront: Dp / 2 - 0.02, decor: 0.45, palette }, side < 0 ? 9103 : 9259);
+  }
+  fillCell(g, B, -W / 2 + 0.06, W / 2 - 0.06, H, { h: 0.35, d: Dp - 0.06, zFront: Dp / 2 - 0.02, decor: 1, palette }, 9177);
   B.flush(g);
 }
 

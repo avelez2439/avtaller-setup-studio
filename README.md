@@ -32,7 +32,8 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, componente reflejada y luz de tarea.
 
 **Negocio**
-- Tres perfiles precargados, 4 estilos de acabados y catálogo de 42 productos en 12 familias.
+- Tres perfiles precargados, 4 estilos de acabados y catálogo de 51 productos en 12 familias.
+- Productos de IKEA Colombia (Top venta): escritorios UTESPELARE, MICKE, FJÄLLBO y LAGKAPTEN/ADILS; sillas MILLBERGET, JÄRVFJÄLLET, RENBERGET, MARKUS y ALEFJÄLL, con precio exacto en pesos.
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 
 ## Uso

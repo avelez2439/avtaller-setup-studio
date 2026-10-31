@@ -3,6 +3,8 @@ import { CATALOG } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, reverb, screenWidth } from './rules';
+import { computeRig } from './rig';
+import { priceText } from './format';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
 
@@ -105,5 +107,49 @@ describe('reglas', () => {
     const b = budget(s);
     expect(b.total).toBeCloseTo(1450 + 118.94);
     expect(b.avtShare).toBeCloseTo(1450 / (1450 + 118.94));
+  });
+});
+
+describe('productos IKEA Colombia', () => {
+  const ikea = CATALOG.filter((p) => p.id.startsWith('ik-'));
+  it('hay 4 escritorios y 5 sillas con precio en pesos y fuente', () => {
+    expect(ikea.filter((p) => p.kind === 'desk')).toHaveLength(4);
+    expect(ikea.filter((p) => p.kind === 'chair')).toHaveLength(5);
+    ikea.forEach((p) => {
+      expect(p.cop, p.id).toBeGreaterThan(0);
+      expect(p.source, p.id).toMatch(/^https:\/\/www\.ikea\.com\/co\/es\/p\//);
+      expect(p.look, p.id).toBeDefined();
+    });
+  });
+  it('en pesos muestra el precio exacto de la tienda', () => {
+    const s = newState();
+    s.cur = 'COP';
+    s.trm = 4321;
+    expect(priceText(s, product('ik-micke'))).toBe('$ ' + (499990).toLocaleString('es-CO'));
+  });
+  it('UTESPELARE se ajusta a la estatura dentro de 68–78 cm', () => {
+    const s = newState();
+    s.stature = 160;
+    addItem(s, 'ik-utespelare');
+    expect(computeRig(s)!.top).toBeCloseTo(0.68, 6);
+    s.stature = 200;
+    expect(computeRig(s)!.top).toBeCloseTo(0.78, 6);
+  });
+  it('las sillas IKEA validan su rango de asiento', () => {
+    const s = newState();
+    s.stature = 175;
+    addItem(s, 'ik-lagkapten');
+    addItem(s, 'ik-markus');
+    expect(analyze(s).rules.find((r) => r.key === 'ergo-seat')).toBeDefined();
+  });
+});
+
+describe('varias sillas', () => {
+  it('una segunda silla no queda encima de la primera', () => {
+    const s = newState();
+    addItem(s, 'ik-utespelare');
+    const a = addItem(s, 'ik-renberget');
+    const b = addItem(s, 'ik-millberget');
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.6);
   });
 });

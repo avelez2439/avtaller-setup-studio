@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { product } from '../data/catalog';
-import type { Placed, Product, StyleDef } from '../core/types';
+import type { ChairLook, DeskLook, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
 /** Contexto para modelar: estilo y alturas que salen del cálculo ergonómico. */
@@ -33,9 +33,71 @@ const M = {
   leather: (c: string) => pbr('leather', c, { rep: [2, 2], rough: 1, normal: 0.6, clearcoat: 0.1 }),
   mesh: (c: string) => pbr('fabric', c, { rep: [10, 10], rough: 1, normal: 1.4, opacity: 0.88, side: THREE.DoubleSide }),
   felt: (c = '#1f1f1e') => pbr('felt', c, { rep: [2, 2], rough: 1 }),
+  /** Cuero o cuerina lisa de tapicería (sin grano marcado). */
+  smoothLeather: (c: string) => plain(c, { rough: 0.42, clearcoat: 0.35 }),
 };
 
 /* ------------------------------ Escritorios ------------------------------ */
+
+/** Escritorios de tienda (IKEA) según su tipo de estructura. */
+function deskLook(d: Product, g: THREE.Group, c: ModelCtx) {
+  const L = d.look as DeskLook;
+  const [W, D] = d.dims as number[];
+  const H = c.deskTop ?? (d.dims as number[])[2];
+  const t = d.top ?? 0.025;
+  const frame = M.powder(L.frame);
+  const woodTop = L.type === 'cabinet' || L.type === 'panels' || L.type === 'legs4';
+  const topM = woodTop ? pbr('wood', L.top, { rep: [W / 1.2, 0.5], rough: 1, normal: 0.5, clearcoat: L.type === 'cabinet' ? 0.2 : 0.05 }) : plain(L.top, { rough: 0.6 });
+  rbox(W, t, D, 0.003, topM, 0, H - t / 2, 0, g);
+
+  if (L.type === 'ladder') {
+    // UTESPELARE: dos marcos en escalera de tubo rectangular, travesaño trasero y panel de malla.
+    for (const sx of [-1, 1]) {
+      const x = sx * (W / 2 - 0.08);
+      for (const sz of [-1, 1]) rbox(0.05, H - t, 0.03, 0.006, frame, x, (H - t) / 2, sz * (D / 2 - 0.06), g);
+      for (const y of [0.03, 0.3, H - t - 0.03]) rbox(0.04, 0.025, D - 0.12, 0.005, frame, x, y, 0, g);
+      for (const sz of [-1, 1]) rbox(0.07, 0.015, 0.05, 0.004, M.rubber(), x, 0.0075, sz * (D / 2 - 0.06), g);
+    }
+    rbox(W - 0.16, 0.05, 0.025, 0.005, frame, 0, H - t - 0.06, -D / 2 + 0.06, g);
+    if (L.mesh) {
+      // Inserto de malla metálica a la derecha para ventilar la torre.
+      const meshM = pbr('fabric', '#111111', { rep: [28, 18], rough: 1, normal: 2, metal: 0.6 });
+      box(0.42, 0.003, D * 0.62, meshM, W / 2 - 0.3, H + 0.0005, -0.03, g);
+      rbox(0.44, 0.004, D * 0.64, 0.002, frame, W / 2 - 0.3, H - 0.001, -0.03, g).scale.set(1, 1, 1);
+    }
+    // Canasta pasacables en tela
+    rbox(W * 0.55, 0.09, 0.14, 0.02, M.felt('#1a1a1a'), 0, H - t - 0.07, -D / 2 + 0.12, g);
+  } else if (L.type === 'panels') {
+    // MICKE: costados de tablero, cajón a la derecha, repisa posterior y patas metálicas delanteras.
+    const panel = pbr('wood', L.top, { rep: [0.6, 1], rot: Math.PI / 2, rough: 1, normal: 0.4 });
+    rbox(0.03, H - t, D, 0.003, panel, -W / 2 + 0.015, (H - t) / 2, 0, g);
+    const cw = 0.36;
+    rbox(0.02, H - t, D, 0.003, panel, W / 2 - cw, (H - t) / 2, 0, g);
+    rbox(0.02, H - t, D, 0.003, panel, W / 2 - 0.01, (H - t) / 2, 0, g);
+    rbox(cw, 0.14, 0.018, 0.003, panel, W / 2 - cw / 2, H - t - 0.08, D / 2 - 0.009, g);
+    rbox(0.1, 0.012, 0.01, 0.004, M.alu(), W / 2 - cw / 2, H - t - 0.06, D / 2 + 0.004, g);
+    rbox(cw - 0.03, 0.018, D - 0.04, 0.002, panel, W / 2 - cw / 2, 0.32, 0, g);
+    rbox(W - 0.05, 0.12, 0.015, 0.002, panel, 0, H - t - 0.08, -D / 2 + 0.03, g);
+    rbox(0.08, 0.02, 0.05, 0.004, M.plastic('#3a3a3a'), -W / 2 + 0.2, H + 0.001, -D / 2 + 0.06, g);
+  } else if (L.type === 'cabinet') {
+    // FJÄLLBO: marco de acero negro, gabinete con puerta a la izquierda y repisa baja.
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) rbox(0.035, H - t, 0.035, 0.004, frame, sx * (W / 2 - 0.02), (H - t) / 2, sz * (D / 2 - 0.02), g);
+    for (const sz of [-1, 1]) rbox(W - 0.04, 0.03, 0.02, 0.003, frame, 0, H - t - 0.02, sz * (D / 2 - 0.02), g);
+    for (const sx of [-1, 1]) rbox(0.02, 0.03, D - 0.04, 0.003, frame, sx * (W / 2 - 0.02), 0.1, 0, g);
+    rbox(W - 0.06, 0.012, D - 0.06, 0.002, frame, 0, 0.1, 0, g);
+    const cw = 0.42;
+    rbox(cw, 0.4, D - 0.06, 0.004, frame, -W / 2 + 0.03 + cw / 2, H - t - 0.23, 0, g);
+    rbox(cw - 0.02, 0.38, 0.008, 0.003, plain('#1c1c1c', { rough: 0.5, metal: 0.3 }), -W / 2 + 0.03 + cw / 2, H - t - 0.23, D / 2 - 0.025, g);
+    rbox(0.012, 0.1, 0.012, 0.004, M.alu(), -W / 2 + cw - 0.02, H - t - 0.23, D / 2 - 0.015, g);
+  } else {
+    // LAGKAPTEN + ADILS: cuatro patas cilíndricas de acero con regatón.
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      cyl(0.0175, 0.0175, H - t, frame, sx * (W / 2 - 0.06), (H - t) / 2, sz * (D / 2 - 0.06), g, 24);
+      cyl(0.019, 0.019, 0.012, M.plastic(L.frame), sx * (W / 2 - 0.06), 0.006, sz * (D / 2 - 0.06), g, 20);
+    }
+  }
+}
+
 function deskAvt(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, D] = d.dims as number[];
   const H = c.deskTop ?? (d.dims as number[])[2];
@@ -203,10 +265,14 @@ function starBase(g: THREE.Group, m: THREE.Material, r = 0.33) {
 
 function officeChair(d: Product, g: THREE.Group, c: ModelCtx) {
   const seatH = c.seatH ?? (d.seatMin != null && d.seatMax != null ? (d.seatMin + d.seatMax) / 2 : 0.47);
+  const L = d.look as ChairLook | undefined;
   const premium = d.tier === 'Premium';
-  const frameM = premium ? (d.brand === 'Herman Miller' ? plain('#2b2b2c', { rough: 0.5, metal: 0.3 }) : M.powder('#3a3a3a')) : M.plastic('#1a1a1a');
-  const cushion = d.brand === 'Herman Miller' ? M.mesh('#2a2a2a') : d.brand === 'Steelcase' ? M.fabric('#4a4f55') : M.fabric(d.brand === 'Marsail' ? '#2b2b2b' : c.st.fabric);
-  starBase(g, premium ? plain('#2a2a2a', { rough: 0.3, metal: 0.7 }) : M.plastic('#161616'));
+  const chrome = L?.base === 'chrome';
+  const frameM = L ? (chrome ? M.alu() : M.plastic('#161616')) : premium ? (d.brand === 'Herman Miller' ? plain('#2b2b2c', { rough: 0.5, metal: 0.3 }) : M.powder('#3a3a3a')) : M.plastic('#1a1a1a');
+  const cushion = L
+    ? (L.back === 'mesh' || L.back === 'fabric' ? M.fabric(L.color) : M.smoothLeather(L.color))
+    : d.brand === 'Herman Miller' ? M.mesh('#2a2a2a') : d.brand === 'Steelcase' ? M.fabric('#4a4f55') : M.fabric(d.brand === 'Marsail' ? '#2b2b2b' : c.st.fabric);
+  starBase(g, chrome ? plain('#c9ccce', { rough: 0.15, metal: 1 }) : premium && !L ? plain('#2a2a2a', { rough: 0.3, metal: 0.7 }) : M.plastic('#161616'));
   // Pistón a gas con fuelle
   const gas = seatH - 0.17;
   cyl(0.022, 0.022, gas, plain('#9a9a9a', { rough: 0.25, metal: 0.9 }), 0, 0.12 + gas / 2, 0, g, 24);
@@ -220,30 +286,62 @@ function officeChair(d: Product, g: THREE.Group, c: ModelCtx) {
     rbox(0.5, 0.075, 0.48, 0.035, cushion, 0, seatH - 0.02, 0.02, g);
   }
   // Respaldo curvo: banda en arco extruida.
-  const backH = (d.dims as number[])[2] - seatH - (d.brand === 'Marsail' ? 0.18 : 0.04);
+  const H = (d.dims as number[])[2];
+  const hasHead = L ? !!L.head : d.brand === 'Marsail' || H > 1.15;
+  const backH = Math.max(0.36, (H - (c.seatH ?? seatH)) - (hasHead ? 0.2 : 0.04));
   const R = 0.55;
-  const arcW = 0.46;
+  const arcW = L?.back === 'tufted' ? 0.52 : 0.46;
   const ang = arcW / R;
+  const thick = L?.back === 'tufted' || L?.back === 'leather' ? 0.06 : 0.025;
   const shape = new THREE.Shape();
   shape.absarc(0, R, R, -Math.PI / 2 - ang / 2, -Math.PI / 2 + ang / 2, false);
-  shape.absarc(0, R, R - 0.025, -Math.PI / 2 + ang / 2, -Math.PI / 2 - ang / 2, true);
-  const back = extrude(shape, backH, d.brand === 'Herman Miller' ? M.mesh('#262626') : cushion, g, 0.008);
+  shape.absarc(0, R, R - thick, -Math.PI / 2 + ang / 2, -Math.PI / 2 - ang / 2, true);
+  const backM = d.brand === 'Herman Miller' ? M.mesh('#262626') : L?.back === 'mesh' ? M.mesh(L.color) : cushion;
+  const back = extrude(shape, backH, backM, g, 0.012);
   // El perfil (x ancho, y concavidad) se lleva a: y → −z (hacia quien se sienta), extrusión → arriba, reclinado 7°.
   back.rotation.x = -Math.PI / 2 + 0.12;
   back.position.set(0, seatH + 0.06 + backH / 2, 0.27);
+  if (L?.back === 'mesh') {
+    // Marco plástico perimetral del respaldo en malla.
+    const y0 = seatH + 0.07;
+    const y1 = seatH + 0.05 + backH;
+    tube([[-0.23, y0, 0.27], [-0.24, (y0 + y1) / 2, 0.3], [-0.22, y1, 0.33], [0.22, y1, 0.33], [0.24, (y0 + y1) / 2, 0.3], [0.23, y0, 0.27]], 0.014, M.plastic('#1a1a1a'), g);
+  }
+  if (L?.back === 'tufted') {
+    // Capitoné: botones en retícula sobre el respaldo.
+    const bm = M.smoothLeather(L.color);
+    for (let r = 0; r < 4; r++) for (let k = -1; k <= 1; k++) {
+      const y = seatH + 0.14 + r * (backH - 0.12) / 3.4;
+      const t = 0.27 + (y - seatH) * 0.12 - 0.035;
+      const x = k * 0.13 + (r % 2 ? 0.065 : 0);
+      if (Math.abs(x) < 0.2) sphere(0.012, bm, x, y, t, g, 0.6);
+    }
+    for (const sx of [-1, 1]) {
+      const roll = cyl(0.05, 0.05, 0.42, cushion, sx * 0.27, seatH + 0.17, 0.03, g, 28);
+      roll.rotation.x = Math.PI / 2;
+    }
+  }
   if (d.brand === 'Herman Miller') {
     // Marco perimetral del respaldo
     tube([[-0.24, seatH + 0.05, 0.27], [-0.25, seatH + backH * 0.5, 0.3], [-0.22, seatH + backH, 0.33], [0.22, seatH + backH, 0.33], [0.25, seatH + backH * 0.5, 0.3], [0.24, seatH + 0.05, 0.27]], 0.012, frameM, g);
   }
   // Soporte lumbar
-  rbox(0.3, 0.07, 0.035, 0.015, frameM, 0, seatH + 0.2, 0.25, g);
-  // Apoyabrazos regulables
-  for (const sx of [-1, 1]) {
-    rbox(0.035, 0.24, 0.05, 0.01, frameM, sx * 0.27, seatH + 0.06, 0.08, g);
-    rbox(0.08, 0.03, 0.25, 0.012, M.plastic('#1b1b1b'), sx * 0.28, seatH + 0.19, 0.05, g);
+  if (L?.back !== 'tufted') rbox(0.3, 0.07, 0.035, 0.015, frameM, 0, seatH + 0.2, 0.25, g);
+  // Apoyabrazos
+  if (L?.back !== 'tufted') {
+    if (chrome) {
+      // Brazo continuo en tubo cromado (ALEFJÄLL)
+      for (const sx of [-1, 1]) tube([[sx * 0.25, seatH - 0.03, -0.12], [sx * 0.28, seatH + 0.2, -0.08], [sx * 0.28, seatH + 0.21, 0.12], [sx * 0.26, seatH + 0.05, 0.22]], 0.011, M.alu(), g);
+      for (const sx of [-1, 1]) rbox(0.06, 0.025, 0.22, 0.01, M.smoothLeather(L?.color ?? '#333'), sx * 0.28, seatH + 0.225, 0.02, g);
+    } else {
+      for (const sx of [-1, 1]) {
+        rbox(0.035, 0.24, 0.05, 0.01, frameM, sx * 0.27, seatH + 0.06, 0.08, g);
+        rbox(0.08, 0.03, 0.25, 0.012, M.plastic('#1b1b1b'), sx * 0.28, seatH + 0.19, 0.05, g);
+      }
+    }
   }
-  if (d.brand === 'Marsail' || ((d.dims as number[])[2] > 1.15)) {
-    rbox(0.28, 0.13, 0.06, 0.03, cushion, 0, seatH + backH + 0.14, 0.35, g);
+  if (hasHead) {
+    rbox(0.28, 0.13, 0.06, 0.03, L?.back === 'mesh' ? M.mesh(L.color) : cushion, 0, seatH + backH + 0.14, 0.35, g);
     for (const sx of [-1, 1]) cyl(0.008, 0.008, 0.12, frameM, sx * 0.1, seatH + backH + 0.06, 0.34, g, 12);
   }
 }
@@ -376,7 +474,7 @@ export function buildFloorItem(it: Placed, parent: THREE.Object3D, c: ModelCtx):
   const d = product(it.id);
   const g = group(it.uid, parent);
   switch (d.kind) {
-    case 'desk': (d.brand === 'AV Taller' ? deskAvt : deskLift)(d, g, c); break;
+    case 'desk': (d.look ? deskLook : d.brand === 'AV Taller' ? deskAvt : deskLift)(d, g, c); break;
     case 'cockpit': cockpit(d, g, c); break;
     case 'chair': officeChair(d, g, c); break;
     case 'shelf': shelf(d, g, c); break;

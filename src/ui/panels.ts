@@ -2,7 +2,7 @@ import { CATALOG, FAMS, product } from '../data/catalog';
 import { PROFILE_NAMES, STYLES } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, wallGaps } from '../core/layout';
-import { esc, money, n0, n1, priceText } from '../core/format';
+import { esc, money, n0, n1, priceText, priceUsd } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -122,7 +122,7 @@ export function renderBudget(s: AppState) {
   (Object.keys(FAMS) as FamKey[]).forEach((f) => {
     const ls = lines.filter((d) => d.fam === f);
     if (!ls.length) return;
-    const sub = ls.reduce((t, d) => t + d.price, 0);
+    const sub = ls.reduce((t, d) => t + priceUsd(s, d), 0);
     h += `<tr class="fh"><td>${FAMS[f]}</td><td class="n">${money(s, sub)}</td></tr>`;
     ls.forEach((d) => (h += `<tr><td>${esc(d.name)}<br><span class="note">${esc(d.brand)}</span></td><td class="n">${priceText(s, d)}</td></tr>`));
   });

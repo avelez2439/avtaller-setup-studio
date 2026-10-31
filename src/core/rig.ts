@@ -125,9 +125,11 @@ export function computeRig(s: AppState): Rig | null {
   let eye: { x: number; y: number; z: number };
   let wheelZ = 0;
   if (isDesk) {
-    top = hd.lift && hd.hMin != null && hd.hMax != null ? Math.min(hd.hMax, Math.max(hd.hMin, idealDesk)) : D[2];
-    // Con escritorio fijo más alto que el ideal, el usuario sube la silla (y usa reposapiés).
-    if (!hd.lift) seatH = Math.max(seatH, top - ANTHRO.elbowSeated * S);
+    // Escritorios regulables (eléctricos o por pasos) se ajustan a la estatura dentro de su rango.
+    const adjustable = hd.hMin != null && hd.hMax != null;
+    top = adjustable ? Math.min(hd.hMax as number, Math.max(hd.hMin as number, idealDesk)) : D[2];
+    // Si el tablero queda más alto que el ideal, el usuario sube la silla (y usa reposapiés).
+    if (top > idealDesk) seatH = Math.max(seatH, top - ANTHRO.elbowSeated * S);
     eye = { x: 0, y: seatH + ANTHRO.eyeSeated * S, z: D[1] / 2 + ERGO.eyeBehindEdge };
   } else {
     top = 0;

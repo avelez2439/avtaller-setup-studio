@@ -8,9 +8,19 @@ export function money(s: Pick<AppState, 'cur' | 'trm'>, usd: number): string {
   return 'US$ ' + usd.toLocaleString('es-CO', { maximumFractionDigits: 0 });
 }
 
+/**
+ * Valor del producto en USD. Si tiene precio en pesos (tienda en Colombia), se convierte con la TRM
+ * del usuario, así en COP se muestra el precio exacto de la tienda.
+ */
+export function priceUsd(s: Pick<AppState, 'trm'>, p: Product): number {
+  return p.cop != null ? p.cop / s.trm : p.price;
+}
+
 export function priceText(s: Pick<AppState, 'cur' | 'trm'>, p: Product): string {
-  if (!p.price) return '—';
-  return (p.est ? '≈ ' : '') + money(s, p.price);
+  const v = priceUsd(s, p);
+  if (!v) return '—';
+  const approx = p.est || (p.cop != null && s.cur === 'USD');
+  return (approx ? '≈ ' : '') + money(s, v);
 }
 
 export function esc(t: string): string {

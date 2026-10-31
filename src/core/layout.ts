@@ -91,7 +91,12 @@ export function place(s: AppState, it: Placed): void {
   switch (d.kind) {
     case 'desk': z = -R.l / 2 + (d.dims?.[1] ?? 0.7) / 2 + 0.04; break;
     case 'cockpit': z = 0.1; break;
-    case 'chair': if (h && hd?.kind === 'desk') { x = h.x; z = h.z + (hd.dims?.[1] ?? 0.7) / 2 + 0.22; } break;
+    case 'chair': {
+      // La primera silla va frente al escritorio; las siguientes, a un lado (puesto de visita).
+      const others = s.items.filter((o) => o !== it && product(o.id).kind === 'chair').length;
+      if (h && hd?.kind === 'desk') { x = h.x + others * 0.8; z = h.z + (hd.dims?.[1] ?? 0.7) / 2 + 0.22 + (others ? 0.25 : 0); }
+      break;
+    }
     case 'shelf': it.rot = 90; x = -R.w / 2 + (d.dims?.[1] ?? 0.4) / 2 + 0.03; z = R.l / 2 - (d.dims?.[0] ?? 1) / 2 - 0.5; break;
     case 'tower': if (h) { x = h.x + footprint(h).hw + 0.18; z = h.z - 0.05; } break;
     case 'ups': if (h) { x = h.x + footprint(h).hw + 0.42; z = h.z - 0.1; } break;

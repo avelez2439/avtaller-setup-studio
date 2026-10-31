@@ -22,6 +22,10 @@ export interface Product {
   tier: Tier;
   /** Precio de referencia en USD. */
   price: number;
+  /** Precio local en pesos colombianos (tienda en Colombia), si existe. */
+  cop?: number;
+  /** Variante de modelo 3D. */
+  look?: DeskLook | ChairLook;
   /** true cuando el precio es estimado (≈) y no viene de una fuente. */
   est?: boolean;
   mount: Mount;
@@ -94,6 +98,12 @@ export interface Product {
   va?: number;
   wcap?: number;
 }
+
+/** Variantes de escritorio: marco en escalera, paneles con cajón, marco metálico con gabinete, cuatro patas. */
+export interface DeskLook { type: 'ladder' | 'panels' | 'cabinet' | 'legs4'; top: string; frame: string; mesh?: boolean }
+
+/** Variantes de silla: tipo de respaldo, cabecero, color y acabado de la base. */
+export interface ChairLook { back: 'mesh' | 'fabric' | 'leather' | 'tufted'; head?: boolean; color: string; base?: 'black' | 'chrome'; frame?: string }
 
 export interface Placed {
   uid: number;

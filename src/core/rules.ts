@@ -4,7 +4,7 @@ import { toWorld } from './geometry';
 import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig';
 import { midRt, reverbBands } from './acoustics';
 import { workLux } from './lighting';
-import { n0, n1 } from './format';
+import { n0, n1, priceUsd } from './format';
 import type { AppState, Metrics, Product, Rule, Status } from './types';
 
 /**
@@ -253,8 +253,8 @@ function pointIn(poly: { x: number; z: number }[], p: { x: number; z: number }):
 
 export function budget(s: AppState) {
   const lines = s.items.map((i) => product(i.id));
-  const total = lines.reduce((t, d) => t + d.price, 0);
-  const avt = lines.filter((d) => d.brand === 'AV Taller').reduce((t, d) => t + d.price, 0);
+  const total = lines.reduce((t, d) => t + priceUsd(s, d), 0);
+  const avt = lines.filter((d) => d.brand === 'AV Taller').reduce((t, d) => t + priceUsd(s, d), 0);
   return { lines, total, avt, avtShare: total ? avt / total : 0 };
 }
 

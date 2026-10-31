@@ -1242,3 +1242,19 @@ describe('persiana veneciana', () => {
     expect(light(1)).toBeCloseTo(1, 5);
   });
 });
+
+describe('fondos de pantalla', () => {
+  it('cada perfil trae un fondo, el elegido manda y viaja en el diseño', async () => {
+    const { wallpaperOf, WALLPAPERS } = await import('../data/wallpapers');
+    const s = newState();
+    for (const p of ['sim', 'gamer', 'office', 'studio', 'moody', 'creator'] as Profile[]) {
+      s.profile = p;
+      expect(WALLPAPERS).toContain(wallpaperOf(s));
+    }
+    s.profile = 'sim';
+    expect(wallpaperOf(s).id).toBe('cockpit');
+    s.wallpaper = 'aurora';
+    expect(wallpaperOf(s).id).toBe('aurora');
+    expect((designOf(s) as unknown as { wallpaper: string }).wallpaper).toBe('aurora');
+  });
+});

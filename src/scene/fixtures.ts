@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { product } from '../data/catalog';
 import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
-import { box, cyl, glow, pbr, plain, rbox, screenTex, tube } from './materials';
+import { box, cyl, glow, pbr, plain, rbox, tube } from './materials';
 import { group, M } from './models';
 import { CEILINGS, wallFinish } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { modernPalette, wallShelfDecor } from './decor';
-import { wallArt } from './art';
+import { artTex, spanTex, wallArt, WALLPAPER_URL } from './art';
+import { wallpaperOf, type Wallpaper } from '../data/wallpapers';
 import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, venetianState, wallBox, wallPieces, zocaloH } from '../core/walls';
@@ -597,8 +598,9 @@ export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D
 /** Pantallas con carcasa de aluminio (Apple, Samsung ViewFinity). */
 const aluShell = (d: Product) => d.brand === 'Apple' || d.id === 'mon-s9';
 
-function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind: 'sim' | 'gamer' | 'office' | 'edit') {
-  const tex = screenTex(kind);
+function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, wp: Wallpaper, span?: { total: number; x0: number }) {
+  // Fondo de pantalla recortado al formato del panel; con varias pantallas, extendido entre todas.
+  const tex = span ? spanTex(WALLPAPER_URL[wp.id], span.total, h, span.x0, w) : artTex(WALLPAPER_URL[wp.id], w / h);
   const screenM = new THREE.MeshPhysicalMaterial({ map: tex, emissive: new THREE.Color('#ffffff'), emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.2, clearcoat: 0.6 });
   const shell = aluShell(d) ? plain('#c7c8ca', { rough: 0.35, metal: 0.9 }) : plain('#151515', { rough: 0.45 });
   const bodyW = Math.max(w + 0.01, d.bodyW ?? w + 0.016);
@@ -634,24 +636,23 @@ function monitorPanel(d: Product, g: THREE.Object3D, w: number, h: number, kind:
   }
   // La pantalla también alumbra: luz de área con la luminancia media del contenido (cd/m²),
   // que baña el teclado, el tablero y la cara del usuario (se nota sobre todo de noche).
-  const [nits, tint] = SCREEN_LUM[kind];
-  const l = new THREE.RectAreaLight(tint, nits * PHOT, w * 0.96, h * 0.96);
+  const l = new THREE.RectAreaLight(wp.tint, wp.nits * PHOT, w * 0.96, h * 0.96);
   l.position.z = 0.004;
   l.rotation.y = Math.PI;
   g.add(l);
 }
 
-/** Luminancia media de la imagen en pantalla (cd/m²) y su tono: documento claro vs. juego oscuro. */
-const SCREEN_LUM: Record<'sim' | 'gamer' | 'office' | 'edit', [number, string]> = {
-  office: [120, '#eef2fb'],
-  edit: [70, '#e9e4dc'],
-  gamer: [35, '#b9c6ff'],
-  sim: [45, '#d6dcff'],
-};
 
 /** Pantallas, bases o brazos y accesorios, en coordenadas locales del escritorio o cockpit. */
 export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: StyleDef): void {
-  const kind = s.profile === 'sim' ? 'sim' : s.profile === 'gamer' ? 'gamer' : s.profile === 'moody' || s.profile === 'creator' ? 'edit' : 'office';
+  const wp = wallpaperOf(s);
+  // Pantallas de la misma altura en fila: el fondo se extiende de punta a punta (con el marco entre ellas).
+  const P = rig.panels;
+  const sameH = P.length > 1 && P.every((p) => Math.abs(p.h - P[0].h) < 0.01);
+  const gap = 0.02;
+  const total = P.reduce((t, p) => t + p.w, 0) + gap * (P.length - 1);
+  let acc = 0;
+  const spans = P.map((p) => { const sp = sameH ? { total, x0: acc } : undefined; acc += p.w + gap; return sp; });
   const st = _st;
   const metal = plain('#1e1e1d', { rough: 0.35, metal: 0.6 });
   const alu = M.alu();
@@ -670,7 +671,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
     // Cada pantalla de la cadena se selecciona por separado.
     pg.userData.panel = i;
     g.add(pg);
-    monitorPanel(p.d, pg, p.w, p.h, kind);
+    monitorPanel(p.d, pg, p.w, p.h, wp, spans[i]);
     if (rig.mountKind === 'base' || (rig.mountKind === 'brazo' && i >= armCap)) {
       // Base propia: cuello regulable y pie en V sobre el tablero o la repisa.
       const bm = aluShell(p.d) ? alu : metal;

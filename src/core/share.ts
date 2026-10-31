@@ -14,7 +14,7 @@ export const DESIGN_V = 1;
 /** Campos del estado que forman el diseño. */
 export const DESIGN_KEYS = [
   'profile', 'style', 'room', 'items', 'uid', 'cur', 'trm', 'stature', 'floor', 'accent', 'floorTone',
-  'accentTone', 'wallTone', 'walls', 'ceilingTone', 'sun', 'ceiling', 'noZocalo',
+  'accentTone', 'wallTone', 'walls', 'ceilingTone', 'sun', 'ceiling', 'noZocalo', 'wallpaper',
 ] as const satisfies readonly (keyof AppState)[];
 
 export type Design = Pick<AppState, (typeof DESIGN_KEYS)[number]> & { v: number };

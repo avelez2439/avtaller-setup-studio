@@ -8,6 +8,16 @@ import cineHorizonte from '../assets/art/cine-horizonte.jpg';
 import cineNegro from '../assets/art/cine-negro.jpg';
 import cineWestern from '../assets/art/cine-western.jpg';
 import cineEspacio from '../assets/art/cine-espacio.jpg';
+import wpOndas from '../assets/wallpapers/ondas.jpg';
+import wpMontanas from '../assets/wallpapers/montanas.jpg';
+import wpBosque from '../assets/wallpapers/bosque.jpg';
+import wpTokio from '../assets/wallpapers/tokio.jpg';
+import wpAurora from '../assets/wallpapers/aurora.jpg';
+import wpSynthwave from '../assets/wallpapers/synthwave.jpg';
+import wpCockpit from '../assets/wallpapers/cockpit.jpg';
+
+/** Imágenes de los fondos de pantalla (ver data/wallpapers). */
+export const WALLPAPER_URL: Record<string, string> = { ondas: wpOndas, montanas: wpMontanas, bosque: wpBosque, tokio: wpTokio, aurora: wpAurora, synthwave: wpSynthwave, cockpit: wpCockpit };
 
 /**
  * Arte de pared. Serie de circuitos: fotografías de autor generadas con IA para AV Taller (sin
@@ -77,9 +87,29 @@ export const artLoaded = new EventTarget();
 const loader = new THREE.TextureLoader();
 const base = new Map<string, THREE.Texture>();
 
+/**
+ * Tramo de una imagen extendida sobre varias pantallas en fila: el conjunto mide totalW × h y esta
+ * pantalla ocupa de x0 a x0 + w (m). La imagen se recorta al aspecto del conjunto y cada pantalla
+ * muestra su parte, como un fondo continuo de punta a punta.
+ */
+export function spanTex(url: string, totalW: number, h: number, x0: number, w: number): THREE.Texture {
+  const t = artTex(url, totalW / h);
+  const apply = () => {
+    const sx = t.repeat.x;
+    const ox = t.offset.x;
+    t.repeat.x = sx * (w / totalW);
+    t.offset.x = ox + sx * (x0 / totalW);
+    t.needsUpdate = true;
+  };
+  const img = t.image as HTMLImageElement | undefined;
+  if (img?.width) apply();
+  else artLoaded.addEventListener('load', () => setTimeout(apply), { once: true });
+  return t;
+}
+
 /** Carga todas las láminas (para las miniaturas del catálogo). */
 export function preloadArt(): Promise<void> {
-  const urls = Object.values(WORKS).flat().map((w) => w.url);
+  const urls = [...Object.values(WORKS).flat().map((w) => w.url), ...Object.values(WALLPAPER_URL)];
   return Promise.all(urls.map((u) => new Promise<void>((res) => {
     const t = base.get(u);
     if ((t?.image as HTMLImageElement | undefined)?.width) { res(); return; }
@@ -91,7 +121,7 @@ export function preloadArt(): Promise<void> {
 }
 
 /** Textura recortada al centro para llenar un área de aspecto a = ancho / alto (como object-fit: cover). */
-function artTex(url: string, a: number): THREE.Texture {
+export function artTex(url: string, a: number): THREE.Texture {
   let src = base.get(url);
   if (!src) {
     src = loader.load(url, () => artLoaded.dispatchEvent(new Event('load')));

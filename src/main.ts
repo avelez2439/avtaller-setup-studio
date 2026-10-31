@@ -238,6 +238,11 @@ const actions: UiActions = {
     it.flip = !it.flip;
     refresh();
   },
+  setWallpaper(id) {
+    if (id) s.wallpaper = id; else delete s.wallpaper;
+    refreshKeepCard();
+    renderSelection(s, actions);
+  },
   setDeskH(uid, h, live) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;

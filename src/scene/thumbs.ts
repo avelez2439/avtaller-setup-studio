@@ -120,7 +120,7 @@ function pump() {
   busy = true;
   const key = `${job.id}|${job.style}`;
   // Una por cuadro: la interfaz sigue respondiendo mientras se generan. Los cuadros esperan sus láminas.
-  const ready = product(job.id).style === 'poster' ? preloadArt() : Promise.resolve();
+  const ready = product(job.id).style === 'poster' || product(job.id).kind === 'monitor' ? preloadArt() : Promise.resolve();
   ready.then(() => setTimeout(() => {
     let url = '';
     try { url = shoot(job.id, job.style); } catch { url = ''; }

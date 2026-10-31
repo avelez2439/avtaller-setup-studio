@@ -10,6 +10,8 @@ import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AccentKind, AppState, CeilingKind, CoverKind, FamKey, Metrics, Product, Rule, Tier, Wall } from '../core/types';
 import { texSet, type TexKind } from '../scene/materials';
 import { fillThumbs } from '../scene/thumbs';
+import { WALLPAPER_URL } from '../scene/art';
+import { WALLPAPERS, wallpaperOf } from '../data/wallpapers';
 import * as THREE from 'three';
 import { CCT, CCT_MAX, CCT_MIN, isLight, isRgb } from '../core/color';
 import { wallFrame } from '../core/geometry';
@@ -70,6 +72,8 @@ export interface UiActions {
   flipDoor(uid: number): void;
   /** Largo y fondo de un mueble a medida (m). */
   setSize(uid: number, w: number, dp: number): void;
+  /** Fondo de pantalla de todos los monitores (id); null = el del perfil. */
+  setWallpaper(id: string | null): void;
   /** Altura del tablero (m); null = automática (ergonómica o de fábrica). */
   setDeskH(uid: number, h: number | null, live?: boolean): void;
   /** Lleva un mueble a medida de muro a muro. */
@@ -328,13 +332,14 @@ export function renderSelection(s: AppState, a: UiActions) {
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn" id="sDup" title="Ctrl + C y Ctrl + V, o Ctrl + D">Duplicar</button>
     <button class="btn danger" id="sDel">Quitar</button></div>
-    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${d.kind === 'desk' ? deskHHtml(s, it) : ''}${isLight(d) ? lightHtml(it, d) : ''}
+    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${d.kind === 'desk' ? deskHHtml(s, it) : ''}${d.kind === 'monitor' ? wallpaperHtml(s) : ''}${isLight(d) ? lightHtml(it, d) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
   const det = el.querySelector('details') as HTMLDetailsElement;
   det.ontoggle = () => { moreOpen = det.open; };
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
   $('sDup').onclick = () => a.duplicate(it.uid);
+  el.querySelectorAll<HTMLButtonElement>('[data-wp]').forEach((b) => (b.onclick = () => a.setWallpaper(b.dataset.wp || null)));
   const dh = el.querySelector<HTMLInputElement>('#dhR');
   if (dh) {
     const out = $('dhV');
@@ -639,6 +644,14 @@ function screenHtml(s: AppState, it: AppState['items'][number], r: Rig): string 
       : `<div class="posgrid two"><div class="field"><label for="scHinge">Bisagra (°)</label><input id="scHinge" type="number" step="5" min="-20" max="80" value="${Math.round(hinge)}"></div></div>
         <div class="note">Pegada a su vecina: el anillo la gira sobre la bisagra (5° con imán). Arrastrarla mueve toda la cadena.</div>`}
     ${r.chained ? '<div class="row"><button class="btn" id="scAuto">Arco automático hacia el ojo</button></div>' : ''}`;
+}
+
+/** Fondos de pantalla: miniaturas para elegir el de todos los monitores. */
+function wallpaperHtml(s: AppState): string {
+  const cur = wallpaperOf(s);
+  return `<div class="tl">Fondo de pantalla · <em>${esc(cur.name)}</em></div>
+    <div class="wps">${WALLPAPERS.map((w) => `<button class="wp" data-wp="${w.id}" aria-pressed="${w.id === cur.id}" title="${esc(w.name)}"><img src="${WALLPAPER_URL[w.id]}" alt="${esc(w.name)}" loading="lazy"></button>`).join('')}</div>
+    ${s.wallpaper ? '<div class="row"><button class="btn" data-wp="">El del perfil</button></div>' : ''}`;
 }
 
 /**

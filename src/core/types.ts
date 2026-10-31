@@ -235,6 +235,8 @@ export interface AppState {
   selPanel?: number;
   /** Parlante seleccionado del par (−1 izquierdo, 1 derecho). */
   selSide?: -1 | 1;
+  /** Fondo de pantalla de los monitores (id de WALLPAPERS); vacío = el del perfil. */
+  wallpaper?: string;
   /** Sin zócalo (guardaescobas) en los muros; por defecto sí lleva. */
   noZocalo?: boolean;
 }

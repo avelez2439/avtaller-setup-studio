@@ -29,6 +29,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Bibliotecas, Kallax y repisa de pared con decoración realista (libros con lomo, cerámicas, marcos, canastas y plantas) | Hecho |
 | 31 oct | Decoración moderna según la escena (libros blancos, negros y tonos del estilo; esculturas) y nuevos ALEX 36 × 70 (4 colores) y ALEX con ruedas 67 × 66, DYVLINGE (poltrona en pana capitoneada, 3 forros) , mueble de TV FJÄLLBO 150 × 54 y módulo EKET 35 × 35 × 35, con precio oficial, y FJÄLLBO 100 × 95 con puertas de malla de IKEA | Hecho |
 | 31 oct | Arte de pared: circuitos, carreras y cine, enmarcado | Hecho |
+| 31 oct | Fondos de pantalla al estilo de los setups de Instagram, extendidos entre monitores | Hecho |
 | 31 oct | Marcos de ventana y alfajía en cualquier color (selector libre) | Hecho |
 | 31 oct | Tapetes comerciales: 16 modelos y tamaños (IKEA y genéricos) con colores y acústica por tipo | Hecho |
 | 31 oct | Serie Circuitos fotográfica en edición limitada con placa de latón y numeración | Hecho |

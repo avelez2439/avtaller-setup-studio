@@ -41,7 +41,7 @@ export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnes
 
 export type TexKind =
   | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
-  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc';
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc' | 'foam';
 
 /**
  * Tamaño real (m) que cubre una repetición de la textura en u y v.
@@ -58,6 +58,7 @@ export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
   formwork: [2.4, 1.2], // concreto a la vista: tableros de 120 × 60 cm con pasadores
   oakslat: [0.32, 2.4], // 8 listones de 4 cm × 2,4 m, cada uno con su veta (se reparten al azar)
   wpc: [0.32, 2.4], // 8 listones de WPC (compuesto de madera y plástico)
+  foam: [0.3, 0.3], // espuma de celda abierta: un módulo
   brick: [2.04, 1.04], // ladrillo tolete 24,5 × 5,5 cm con junta de 1 cm
   concrete: [2, 2],
   plaster: [2, 2],
@@ -326,6 +327,14 @@ function fields(kind: TexKind, size: number): Fields {
           put(i, tone - g.dark * 0.1 + knot, 0.55 + g.r + (hash(col, 2, 61) - 0.5) * 0.06, g.h, -0.08 + sat, (hash(col, 3, 61) - 0.5) * 0.015);
           break;
         }
+        case 'foam': {
+          // Espuma de poliuretano de celda abierta: poros finos y algo de moteado, muy mate.
+          const pores = fbm(u, v, 180, 180, 2, 171);
+          const cells = fbm(u, v, 70, 70, 3, 173);
+          const mott = fbm(u, v, 6, 6, 3, 175);
+          put(i, (cells - 0.5) * 0.06 + (mott - 0.5) * 0.04 - (pores > 0.7 ? 0.07 : 0), 1, 0.5 + (cells - 0.5) * 0.4 - (pores > 0.7 ? 0.3 : 0), -0.02);
+          break;
+        }
         case 'wpc': {
           // WPC: color parejo, ranurado fino estampado que se repite, brillo satinado de plástico.
           const groove = Math.pow(Math.sin(u * 8 * 24 * Math.PI) * 0.5 + 0.5, 6);
@@ -469,7 +478,7 @@ function fields(kind: TexKind, size: number): Fields {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, foam: 2.5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

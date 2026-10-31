@@ -70,23 +70,47 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       const rows = Math.max(1, Math.round(ph / 0.3));
       const mw = pw / cols;
       const mh = ph / rows;
-      const foamC = it.tone ?? (st.key === 'motor' ? '#b8613f' : '#2e2d2b');
-      const wedge = new THREE.Shape();
-      for (let k = 0; k < 5; k++) { wedge.lineTo(k * 0.06 + 0.03, 0.045); wedge.lineTo((k + 1) * 0.06, 0.005); }
-      wedge.lineTo(0.3, 0); wedge.lineTo(0, 0);
-      const geo = new THREE.ExtrudeGeometry(wedge, { depth: 0.295, bevelEnabled: false });
-      geo.translate(-0.15, 0, -0.1475);
-      geo.rotateX(Math.PI / 2);
-      const mat = pbr('felt', foamC, { rep: [1, 1], rough: 1, normal: 2 });
+      const foamC = it.tone ?? (st.key === 'motor' ? '#8e5a43' : '#3b3a37');
+      // Módulo de espuma: 5 cuñas de crestas redondeadas (4 cm) que se suavizan hacia el borde,
+      // con junta apretada entre módulos y base continua de 1,2 cm.
+      const S = 0.299;
+      const geo = new THREE.PlaneGeometry(S, S, 80, 20);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i);
+        const u = (x + S / 2) / S;
+        const wave = Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * 5 * u), 0.85);
+        const edge = Math.min(1, (S / 2 - Math.abs(x)) / 0.012, (S / 2 - Math.abs(y)) / 0.012);
+        const soft = edge * edge * (3 - 2 * edge);
+        p.setZ(i, 0.012 + 0.04 * wave * soft + 0.0008 * Math.sin(x * 400 + y * 330));
+      }
+      geo.computeVertexNormals();
+      const mat = pbr('foam', foamC, { rep: [1, 1], rough: 1, normal: 1.3 });
+      const baseM = pbr('foam', foamC, { rep: [1, 1], rough: 1, normal: 1 });
       const inst = new THREE.InstancedMesh(geo, mat, rows * cols);
+      const base = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 0.012), baseM, rows * cols);
       const m4 = new THREE.Matrix4();
       const q = new THREE.Quaternion();
+      const tint = new THREE.Color();
       let k = 0;
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        // Cuñas alternadas en damero, como se instala.
         q.setFromEuler(new THREE.Euler(0, 0, (r + c) % 2 ? Math.PI / 2 : 0));
-        m4.compose(new THREE.Vector3(-pw / 2 + (c + 0.5) * mw, y0 + (r + 0.5) * mh, 0.0), q, new THREE.Vector3(mw / 0.3, mh / 0.3, 1));
-        inst.setMatrixAt(k++, m4);
+        const pos = new THREE.Vector3(-pw / 2 + (c + 0.5) * mw, y0 + (r + 0.5) * mh, 0);
+        const sc = new THREE.Vector3(mw / 0.3, mh / 0.3, 1);
+        m4.compose(pos, q, sc);
+        inst.setMatrixAt(k, m4);
+        m4.compose(pos.clone().setZ(0.006), q, sc);
+        base.setMatrixAt(k, m4);
+        // Cada módulo con un tono apenas distinto (lotes de espuma).
+        const v = 0.93 + ((r * 7 + c * 13) % 10) / 90;
+        tint.setRGB(v, v, v);
+        inst.setColorAt(k, tint);
+        base.setColorAt(k, tint);
+        k++;
       }
+      base.castShadow = base.receiveShadow = true;
+      inner.add(base);
       inst.castShadow = inst.receiveShadow = true;
       inner.add(inst);
     }

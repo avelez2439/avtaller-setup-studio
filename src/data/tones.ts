@@ -20,7 +20,7 @@ export const ALEX: Tone[] = [
 ];
 /** Forros Kelinge (pana) de la poltrona DYVLINGE. */
 export const KELINGE: Tone[] = [
-  { name: 'Kelinge naranja', c: '#d4470b' },
+  { name: 'Kelinge naranja', c: '#ee6200' },
   { name: 'Kelinge beige', c: '#c9bfae' },
   { name: 'Kelinge verde', c: '#1f8a4f' },
 ];

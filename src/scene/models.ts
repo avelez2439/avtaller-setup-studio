@@ -367,71 +367,84 @@ function meshPanel(g: THREE.Object3D, w: number, h: number, x: number, y: number
 }
 
 /**
- * FJÄLLBO 100 × 95: estructura de acero negro con poste central, tablero de madera, entrepaño
- * abierto arriba con esquinas en arco y abajo un mueble con dos puertas y costados de malla.
+ * FJÄLLBO en acero negro con tablero de pino: la estantería 100 × 95 (entrepaño abierto arriba y
+ * mueble con dos puertas abajo) y el mueble de TV 150 × 54 (tres módulos con puertas de malla y
+ * entrepaño de madera adentro). Esquinas en arco y costados y fondo de malla de metal expandido.
  */
 function fjallbo(d: Product, g: THREE.Group, c: ModelCtx) {
   const [W, Dp, H] = d.dims as number[];
+  const tv = d.id === 'fjallbo-tv';
   const steel = M.powder('#161615');
-  const wood = pbr('wood', '#6b4a32', { rep: [W / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
+  const wood = pbr('wood', '#b07a45', { rep: [W / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.15 });
   const p = 0.022;
-  const xs = [-W / 2 + p / 2, 0, W / 2 - p / 2];
+  const bays = tv ? 3 : 2;
+  const xs = Array.from({ length: bays + 1 }, (_, i) => -W / 2 + p / 2 + (i * (W - p)) / bays);
   const zs = [-Dp / 2 + p / 2, Dp / 2 - p / 2];
   const topY = H - 0.022;
-  // Postes: cuatro esquinas y uno al centro adelante y atrás.
-  for (const x of xs) for (const z of zs) box(x === 0 ? 0.018 : p, topY, x === 0 ? 0.018 : p, steel, x, topY / 2, z, g);
-  // Tablero superior de madera sobre su marco.
+  // Postes en cada división, adelante y atrás.
+  xs.forEach((x, i) => {
+    const edge = i === 0 || i === bays;
+    for (const z of zs) box(edge ? p : 0.018, topY, edge ? p : 0.018, steel, x, topY / 2, z, g);
+  });
+  // Tablero superior de pino sobre su marco.
   rbox(W + 0.01, 0.022, Dp + 0.01, 0.003, wood, 0, H - 0.011, 0, g);
   const rail = (y: number, hh = 0.02) => {
     for (const z of zs) box(W, hh, 0.015, steel, 0, y, z, g);
-    for (const x of [xs[0], xs[2]]) box(0.015, hh, Dp, steel, x, y, 0, g);
+    for (const x of [xs[0], xs[bays]]) box(0.015, hh, Dp, steel, x, y, 0, g);
   };
   rail(topY - 0.01);
-  // Entrepaño medio de madera (a 52 cm) y fondo del mueble bajo (a 8 cm).
-  const midY = 0.52;
-  const lowY = 0.085;
-  rail(midY - 0.02);
-  rbox(W - 0.03, 0.02, Dp - 0.02, 0.002, wood, 0, midY, 0, g);
+  // Estantería: entrepaño medio a 52 cm. Mueble de TV: todo el cuerpo es el mueble cerrado.
+  const lowY = tv ? 0.11 : 0.085;
+  const midY = tv ? topY - 0.01 : 0.52;
+  if (!tv) {
+    rail(midY - 0.02);
+    rbox(W - 0.03, 0.02, Dp - 0.02, 0.002, wood, 0, midY, 0, g);
+  }
   rail(lowY - 0.012, 0.016);
   box(W - 0.03, 0.012, Dp - 0.03, steel, 0, lowY, 0, g);
-  // Esquinas en arco arriba (frente y fondo) y arcos entre las patas abajo.
-  const arcs = (y: number, up: boolean) => {
-    for (const z of zs) for (const side of [-1, 1]) for (const [xa, xb] of [[xs[0], xs[1]], [xs[1], xs[2]]]) {
-      const x0 = side < 0 ? xa + p / 2 : xb - p / 2;
-      const R = 0.05;
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 10; i++) {
-        const t = (i / 10) * (Math.PI / 2);
-        const dx = R - Math.cos(t) * R;
-        const dy = R - Math.sin(t) * R;
-        pts.push(new THREE.Vector3(x0 - side * dx, up ? y - dy : y + dy, z));
-      }
-      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.004, 6), steel);
-      m.castShadow = true;
-      g.add(m);
+  // Entrepaño interior de madera en cada módulo del mueble de TV.
+  if (tv) for (let i = 0; i < bays; i++) rbox(xs[i + 1] - xs[i] - 0.03, 0.016, Dp - 0.06, 0.002, wood, (xs[i] + xs[i + 1]) / 2, (lowY + midY) / 2, -0.005, g);
+  // Arcos: en la estantería, en cada módulo arriba y abajo; en el de TV, solo en los extremos de abajo.
+  const arc = (x0: number, side: number, y: number, up: boolean, z: number) => {
+    const R = 0.05;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const t = (i / 10) * (Math.PI / 2);
+      pts.push(new THREE.Vector3(x0 - side * (R - Math.cos(t) * R), up ? y - (R - Math.sin(t) * R) : y + (R - Math.sin(t) * R), z));
     }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.004, 6), steel);
+    m.castShadow = true;
+    g.add(m);
   };
-  arcs(topY - 0.02, true);
-  arcs(lowY - 0.02 - 0.05, false);
-  // Mueble bajo: dos puertas de malla al frente, costados y fondo de malla.
+  for (const z of zs) {
+    if (tv) {
+      arc(xs[0] + p / 2, -1, lowY - 0.07, false, z);
+      arc(xs[bays] - p / 2, 1, lowY - 0.07, false, z);
+    } else for (let i = 0; i < bays; i++) for (const side of [-1, 1]) {
+      const x0 = side < 0 ? xs[i] + p / 2 : xs[i + 1] - p / 2;
+      arc(x0, side, topY - 0.02, true, z);
+      arc(x0, side, lowY - 0.07, false, z);
+    }
+  }
+  // Puertas de malla en cada módulo, con aro tirador; costados y fondo de malla.
   const dh = midY - lowY - 0.05;
   const dyc = (midY + lowY) / 2 - 0.005;
-  const dw = W / 2 - p - 0.02;
-  for (const side of [-1, 1]) {
-    meshPanel(g, dw, dh, side * (W / 4), dyc, Dp / 2 + 0.002, 0, steel);
-    // Tirador: aro pequeño junto al poste central.
+  for (let i = 0; i < bays; i++) {
+    const cx = (xs[i] + xs[i + 1]) / 2;
+    const dw = xs[i + 1] - xs[i] - p - 0.02;
+    meshPanel(g, dw, dh, cx, dyc, Dp / 2 + 0.002, 0, steel);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0018, 6, 16), steel);
-    ring.position.set(side * 0.025, dyc + 0.04, Dp / 2 + 0.008);
+    ring.position.set(cx + (i === bays - 1 ? -1 : 1) * (dw / 2 - 0.02), dyc + 0.04, Dp / 2 + 0.008);
     g.add(ring);
-    meshPanel(g, Dp - 2 * p - 0.01, dh, side * (W / 2 - 0.004), dyc, 0, Math.PI / 2, steel);
   }
+  for (const side of [-1, 1]) meshPanel(g, Dp - 2 * p - 0.01, dh, side * (W / 2 - 0.004), dyc, 0, Math.PI / 2, steel);
   meshPanel(g, W - 2 * p - 0.01, dh, 0, dyc, -Dp / 2 + 0.004, 0, steel);
-  // Decoración moderna en el entrepaño abierto y sobre el tablero.
+  if (tv) return;
+  // Decoración moderna en el entrepaño abierto y sobre el tablero (la estantería).
   const palette = modernPalette(c.st);
   const B = new Books();
-  for (const side of [-1, 1]) {
-    const x0 = side < 0 ? -W / 2 + p + 0.01 : 0.02;
-    fillCell(g, B, x0, x0 + W / 2 - p - 0.03, midY + 0.01, { h: topY - midY - 0.05, d: Dp - 0.05, zFront: Dp / 2 - 0.02, decor: 0.45, palette }, side < 0 ? 9103 : 9259);
+  for (let i = 0; i < bays; i++) {
+    fillCell(g, B, xs[i] + p / 2 + 0.01, xs[i + 1] - p / 2 - 0.01, midY + 0.01, { h: topY - midY - 0.05, d: Dp - 0.05, zFront: Dp / 2 - 0.02, decor: 0.45, palette }, i === 0 ? 9103 : 9259);
   }
   fillCell(g, B, -W / 2 + 0.06, W / 2 - 0.06, H, { h: 0.35, d: Dp - 0.06, zFront: Dp / 2 - 0.02, decor: 1, palette }, 9177);
   B.flush(g);

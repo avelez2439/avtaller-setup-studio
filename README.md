@@ -58,7 +58,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Modo de calidad rápida para celulares.
 
 **Precisión**
-- Fuente (ficha o tienda) en 85 de 120 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
+- Fuente (ficha o tienda) en 86 de 121 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
 - Rotación libre en grados y choques exactos entre huellas rotadas (teorema del eje separador).
 - Posición numérica: distancia libre a los muros izquierdo y de fondo, y giro; imán de 5 cm y 15°.
 - Cotas en 3D: cuarto, objeto seleccionado, distancias a muros, altura del ojo y distancia ojo–pantalla.
@@ -70,7 +70,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 8 pisos, 8 muros de fondo y catálogo de 120 productos en 15 familias.
+- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 8 pisos, 8 muros de fondo y catálogo de 121 productos en 15 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

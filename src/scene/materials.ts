@@ -486,7 +486,8 @@ function fields(kind: TexKind, size: number): Fields {
           const w = Math.sin(u * 32 * Math.PI * 2) * 0.5 + 0.5;
           const rib = Math.pow(w, 0.6);
           const n = fbm(u, v, 24, 96, 3, 211);
-          put(i, (rib - 0.6) * 0.16 + (n - 0.5) * 0.05, 0.9 - rib * 0.15, rib * 0.85 + n * 0.15);
+          // Los valles más oscuros y saturados, como la pana teñida en profundidad.
+          put(i, (rib - 0.7) * 0.16 + (n - 0.5) * 0.05, 0.9 - rib * 0.15, rib * 0.85 + n * 0.15, 0.12 + (1 - rib) * 0.08);
           break;
         }
         case 'fabric':

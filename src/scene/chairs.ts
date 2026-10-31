@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Product } from '../core/types';
 import { cyl, pbr, plain, rbox, sphere, tube } from './materials';
+import { lathe } from './gear';
 
 /**
  * Sillas de oficina modeladas por referencia. Convención: quien se sienta mira hacia −z
@@ -276,67 +277,147 @@ export function officeChair(d: Product, g: THREE.Group, seatH: number, fabric: s
  * cuatro botones de capitoneado, todo en pana; base de estrella cromada de cinco aspas.
  * Frente hacia +z.
  */
+interface CushionOpts {
+  /** Cuánto se infla el centro de las caras grandes (fracción del grosor). */
+  puff: number;
+  /** Eje delgado del cojín: y (asiento) o z (respaldo). */
+  axis: 'y' | 'z';
+  /** Botones de capitoneado en la cara +z, en coordenadas normalizadas (−1 a 1). */
+  tufts?: [number, number][];
+  tuftDepth?: number;
+  /** Canales en la cara +y: número de rodillos de adelante hacia atrás y su hondura (m). */
+  rolls?: number;
+  rollDepth?: number;
+  /** Los costados se adelantan (m en los extremos): respaldo envolvente. */
+  wrap?: number;
+}
+
 /**
- * Cojín: caja redondeada "inflada" en el eje delgado (como una almohada llena), con el centro de
- * las caras grandes más abombado que los bordes.
+ * Cojín tapizado con malla densa: caja redondeada (radio r), inflada en el eje delgado, con
+ * capitoneado hundido, canales y curvatura envolvente. UV en metros (una repetición cada 13 cm,
+ * la pana queda de ~4 mm por canal) proyectadas según la cara.
  */
-function pillow(w: number, h: number, dp: number, r: number, puff: number, m: THREE.Material, x: number, y: number, z: number, g: THREE.Object3D): THREE.Mesh {
-  const geo = new RoundedBoxGeometry(w, h, dp, 5, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, dp / 2 - 1e-3));
-  const p = geo.attributes.position;
-  const thinY = h <= dp;
-  for (let i = 0; i < p.count; i++) {
-    const vx = p.getX(i) / (w / 2);
-    const vy = p.getY(i) / (h / 2);
-    const vz = p.getZ(i) / (dp / 2);
-    if (thinY) p.setY(i, p.getY(i) * (1 + puff * (1 - vx * vx) * (1 - vz * vz)));
-    else p.setZ(i, p.getZ(i) * (1 + puff * (1 - vx * vx) * (1 - vy * vy)));
+function cushion(w: number, h: number, d: number, r: number, o: CushionOpts, m: THREE.Material): THREE.Mesh {
+  let geo: THREE.BufferGeometry = new THREE.BoxGeometry(w, h, d, 40, 28, 24);
+  geo.deleteAttribute('uv');
+  geo.deleteAttribute('normal');
+  geo = mergeVertices(geo, 1e-5);
+  const P = geo.attributes.position;
+  const ix = w / 2 - r, iy = h / 2 - r, iz = d / 2 - r;
+  const v = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const uv: number[] = [];
+  const TILE = 0.13;
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i);
+    c.set(THREE.MathUtils.clamp(v.x, -ix, ix), THREE.MathUtils.clamp(v.y, -iy, iy), THREE.MathUtils.clamp(v.z, -iz, iz));
+    const n = v.clone().sub(c);
+    if (n.lengthSq() > 1e-12) n.normalize();
+    v.copy(c).addScaledVector(n, r);
+    const nx = v.x / (w / 2), ny = v.y / (h / 2), nz = v.z / (d / 2);
+    // Inflado: más en el centro de las caras grandes.
+    if (o.axis === 'y') v.y *= 1 + o.puff * (1 - nx * nx) * (1 - nz * nz);
+    else v.z *= 1 + o.puff * (1 - nx * nx) * (1 - ny * ny);
+    // Canales: surcos entre rodillos en la cara de arriba.
+    if (o.rolls && n.y > 0.3) {
+      const t = Math.abs(Math.sin((Math.PI * o.rolls * (nz + 1)) / 2));
+      v.y -= (o.rollDepth ?? 0.01) * Math.pow(1 - t, 4) * n.y * (1 - nx * nx * 0.6);
+    }
+    // Capitoneado: hoyuelos suaves alrededor de cada botón.
+    if (o.tufts && n.z > 0.3) for (const [tx, ty] of o.tufts) {
+      const dx = (nx - tx) * (w / 2);
+      const dy = (ny - ty) * (h / 2);
+      v.z -= (o.tuftDepth ?? 0.02) * Math.exp(-(dx * dx + dy * dy) / (2 * 0.035 * 0.035)) * n.z;
+    }
+    if (o.wrap) v.z += o.wrap * nx * nx;
+    P.setXYZ(i, v.x, v.y, v.z);
+    // UV según la cara dominante, con la pana corriendo a lo alto en el respaldo y a lo largo en el asiento.
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    if (az >= ax && az >= ay) uv.push(v.x / TILE, v.y / TILE);
+    else if (ay >= ax) uv.push(v.x / TILE, v.z / TILE);
+    else uv.push(v.z / TILE, v.y / TILE);
   }
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, m);
-  mesh.position.set(x, y, z);
   mesh.castShadow = mesh.receiveShadow = true;
-  g.add(mesh);
   return mesh;
 }
 
+/** Aspa plana de la base: se afina hacia la punta y baja en curva hasta el regatón. */
+function spoke(L: number, m: THREE.Material): THREE.Mesh {
+  const geo = new THREE.BoxGeometry(L, 0.012, 0.04, 24, 1, 2);
+  const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const t = (P.getX(i) + L / 2) / L;
+    P.setZ(i, P.getZ(i) * (1 - 0.45 * t));
+    P.setY(i, P.getY(i) * (1 - 0.3 * t) - 0.045 * t * t);
+    P.setX(i, P.getX(i) + L / 2);
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Poltrona giratoria tipo DYVLINGE, en pana: asiento de dos cuerpos (base inflada y cojín con tres
+ * rodillos), rollo continuo en la unión, respaldo envolvente inclinado con cuatro botones hundidos
+ * y base giratoria de cinco aspas planas cromadas. Frente hacia +z.
+ */
 export function lounge(d: Product, g: THREE.Group, tone?: string) {
   const [W, D, H] = d.dims as number[];
-  const col = tone ?? '#d4470b';
-  const pana = pbr('corduroy', col, { rep: [5, 5], rough: 1, normal: 1, sheen: 0.35 });
-  const chrome = plain('#d6d8da', { rough: 0.12, metal: 1 });
-  // Base: buje, cinco aspas que bajan hacia los regatones y columna con fuelle negro.
-  sphere(0.045, chrome, 0, 0.07, 0, g, 0.6);
+  const col = tone ?? '#ee6200';
+  const pana = pbr('corduroy', col, { rep: [1, 1], rough: 1, normal: 0.9 });
+  const deep = plain(new THREE.Color(col).multiplyScalar(0.45).getStyle(), { rough: 1 });
+  const chrome = plain('#dfe1e3', { rough: 0.1, metal: 1 });
+  // Base: buje, cinco aspas, regatones, fuelle negro y copa cromada bajo el asiento.
+  const hubY = 0.075;
+  lathe([[0, hubY + 0.02], [0.045, hubY + 0.012], [0.05, hubY - 0.008], [0.03, hubY - 0.02], [0, hubY - 0.02]], chrome, 0, 0, 0, g, 32);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
-    const L = 0.36;
-    const ex = Math.sin(a) * L;
-    const ez = Math.cos(a) * L;
-    tube([[0, 0.07, 0], [ex * 0.5, 0.055, ez * 0.5], [ex, 0.025, ez]], 0.013, chrome, g);
-    const glide = cyl(0.016, 0.018, 0.016, plain('#1b1b1b', { rough: 0.6 }), ex, 0.008, ez, g, 16);
-    glide.castShadow = true;
+    const sp = spoke(0.33, chrome);
+    sp.position.set(0, hubY, 0);
+    sp.rotation.y = a - Math.PI / 2;
+    g.add(sp);
+    const ex = Math.sin(a) * 0.36, ez = Math.cos(a) * 0.36;
+    cyl(0.012, 0.014, 0.016, plain('#161616', { rough: 0.6 }), ex, 0.008, ez, g, 16);
   }
-  cyl(0.032, 0.035, 0.03, plain('#141414', { rough: 0.7 }), 0, 0.105, 0, g, 24);
-  cyl(0.024, 0.024, 0.13, chrome, 0, 0.18, 0, g, 24);
-  cyl(0.09, 0.06, 0.03, chrome, 0, 0.255, 0, g, 32);
-  // Asiento: rollo inferior y cojín grueso, muy redondeados.
-  const sy = 0.27;
-  pillow(W * 0.9, 0.08, D * 0.72, 0.04, 0.25, pana, 0, sy + 0.045, 0.03, g);
-  pillow(W, 0.12, D * 0.78, 0.06, 0.45, pana, 0, sy + 0.125, 0.05, g);
-  // Canales del asiento: dos costuras hundidas de lado a lado.
-  const seam = plain(new THREE.Color(col).multiplyScalar(0.55).getStyle(), { rough: 1 });
-  for (const dz of [-0.07, 0.13]) rbox(W * 0.8, 0.004, 0.008, 0.002, seam, 0, sy + 0.2, 0.05 + dz, g);
-  // Respaldo: gira sobre el borde trasero del asiento, inclinado hacia atrás.
+  cyl(0.03, 0.033, 0.045, plain('#121212', { rough: 0.75 }), 0, hubY + 0.04, 0, g, 24);
+  cyl(0.022, 0.022, 0.1, chrome, 0, hubY + 0.11, 0, g, 24);
+  lathe([[0, 0.255], [0.11, 0.255], [0.13, 0.27], [0, 0.27]], plain('#1a1a1a', { rough: 0.6 }), 0, 0, 0, g, 40);
+  // Asiento: base inflada y cojín grueso con tres rodillos, levemente levantado adelante.
+  const seat = new THREE.Group();
+  seat.position.set(0, 0.27, 0.06);
+  seat.rotation.x = -0.05;
+  g.add(seat);
+  const sb = cushion(W * 0.86, 0.09, D * 0.66, 0.045, { puff: 0.25, axis: 'y' }, pana);
+  sb.position.set(0, 0.045, -0.01);
+  seat.add(sb);
+  const sc = cushion(W * 0.98, 0.14, D * 0.76, 0.068, { puff: 0.32, axis: 'y', rolls: 3, rollDepth: 0.018 }, pana);
+  sc.position.set(0, 0.145, 0.0);
+  seat.add(sc);
+  // Respaldo: gira sobre la parte trasera del asiento; envolvente y capitoneado.
   const back = new THREE.Group();
-  back.position.set(0, sy + 0.12, -D * 0.3);
-  back.rotation.x = -0.32;
+  back.position.set(0, 0.36, -D * 0.27);
+  back.rotation.x = -0.3;
   g.add(back);
-  const bh = H - sy - 0.12;
-  pillow(W * 0.94, bh, 0.15, 0.07, 0.5, pana, 0, bh / 2, 0, back);
-  // Rollo superior del respaldo.
-  pillow(W * 0.9, 0.12, 0.17, 0.06, 0.2, pana, 0, bh - 0.07, -0.01, back);
-  // Cuatro botones de capitoneado en el frente del respaldo.
-  for (const [bx, by] of [[-0.12, 0.62], [0.12, 0.62], [-0.12, 0.34], [0.12, 0.34]]) {
-    const b = sphere(0.012, seam, bx * (W / 0.73), bh * by, 0.105, back, 0.7);
+  const bh = H - 0.36;
+  const tufts: [number, number][] = [[-0.36, 0.38], [0.36, 0.38], [-0.36, -0.12], [0.36, -0.12]];
+  const bw = W * 0.96;
+  const bd = 0.17;
+  const bk = cushion(bw, bh, bd, 0.08, { puff: 0.3, axis: 'z', tufts, tuftDepth: 0.024, wrap: 0.05 }, pana);
+  bk.position.set(0, bh / 2, 0);
+  back.add(bk);
+  // Botones en el fondo de cada hoyuelo.
+  for (const [tx, ty] of tufts) {
+    const zf = (bd / 2) * (1 + 0.3 * (1 - tx * tx) * (1 - ty * ty)) - 0.022 + 0.05 * tx * tx;
+    const b = sphere(0.011, deep, tx * (bw / 2), bh / 2 + ty * (bh / 2), zf, back, 0.6);
     b.castShadow = false;
   }
+  // Rollo de unión entre respaldo y asiento (sin ranura entre las dos piezas).
+  const joint = cushion(W * 0.9, 0.15, 0.16, 0.07, { puff: 0.15, axis: 'z' }, pana);
+  joint.position.set(0, 0.42, -D * 0.25);
+  joint.rotation.x = -0.6;
+  g.add(joint);
 }

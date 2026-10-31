@@ -14,6 +14,7 @@ import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, venetianState, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { COVERS } from '../data/covers';
+import { DOOR_LACQUER, DOORS } from '../data/tones';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
@@ -374,7 +375,7 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
   const alu = frameOf(plain('#1c1c1c', { rough: 0.35, metal: 0.6 }));
   const whiteAlu = frameOf(plain('#ecebe6', { rough: 0.4, metal: 0.3 }));
   // El espesor del vano va revocado y pintado como el muro (no un marco blanco aparte).
-  const lining = st2 === 'door' && !glassy ? M.oak(st, 1, it.tone) : plain(new THREE.Color(wallFinish(s, it.wall ?? 'back').color).multiplyScalar(0.9).getStyle(), { rough: 1 });
+  const lining = st2 === 'door' && !glassy ? (it.tone && DOOR_LACQUER.includes(it.tone) ? plain(it.tone, { rough: 0.4 }) : M.veneer(it.tone ?? st.wood, T, ph, true)) : plain(new THREE.Color(wallFinish(s, it.wall ?? 'back').color).multiplyScalar(0.9).getStyle(), { rough: 1 });
   const cy = y0 + ph / 2;
   // Revestimiento del vano en el espesor del muro. En ventanas y puertas-ventana termina detrás del
   // marco (que va cerca de la cara interior): así no asoma una franja clara por delante del perfil.
@@ -403,27 +404,83 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
   }
   if (st2 === 'door') {
     const sideX = it.flip ? -1 : 1; // lado de la bisagra
-    // Contramarco en la cara del cuarto.
-    const casing = d.id === 'op-puerta-v' ? alu : M.oak(st, 1, it.tone);
-    box(0.07, ph + 0.07, 0.015, casing, -pw / 2 - 0.035, (ph + 0.07) / 2, 0.0075, g);
-    box(0.07, ph + 0.07, 0.015, casing, pw / 2 + 0.035, (ph + 0.07) / 2, 0.0075, g);
-    box(pw + 0.14, 0.07, 0.015, casing, 0, ph + 0.035, 0.0075, g);
+    const glassDoor = d.id === 'op-puerta-v';
+    const tone = it.tone && !glassDoor ? it.tone : st.wood;
+    const lacquer = DOOR_LACQUER.includes(tone) || !!(it.tone && !DOORS.some((t) => t.c === it.tone));
+    // Madera en chapa (veta continua) o lacado satinado; vertical para largueros y tableros.
+    const woodV = (w: number, h: number) => (lacquer ? plain(tone, { rough: 0.38, clearcoat: 0.35 }) : M.veneer(tone, w, h, true));
+    const woodH = (w: number, h: number) => (lacquer ? plain(tone, { rough: 0.38, clearcoat: 0.35 }) : M.veneer(tone, w, h, false));
+    const steel = pbr('brushed', '#a9acaf', { rep: [0.3, 0.3], rough: 1, metal: 1, normal: 0.4 });
+    // Contramarco perfilado: tabla de 7 cm con un bocel en el canto interior, a los dos lados y arriba.
+    const casing = glassDoor ? alu : woodV(0.07, ph);
+    const cw = 0.07;
+    for (const sx of [-1, 1]) {
+      box(cw, ph + cw, 0.016, casing, sx * (pw / 2 + cw / 2), (ph + cw) / 2, 0.008, g);
+      box(0.012, ph, 0.022, casing, sx * (pw / 2 + 0.006), ph / 2, 0.011, g);
+    }
+    box(pw + 2 * cw, cw, 0.016, glassDoor ? alu : woodH(pw + 2 * cw, cw), 0, ph + cw / 2, 0.008, g);
+    box(pw + 0.024, 0.012, 0.022, glassDoor ? alu : woodH(pw, 0.012), 0, ph + 0.006, 0.011, g);
     const leaf = new THREE.Group();
     leaf.position.set(0, 0, -0.03);
     g.add(leaf);
-    if (d.id === 'op-puerta-v') {
-      frameRect(pw - 0.02, ph - 0.01, 0, 0, 0, 0.06, 0.04, alu, leaf);
-      const gl = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.12, ph - 0.13), glassM());
-      gl.position.set(0, ph / 2, 0);
-      leaf.add(gl);
+    const LW = pw - 0.02;
+    const LH = ph - 0.01;
+    if (glassDoor) {
+      frameRect(LW, LH, 0, 0, 0, 0.06, 0.04, alu, leaf);
+      // Travesaño medio y vidrio templado en dos paños.
+      box(LW - 0.1, 0.05, 0.04, alu, 0, 1.0, 0, leaf);
+      for (const [y0g, hg] of [[0.06, 0.915], [1.025, LH - 1.085]] as const) {
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(LW - 0.1, hg + 0.01), glassM());
+        gl.position.set(0, y0g + hg / 2, 0);
+        leaf.add(gl);
+      }
     } else {
-      box(pw - 0.02, ph - 0.01, 0.04, M.oak(st, 1, it.tone), 0, (ph - 0.01) / 2, 0, leaf);
+      // Hoja de entablerado: largueros y travesaños de 4 cm de grueso; tableros rehundidos con
+      // un bisel alrededor (alma de 2,4 cm).
+      const T4 = 0.04;
+      const sw = 0.12;
+      const rails: [number, number][] = [[0, 0.22], [0.98, 0.16], [LH - 0.12, 0.12]];
+      box(LW - 0.02, LH - 0.02, 0.016, woodV(LW, LH), 0, LH / 2, 0, leaf);
+      for (const sx of [-1, 1]) box(sw, LH, T4, woodV(sw, LH), sx * (LW / 2 - sw / 2), LH / 2, 0, leaf);
+      for (const [ry, rh] of rails) box(LW - 2 * sw, rh, T4, woodH(LW, rh), 0, ry + rh / 2, 0, leaf);
+      // Moldura escalonada alrededor de cada tablero, entre el travesaño y el tablero rehundido.
+      const bev = woodV(0.02, LH);
+      for (let k = 0; k < 2; k++) {
+        const y0p = k ? 0.98 + 0.16 : 0.22;
+        const y1p = k ? LH - 0.12 : 0.98;
+        const pwid = LW - 2 * sw;
+        const ph2 = y1p - y0p;
+        for (const sz of [-1, 1]) {
+          for (const [bw2, bh2, bx, by, rz] of [[pwid, 0.022, 0, y0p + 0.011, 0], [pwid, 0.022, 0, y1p - 0.011, 0], [0.022, ph2, -pwid / 2 + 0.011, y0p + ph2 / 2, 0], [0.022, ph2, pwid / 2 - 0.011, y0p + ph2 / 2, 0]] as number[][]) {
+            void rz;
+            // Las horizontales un pelo más adentro: no se pisan con las verticales en las esquinas.
+            box(bw2, bh2, bh2 < 0.03 ? 0.0056 : 0.006, bev, bx, by, sz * (bh2 < 0.03 ? 0.0118 : 0.012), leaf);
+          }
+        }
+      }
     }
-    // Manija del lado contrario a la bisagra.
-    const hx = -sideX * (pw / 2 - 0.08);
-    rbox(0.03, 0.06, 0.012, 0.004, M.alu(), hx, 1.0, 0.026, leaf);
-    const lev = rbox(0.12, 0.016, 0.016, 0.006, M.alu(), hx + sideX * 0.05, 1.0, 0.05, leaf);
-    lev.castShadow = true;
+    // Tres bisagras de cazoleta vistas del lado del giro.
+    for (const hy of [0.22, LH / 2 + 0.1, LH - 0.2]) {
+      const k = cyl(0.007, 0.007, 0.1, steel, sideX * (LW / 2 + 0.002), hy, 0.021, leaf, 16);
+      k.castShadow = true;
+      cyl(0.0075, 0.0075, 0.006, steel, sideX * (LW / 2 + 0.002), hy + 0.053, 0.021, leaf, 16);
+    }
+    // Manija de palanca sobre roseta redonda y bocallave, del lado contrario a la bisagra.
+    const hx = -sideX * (LW / 2 - 0.065);
+    const hy = 1.0;
+    const handle = glassDoor ? alu : steel;
+    for (const zf of [1, -1]) {
+      const zz = zf * 0.02;
+      const rose = cyl(0.026, 0.026, 0.008, handle, hx, hy, zz + zf * 0.004, leaf, 32);
+      rose.rotation.x = Math.PI / 2;
+      const key = cyl(0.016, 0.016, 0.006, handle, hx, hy - 0.085, zz + zf * 0.003, leaf, 24);
+      key.rotation.x = Math.PI / 2;
+      box(0.004, 0.012, 0.002, plain('#111'), hx, hy - 0.085, zz + zf * 0.0065, leaf);
+      const neck = cyl(0.008, 0.008, 0.05, handle, hx, hy, zz + zf * 0.03, leaf, 16);
+      neck.rotation.x = Math.PI / 2;
+      const lever = rbox(0.13, 0.017, 0.017, 0.008, handle, hx + sideX * 0.06, hy, zz + zf * 0.052, leaf);
+      lever.castShadow = true;
+    }
     // Arco de giro en el piso, como en un plano.
     const arc = new THREE.Mesh(new THREE.RingGeometry(pw - 0.012, pw - 0.004, 40, 1, sideX > 0 ? Math.PI / 2 : 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9a958b', transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
     arc.rotation.x = -Math.PI / 2;
@@ -542,19 +599,24 @@ function wallShelf(pw: number, ph: number, g: THREE.Group, st: StyleDef, tone?: 
 function eket(pw: number, ph: number, g: THREE.Group, tone?: string) {
   const col = tone ?? '#8a5f3e';
   const white = col === '#f2f0eb';
-  const m = white ? plain(col, { rough: 0.55 }) : pbr('wood', col, { rep: [pw / 0.5, 0.4], rough: 1, normal: 0.5, clearcoat: 0.25 });
-  const mDoor = white ? m : pbr('wood', col, { rep: [pw / 0.5, 0.4], rot: 0, rough: 1, normal: 0.5, clearcoat: 0.25 });
+  // Nogal: chapa satinada con la veta horizontal en todas las caras (como el EKET). Blanco: lacado mate.
+  const m = white ? plain(col, { rough: 0.5, clearcoat: 0.12 }) : M.veneer(col, pw, ph, false);
+  const edge = white ? plain('#e9e6df', { rough: 0.55 }) : plain(new THREE.Color(col).multiplyScalar(0.82).getStyle(), { rough: 0.5, clearcoat: 0.2 });
   const dp = 0.35;
   const t = 0.018;
   // Riel de suspensión oculto detrás.
   box(pw * 0.9, 0.03, 0.01, plain('#9a9a9a', { rough: 0.4, metal: 0.8 }), 0, ph - 0.05, 0.005, g);
-  // Caja: costados, techo, piso y fondo.
-  // Cantos frontales suavizados, como el inglete del EKET.
-  for (const sx of [-1, 1]) rbox(t, ph, dp, 0.005, m, sx * (pw / 2 - t / 2), ph / 2, dp / 2, g);
-  for (const yy of [t / 2, ph - t / 2]) rbox(pw - 2 * t + 0.004, t, dp, 0.005, m, 0, yy, dp / 2, g);
-  box(pw - 2 * t, ph - 2 * t, 0.006, m, 0, ph / 2, 0.012, g);
-  // Puerta embutida 3 mm con junta de 2 mm.
-  rbox(pw - 2 * t - 0.004, ph - 2 * t - 0.004, t, 0.001, mDoor, 0, ph / 2, dp - t / 2 - 0.003, g);
+  // Caja: costados, techo, piso y fondo; cantos frontales suavizados.
+  for (const sx of [-1, 1]) rbox(t, ph, dp, 0.004, m, sx * (pw / 2 - t / 2), ph / 2, dp / 2, g);
+  for (const yy of [t / 2, ph - t / 2]) rbox(pw - 2 * t + 0.004, t, dp, 0.004, m, 0, yy, dp / 2, g);
+  box(pw - 2 * t, ph - 2 * t, 0.006, plain('#1d1b19', { rough: 1 }), 0, ph / 2, 0.012, g);
+  // Sombra de la junta alrededor de la puerta.
+  box(pw - 2 * t, ph - 2 * t, 0.002, plain('#141210', { rough: 1 }), 0, ph / 2, dp - t - 0.004, g);
+  // Puerta embutida 2 mm, con su canto de 1 mm más oscuro (tapacanto) y apertura a presión.
+  const dw = pw - 2 * t - 0.004;
+  const dh = ph - 2 * t - 0.004;
+  rbox(dw, dh, t, 0.0015, edge, 0, ph / 2, dp - t / 2 - 0.002, g);
+  box(dw - 0.002, dh - 0.002, 0.001, m, 0, ph / 2, dp - 0.0015, g);
 }
 
 /** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */

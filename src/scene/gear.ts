@@ -413,21 +413,22 @@ export function webcam(g: THREE.Object3D, x: number, y: number, z: number, back:
 
 /* ------------------------------ Equipos de piso ------------------------------ */
 /** Ventilador de PC de lado L (m): marco cuadrado, siete aspas, buje y anillo de luz opcional; mira a +z. */
-export function pcFan(g: THREE.Object3D, L: number, x: number, y: number, z: number, led?: string): THREE.Group {
+export function pcFan(g: THREE.Object3D, L: number, x: number, y: number, z: number, led?: string, body = '#151515', ledK = 2.2): THREE.Group {
   const f = new THREE.Group();
   f.position.set(x, y, z);
   g.add(f);
-  const frame = plain('#151515', { rough: 0.6 });
+  const frame = plain(body, { rough: 0.55 });
   const t = L * 0.08;
   for (const [w, h, px, py] of [[L, t, 0, L / 2 - t / 2], [L, t, 0, -L / 2 + t / 2], [t, L, L / 2 - t / 2, 0], [t, L, -L / 2 + t / 2, 0]] as number[][])
     box(w, h, L * 0.2, frame, px, py, 0, f);
   const R = L * 0.44;
   if (led) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R + L * 0.02, L * 0.012, 8, 48), glow(led, 2.2));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R + L * 0.02, L * 0.012, 8, 48), glow(led, ledK));
     ring.position.z = L * 0.09;
     f.add(ring);
   }
-  const blade = plain('#1d1d1e', { rough: 0.5, side: DS });
+  // Aspas translúcidas que toman la luz del anillo (si la hay).
+  const blade = led ? new THREE.MeshStandardMaterial({ color: body, emissive: new THREE.Color(led), emissiveIntensity: 0.18, roughness: 0.4, transparent: true, opacity: 0.85, side: DS }) : plain('#1d1d1e', { rough: 0.5, side: DS });
   for (let i = 0; i < 7; i++) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.75, R * 0.42), blade);
     const a = (i / 7) * Math.PI * 2;

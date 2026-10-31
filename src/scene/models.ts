@@ -3,6 +3,7 @@ import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
 import { lounge, officeChair } from './chairs';
 import { deskLamp, lathe, pcFan } from './gear';
+import { pointLm } from './fixtures';
 import { Books, fillCell, modernPalette } from './decor';
 import { fiddleFig, monstera, pot } from './flora';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
@@ -29,6 +30,8 @@ export function group(uid: number, parent: THREE.Object3D): THREE.Group {
 const M = {
   oak: (st: StyleDef, len = 1.6, tone?: string) => pbr('wood', tone ?? st.wood, { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.18 }),
   walnut: (len = 1.8, tone?: string) => pbr('wood', tone ?? '#6e4c38', { rep: [len / 1.2, 0.5], rough: 1, normal: 0.6, clearcoat: 0.2 }),
+  /** Chapa de madera (corte plano con catedrales); vertical = la veta corre a lo alto. */
+  veneer: (tone: string, w: number, h: number, vertical = false) => pbr('veneer', tone, { rep: vertical ? [h / 1.2, w / 1.2] : [w / 1.2, h / 1.2], rot: vertical ? Math.PI / 2 : 0, rough: 1, normal: 0.35, clearcoat: 0.35 }),
   alu: () => pbr('brushed', '#b9bcbf', { rep: [1, 1], rough: 1, metal: 1, normal: 0.4 }),
   blackMetal: () => plain('#1d1d1c', { rough: 0.38, metal: 0.6 }),
   powder: (c: string) => plain(c, { rough: 0.55, metal: 0.2 }),
@@ -484,49 +487,133 @@ function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
 }
 
 /* ------------------------------ Equipos ------------------------------ */
+/**
+ * Torre de PC con componentes reales. Frente hacia +z; el lado de vidrio mira a +x.
+ * - Cliente: torre media de chasis negro, frente de malla metálica, vidrio templado lateral, cámara
+ *   de fuente cubierta, disipador de aire y luz blanca tenue.
+ * - Gamer de doble cámara (blanco o negro): vidrio frontal y lateral sin parales en la esquina,
+ *   refrigeración líquida de 360 mm arriba, tres ventiladores abajo y tres al costado, placa
+ *   base, gráfica con placa trasera y memorias; iluminación interna de un solo color a elegir.
+ * El color de la iluminación (tone) baña el interior con una luz puntual suave.
+ */
 function tower(d: Product, g: THREE.Group, c: ModelCtx) {
-  // Torre de vidrio templado: chasis negro, frente de malla, tres ventiladores de entrada con luz,
-  // placa base, tarjeta gráfica con dos ventiladores, disipador de CPU y memorias con luz.
   const [W, Dp, H] = d.dims as number[];
-  const shell = plain('#141414', { rough: 0.4, metal: 0.5 });
+  const aq = d.style === 'aquarium';
+  const white = d.id === 'pc-white';
+  const led = c.tone ?? (aq ? '#dfe9ff' : '#e8e8e8');
+  const ledK = aq ? 1.6 : 0.5;
+  const shellC = white ? '#eceae6' : '#151516';
+  const shell = plain(shellC, { rough: 0.45, metal: white ? 0.1 : 0.4 });
+  const inner = plain(white ? '#cfcdc8' : '#101011', { rough: 0.6 });
+  const pcb = plain(white ? '#d9d9d6' : '#141516', { rough: 0.55 });
+  const metalC = plain(white ? '#f4f4f2' : '#2a2b2e', { rough: 0.35, metal: 0.6 });
   const y0 = 0.02;
-  const t = 0.008;
-  const led = c.st.led;
+  const t = 0.006;
   const cy = y0 + H / 2;
+  // Patas.
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) cyl(0.016, 0.018, y0, plain('#1a1a1a', { rough: 0.7 }), sx * (W / 2 - 0.03), y0 / 2, sz * (Dp / 2 - 0.04), g, 20);
+  // Chasis: piso, techo, costado ciego (−x) y espalda.
   rbox(W, t, Dp, 0.003, shell, 0, y0 + t / 2, 0, g);
-  rbox(W, t, Dp, 0.003, shell, 0, y0 + H - t / 2, 0, g);
+  rbox(W, 0.012, Dp, 0.004, shell, 0, y0 + H - 0.006, 0, g);
   rbox(t, H, Dp, 0.003, shell, -W / 2 + t / 2, cy, 0, g);
   rbox(W, H, t, 0.003, shell, 0, cy, -Dp / 2 + t / 2, g);
-  // Frente de malla perforada (textura de tela tupida) con marco.
-  rbox(W, H, 0.012, 0.004, pbr('fabric', '#1b1b1b', { rep: [W * 25, H * 25], rough: 0.8, normal: 1.5 }), 0, cy, Dp / 2 - 0.006, g);
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) cyl(0.014, 0.016, 0.02, M.rubber(), sx * (W / 2 - 0.03), 0.01, sz * (Dp / 2 - 0.05), g, 16);
+  // Malla del techo (salida del radiador o de los ventiladores).
+  box(W * 0.75, 0.002, Dp * 0.8, plain(white ? '#d6d4cf' : '#0c0c0c', { rough: 0.9 }), 0.01, y0 + H + 0.0005, 0, g);
+  const xm = -W / 2 + (aq ? 0.075 : 0.03); // bandeja de la placa base
+  // Bandeja interior (en el gamer separa la cámara de atrás, donde van fuente y cables).
+  box(0.003, H - 0.03, Dp - 0.03, inner, xm - 0.0015, cy, 0, g);
+  if (aq) {
+    // Parales solo atrás y en la esquina frontal del costado ciego: vidrio continuo al frente y a +x.
+    for (const [px, pz] of [[W / 2 - 0.008, -Dp / 2 + 0.008], [-W / 2 + 0.008, Dp / 2 - 0.008]]) box(0.016, H, 0.016, shell, px, cy, pz, g);
+    box(0.012, H, 0.012, shell, xm, cy, Dp / 2 - 0.006, g);
+  } else {
+    // Frente de malla metálica con marco y parales.
+    const mesh = expandedMetal(W, H);
+    (mesh.color as THREE.Color).set('#2a2a2b');
+    box(W - 0.01, H - 0.01, 0.003, plain('#050505', { rough: 1 }), 0, cy, Dp / 2 - 0.012, g);
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.02, H - 0.02), mesh);
+    front.position.set(0, cy, Dp / 2 + 0.001);
+    g.add(front);
+    for (const sx of [-1, 1]) box(0.012, H, 0.014, shell, sx * (W / 2 - 0.006), cy, Dp / 2 - 0.006, g);
+    box(W, 0.014, 0.014, shell, 0, y0 + H - 0.007, Dp / 2 - 0.006, g);
+    box(W, 0.014, 0.014, shell, 0, y0 + 0.007, Dp / 2 - 0.006, g);
+    box(0.016, H, 0.016, shell, W / 2 - 0.008, cy, -Dp / 2 + 0.008, g);
+  }
   // Botón de encendido arriba al frente.
-  cyl(0.007, 0.007, 0.003, glow('#ffffff', 0.8), W * 0.25, y0 + H + 0.0015, Dp / 2 - 0.03, g, 20);
-  // Interior.
-  box(0.002, H * 0.8, Dp * 0.62, plain('#0f1012', { rough: 0.6 }), -W / 2 + 0.03, cy + 0.03, -Dp * 0.12, g);
-  for (const yy of [0.28, 0.5, 0.72]) pcFan(g, 0.12, 0, y0 + H * yy, Dp / 2 - 0.03, led).rotation.y = 0;
-  // Ventilador trasero.
-  pcFan(g, 0.12, 0, y0 + H * 0.78, -Dp / 2 + 0.03, led).rotation.y = Math.PI;
-  // Tarjeta gráfica: cuerpo con placa trasera y dos ventiladores hacia abajo.
+  cyl(0.006, 0.006, 0.003, glow('#ffffff', 0.6), -W / 2 + 0.035, y0 + H + 0.0015, Dp / 2 - 0.03, g, 20);
+
+  // Placa base ATX (30,5 × 24,4 cm) contra la bandeja, arriba y hacia atrás.
+  const mbH = Math.min(0.305, H - 0.1);
+  const mbD = 0.244;
+  const mbY = y0 + H - 0.04 - mbH / 2;
+  const mbZ = -Dp / 2 + 0.03 + mbD / 2;
+  box(0.002, mbH, mbD, pcb, xm + 0.001, mbY, mbZ, g);
+  // Disipadores de VRM y cubierta de E/S.
+  box(0.02, 0.1, 0.03, metalC, xm + 0.012, mbY + mbH / 2 - 0.07, mbZ - mbD / 2 + 0.03, g);
+  box(0.02, 0.03, 0.12, metalC, xm + 0.012, mbY + mbH / 2 - 0.025, mbZ - 0.03, g);
+  // Memorias: 2 módulos con disipador y franja de luz arriba.
+  const cpuY = mbY + mbH / 2 - 0.1;
+  const cpuZ = mbZ - 0.01;
+  for (let i = 0; i < 2; i++) {
+    const rz = cpuZ + 0.07 + i * 0.016;
+    box(0.034, 0.133, 0.007, metalC, xm + 0.019, cpuY, rz, g);
+    box(0.004, 0.13, 0.0072, glow(led, ledK * 1.2), xm + 0.037, cpuY, rz, g);
+  }
+  // Tarjeta gráfica: horizontal, sale de la placa hacia el vidrio; placa trasera arriba, tres
+  // ventiladores abajo y una franja de luz en el canto que mira al vidrio.
+  const gpuY = mbY - mbH / 2 + 0.11;
+  const gpuL = Math.min(0.31, Dp - 0.06);
+  const gpuX = xm + 0.004 + 0.07;
   const gpu = new THREE.Group();
-  gpu.position.set(-W / 2 + 0.07, y0 + H * 0.42, -Dp * 0.08);
+  gpu.position.set(gpuX, gpuY, -Dp / 2 + 0.02 + gpuL / 2);
   g.add(gpu);
-  rbox(0.05, 0.11, Dp * 0.62, 0.004, plain('#2a2b2e', { rough: 0.35, metal: 0.7 }), 0, 0, 0, gpu);
-  box(0.052, 0.004, Dp * 0.6, glow(led, 1.2), 0, 0.056, 0, gpu);
-  for (const fz of [-0.07, 0.07]) {
-    const f = pcFan(gpu, 0.085, 0.027, 0, fz);
-    f.rotation.y = Math.PI / 2;
+  rbox(0.14, 0.055, gpuL, 0.006, plain(white ? '#efefec' : '#1d1e20', { rough: 0.4, metal: 0.4 }), 0, 0, 0, gpu);
+  box(0.135, 0.003, gpuL - 0.01, plain(white ? '#e2e2de' : '#2c2d30', { rough: 0.3, metal: 0.8 }), 0, 0.029, 0, gpu);
+  box(0.003, 0.012, gpuL * 0.6, glow(led, ledK), 0.0705, 0.012, 0, gpu);
+  // Aletas del disipador visibles en la mitad baja del canto, y placa de soporte del puerto PCIe.
+  const fin = plain(white ? '#9fa1a4' : '#0b0b0c', { rough: 0.4, metal: 0.8 });
+  for (let k = 0; k < 34; k++) box(0.004, 0.022, 0.0015, fin, 0.0705, -0.014, -gpuL / 2 + 0.02 + k * ((gpuL - 0.04) / 33), gpu);
+  box(0.12, 0.06, 0.002, metalC, -0.005, 0, -gpuL / 2 - 0.004, gpu);
+  for (const fz of [-0.1, 0, 0.1]) {
+    const f = pcFan(gpu, 0.09, 0, -0.03, fz * (gpuL / 0.31), undefined, white ? '#e6e6e2' : '#18181a');
+    f.rotation.x = Math.PI / 2;
   }
-  // Disipador de CPU con ventilador y memorias.
-  rbox(0.07, 0.11, 0.11, 0.004, plain('#9a9ca0', { rough: 0.3, metal: 0.9 }), -W / 2 + 0.07, y0 + H * 0.74, -Dp * 0.06, g);
-  pcFan(g, 0.1, -W / 2 + 0.07, y0 + H * 0.74, -Dp * 0.06 + 0.065, led);
-  for (let i = 0; i < 4; i++) {
-    box(0.03, 0.12, 0.007, plain('#1a1a1a', { rough: 0.5 }), -W / 2 + 0.05, y0 + H * 0.74, Dp * 0.08 + i * 0.012, g);
-    box(0.032, 0.006, 0.008, glow(led, 2), -W / 2 + 0.05, y0 + H * 0.74 + 0.063, Dp * 0.08 + i * 0.012, g);
+  if (aq) {
+    // Bloque de la CPU con anillo de luz y mangueras hacia el radiador superior de 360 mm.
+    const blk = cyl(0.035, 0.035, 0.03, metalC, xm + 0.018, cpuY, cpuZ, g, 40);
+    blk.rotation.z = Math.PI / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 10, 48), glow(led, ledK * 1.4));
+    ring.rotation.y = Math.PI / 2;
+    ring.position.set(xm + 0.034, cpuY, cpuZ);
+    g.add(ring);
+    const radY = y0 + H - 0.028;
+    box(0.12, 0.027, 0.39, plain(white ? '#e8e8e5' : '#1a1a1b', { rough: 0.5 }), 0.035, radY, 0, g);
+    for (const fz of [-0.125, 0, 0.125]) pcFan(g, 0.12, 0.035, radY - 0.04, fz, led, white ? '#f0f0ee' : '#141415', ledK).rotation.x = Math.PI / 2;
+    const hose = plain(white ? '#e6e6e3' : '#121212', { rough: 0.6 });
+    for (const dz of [-0.012, 0.012]) tube([[xm + 0.03, cpuY, cpuZ + dz], [xm + 0.06, cpuY + 0.05, cpuZ + dz + 0.02], [0.0, radY - 0.06, -0.15 + dz]], 0.006, hose, g);
+    // Tres ventiladores abajo (entrada, hacia arriba) y tres en el costado de la cámara (hacia +x).
+    for (const fz of [-0.13, 0, 0.13]) pcFan(g, 0.12, 0.04, y0 + 0.035, fz, led, white ? '#f0f0ee' : '#141415', ledK).rotation.x = -Math.PI / 2;
+    // Cables cubiertos: pasan por los ojales de la bandeja.
+    const cable = plain(white ? '#f2f2ef' : '#1b1b1c', { rough: 0.8 });
+    for (let i = 0; i < 6; i++) box(0.008, 0.06, 0.004, cable, xm + 0.01, mbY, mbZ + mbD / 2 + 0.02 + i * 0.005, g);
+  } else {
+    // Disipador de aire de torre con ventilador frontal y cámara de la fuente cubierta.
+    rbox(0.12, 0.13, 0.06, 0.004, plain('#a7a9ad', { rough: 0.3, metal: 0.9 }), xm + 0.065, cpuY, cpuZ, g);
+    for (let i = 0; i < 14; i++) box(0.12, 0.002, 0.062, plain('#c5c7ca', { rough: 0.25, metal: 1 }), xm + 0.065, cpuY - 0.06 + i * 0.009, cpuZ, g);
+    pcFan(g, 0.12, xm + 0.065, cpuY, cpuZ + 0.04, led, '#151515', ledK);
+    box(W - 0.02, 0.09, Dp - 0.02, shell, 0, y0 + 0.045 + t, 0, g);
+    for (const yy of [0.3, 0.55, 0.8]) pcFan(g, 0.12, 0, y0 + H * yy, Dp / 2 - 0.03, led, '#151515', ledK);
+    pcFan(g, 0.12, 0.02, y0 + H * 0.78, -Dp / 2 + 0.03, led, '#151515', ledK).rotation.y = Math.PI;
   }
-  // Panel lateral de vidrio templado ahumado.
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x1a1a1a, roughness: 0.04, transparent: true, opacity: 0.12, clearcoat: 1, depthWrite: false });
-  box(0.004, H - 0.016, Dp - 0.02, glass, W / 2 - 0.002, cy, 0, g);
+  // Vidrio templado: lateral (+x) y, en el gamer, también el frente, sin paral en la esquina.
+  // Vidrio templado transparente (el blanco, sin tinte; el negro, ahumado).
+  const glass = new THREE.MeshPhysicalMaterial({ color: white ? '#c9d2d4' : '#2a2c2e', roughness: 0.02, transparent: true, opacity: white ? 0.05 : 0.14, clearcoat: 0.5, depthWrite: false, envMapIntensity: 0.25 });
+  box(0.004, H - 0.014, Dp - (aq ? 0.004 : 0.03), glass, W / 2 - 0.002, cy, aq ? 0.002 : 0, g);
+  if (aq) box(W - 0.02, H - 0.014, 0.004, glass, 0.008, cy, Dp / 2 - 0.002, g);
+  // Luz interior suave: baña los componentes y deja un reflejo tenue en el piso.
+  const l = pointLm(led, aq ? 90 : 25, 1.4);
+  l.position.set(0.04, cy, 0.02);
+  g.add(l);
 }
 
 function ups(d: Product, g: THREE.Group) {

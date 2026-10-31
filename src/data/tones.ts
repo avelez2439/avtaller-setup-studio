@@ -11,6 +11,28 @@ export const WOOD: Tone[] = [
   { name: 'Nogal', c: '#6e4c38' },
   { name: 'Roble negro', c: '#2f2925' },
 ];
+/** Iluminación interna de los PC: un solo color, sobrio. */
+export const PC_LED: Tone[] = [
+  { name: 'Blanco cálido', c: '#ffd2a1' },
+  { name: 'Blanco frío', c: '#dfe9ff' },
+  { name: 'Azul hielo', c: '#7cc4ff' },
+  { name: 'Violeta', c: '#9a74ff' },
+  { name: 'Rojo', c: '#ff4a3d' },
+  { name: 'Verde menta', c: '#5cf0b0' },
+  { name: 'Ámbar', c: '#ff9a3c' },
+];
+/** Puertas: chapas de madera y lacados. */
+export const DOORS: Tone[] = [
+  { name: 'Roble natural', c: '#b08a62' },
+  { name: 'Roble claro', c: '#caa77c' },
+  { name: 'Nogal', c: '#6e4c38' },
+  { name: 'Roble negro', c: '#2f2925' },
+  { name: 'Lacada blanca', c: '#f1efea' },
+  { name: 'Lacada gris', c: '#8f8d88' },
+  { name: 'Lacada negra', c: '#1f1f1f' },
+];
+/** Lacados de puerta: se pintan (sin veta). */
+export const DOOR_LACQUER = ['#f1efea', '#8f8d88', '#1f1f1f'];
 /** Colores de la cajonera ALEX en IKEA Colombia. */
 export const ALEX: Tone[] = [
   { name: 'Blanco', c: '#f1efea' },
@@ -112,8 +134,9 @@ export function tonesFor(d: Product): ToneSlot[] {
   // Ventanas y puertas-ventana: marco en cualquier color; la ventana, además, su alfajía.
   if (d.kind === 'opening' && d.style === 'window') return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }, { key: 'sillTone', label: 'Alfajía', list: SILLS, custom: true }];
   if (d.kind === 'opening' && (d.style === 'french' || d.style === 'slider' || d.id === 'op-puerta-v')) return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }];
-  if (d.kind === 'opening' && d.style === 'door') return [{ key: 'tone', label: 'Madera', list: WOOD }];
+  if (d.kind === 'opening' && d.style === 'door') return [{ key: 'tone', label: 'Acabado', list: DOORS, custom: true }];
   if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];
+  if (d.kind === 'tower') return [{ key: 'tone', label: 'Iluminación interna', list: PC_LED, custom: true }];
   if (d.style === 'eket') return [{ key: 'tone', label: 'Color', list: EKET }];
   if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];
   if (d.style === 'alex') return [{ key: 'tone', label: 'Color', list: ALEX }];

@@ -1222,7 +1222,8 @@ describe('color de marcos de ventana y alfajía', () => {
     expect(f.length).toBe(1);
     expect(f[0].custom).toBe(true);
     // La puerta de madera elige madera, sin color libre.
-    expect(tonesFor(product('op-puerta'))[0].custom).toBeFalsy();
+    // La puerta elige chapa de madera o lacado, también en cualquier color.
+    expect(tonesFor(product('op-puerta'))[0].label).toBe('Acabado');
   });
 });
 

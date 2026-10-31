@@ -89,13 +89,15 @@ export interface UiActions {
 }
 
 /** Fila de muestras de color; la primera ("Ref.") vuelve al tono del estilo o del catálogo. */
-function swatches(list: Tone[], cur: string | undefined, attr: string): string {
+function swatches(list: Tone[], cur: string | undefined, attr: string, custom = false): string {
+  const other = !!cur && !list.some((t) => t.c === cur);
   return `<div class="tones">
     <button class="tn ref" ${attr} data-c="" aria-pressed="${!cur}" title="Tono de referencia">Ref.</button>
     ${list.map((t) => `<button class="tn" ${attr} data-c="${t.c}" aria-pressed="${cur === t.c}" title="${esc(t.name)}" style="--c:${t.c}"><i></i></button>`).join('')}
+    ${custom ? `<label class="tn pick" title="Otro color" aria-pressed="${other}" style="--c:${other ? cur : 'conic-gradient(#e85a3c,#e8c83c,#6ac46a,#3c8ee8,#a45ae8,#e85a3c)'}"><i></i><input type="color" ${attr} value="${other ? cur : '#808080'}" aria-label="Otro color"></label>` : ''}
   </div>`;
 }
-const toneName = (list: Tone[], c?: string) => list.find((t) => t.c === c)?.name ?? 'de referencia';
+const toneName = (list: Tone[], c?: string) => list.find((t) => t.c === c)?.name ?? (c ? `personalizado ${c}` : 'de referencia');
 
 /** Nombres de los muros para la ficha. */
 export const WALL_NAMES: Record<string, string> = { back: 'de fondo', left: 'izquierdo', right: 'derecho', front: 'frontal' };
@@ -313,7 +315,7 @@ export function renderSelection(s: AppState, a: UiActions) {
       <button class="btn" data-side="1" aria-pressed="${s.selSide === 1}">Derecho</button></div>
       <div class="note">Arrastra cada parlante sobre el tablero; siempre queda girado hacia el oído.</div>
       ${it.spL || it.spR || it.spLr || it.spRr ? '<div class="row"><button class="btn" id="spReset">Volver a la posición automática</button></div>' : ''}` : ''}
-    ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
+    ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`, t.custom)}`).join('')}
     ${floor && g ? `<div class="posgrid">
       <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
       <div class="field"><label for="pB">A muro fondo (cm)</label><input id="pB" type="number" step="1" value="${Math.round(g.back * 100)}"></div>
@@ -341,7 +343,9 @@ export function renderSelection(s: AppState, a: UiActions) {
     el.querySelectorAll<HTMLButtonElement>('[data-dh]').forEach((b) => (b.onclick = () => a.setDeskH(it.uid, b.dataset.dh === 'auto' ? null : Number(b.dataset.dh))));
   }
   el.querySelector<HTMLButtonElement>('#sReset')?.addEventListener('click', () => a.resetAcc(it.uid));
-  el.querySelectorAll<HTMLButtonElement>('.tn[data-k]').forEach((b) => (b.onclick = () => a.setTone(it.uid, b.dataset.k as 'tone', b.dataset.c ?? '')));
+  el.querySelectorAll<HTMLButtonElement>('button.tn[data-k]').forEach((b) => (b.onclick = () => a.setTone(it.uid, b.dataset.k as 'tone', b.dataset.c ?? '')));
+  // Selector libre: se aplica al soltar (change) para no rehacer la ficha en cada movimiento.
+  el.querySelectorAll<HTMLInputElement>('input[type=color][data-k]').forEach((inp) => (inp.onchange = () => a.setTone(it.uid, inp.dataset.k as 'tone', inp.value)));
   if (d.kind === 'panel') {
     const apply = () => {
       const v = (id: string) => parseFloat(($(id) as HTMLInputElement).value) / 100;

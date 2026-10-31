@@ -333,8 +333,14 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
   const T = WALL_T;
   const st2 = d.style;
   const glassy = st2 !== 'door' || d.id === 'op-puerta-v';
-  const alu = plain('#1c1c1c', { rough: 0.35, metal: 0.6 });
-  const whiteAlu = plain('#ecebe6', { rough: 0.4, metal: 0.3 });
+  // Marco: color elegido (aluminio pintado o madera de roble) o el de referencia.
+  const frameOf = (fallback: THREE.Material) => {
+    if (!it.tone || st2 === 'door' && d.id !== 'op-puerta-v') return fallback;
+    if (it.tone === '#b08a62') return M.oak(st, 1, it.tone);
+    return plain(it.tone, { rough: 0.38, metal: it.tone === '#c9b896' ? 0.7 : 0.35 });
+  };
+  const alu = frameOf(plain('#1c1c1c', { rough: 0.35, metal: 0.6 }));
+  const whiteAlu = frameOf(plain('#ecebe6', { rough: 0.4, metal: 0.3 }));
   const lining = st2 === 'door' && !glassy ? M.oak(st, 1, it.tone) : plain('#efede7', { rough: 0.7 });
   const cy = y0 + ph / 2;
   // Revestimiento del vano en el espesor del muro.
@@ -401,8 +407,8 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
       gl.position.set(xc, cy, fz + dz);
       g.add(gl);
     }
-    // Alféizar interior en piedra clara.
-    rbox(pw + 0.1, 0.025, 0.17, 0.004, pbr('stone', '#d9d4c9', { rep: [1, 0.3], rough: 1, normal: 0.3 }), 0, y0 - 0.0125, 0.03, g);
+    // Alfajía interior: piedra clara por defecto; mármol, travertino, granito, roble o pintada.
+    rbox(pw + 0.1, 0.025, 0.17, 0.004, sillMat(it.tone2, st), 0, y0 - 0.0125, 0.03, g);
     return;
   }
   // Puerta-ventana: dos naves batientes (french) o una fija y una corrediza (slider).
@@ -422,6 +428,19 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     if (st2 === 'french') rbox(0.016, 0.14, 0.02, 0.006, M.alu(), xc + (k ? -1 : 1) * (lw / 2 - 0.05), 1.05, fz + 0.04, g);
   }
   if (st2 === 'slider') rbox(0.02, 0.3, 0.025, 0.008, alu, -0.04, 1.05, fz + 0.04, g);
+}
+
+/** Material de la alfajía según el tono elegido. */
+function sillMat(tone: string | undefined, st: StyleDef): THREE.Material {
+  switch (tone) {
+    case undefined:
+    case '#d9d4c9': return pbr('stone', '#d9d4c9', { rep: [1, 0.3], rough: 1, normal: 0.3 });
+    case '#ece9e3': return pbr('travertine', '#ece9e3', { rep: [1, 0.3], rough: 0.5, normal: 0.2, clearcoat: 0.6 });
+    case '#d6c7ab': return pbr('travertine', '#d6c7ab', { rep: [1, 0.3], rough: 1, normal: 0.4 });
+    case '#2a2a2a': return pbr('stone', '#2a2a2a', { rep: [1, 0.3], rough: 0.4, normal: 0.2, clearcoat: 0.8 });
+    case '#b08a62': return M.oak(st, 1, tone);
+    default: return plain(tone, { rough: 0.55 });
+  }
 }
 
 /* ------------------------------ Decoración de muro ------------------------------ */

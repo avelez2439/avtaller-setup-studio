@@ -75,7 +75,31 @@ export const BRICK: Tone[] = [
   { name: 'Blanqueado', c: '#ddd5c8' },
 ];
 
-export interface ToneSlot { key: 'tone' | 'tone2'; label: string; list: Tone[] }
+export interface ToneSlot {
+  key: 'tone' | 'tone2';
+  label: string;
+  list: Tone[];
+  /** Además de la lista, se puede escoger cualquier color (selector libre). */
+  custom?: boolean;
+}
+
+/** Marcos de ventanas y puertas-ventana: colores de perfilería de aluminio y madera. */
+export const WINDOW_FRAMES: Tone[] = [
+  { name: 'Blanco', c: '#ecebe6' },
+  { name: 'Negro mate', c: '#1c1c1c' },
+  { name: 'Grafito', c: '#3b3f44' },
+  { name: 'Champaña anodizado', c: '#c9b896' },
+  { name: 'Bronce', c: '#5b4636' },
+  { name: 'Madera roble', c: '#b08a62' },
+];
+/** Alfajías (antepecho interior de la ventana): piedras, madera o pintadas. */
+export const SILLS: Tone[] = [
+  { name: 'Piedra clara', c: '#d9d4c9' },
+  { name: 'Mármol blanco', c: '#ece9e3' },
+  { name: 'Travertino', c: '#d6c7ab' },
+  { name: 'Granito negro', c: '#2a2a2a' },
+  { name: 'Madera roble', c: '#b08a62' },
+];
 
 /** Tonos que se pueden elegir para un producto (vacío si no tiene). */
 export function tonesFor(d: Product): ToneSlot[] {
@@ -85,6 +109,10 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
   if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
   if (d.kind === 'rug' && d.style && RUG_TONES[d.style]) return [{ key: 'tone', label: 'Color', list: RUG_TONES[d.style] }];
+  // Ventanas y puertas-ventana: marco en cualquier color; la ventana, además, su alfajía.
+  if (d.kind === 'opening' && d.style === 'window') return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }, { key: 'tone2', label: 'Alfajía', list: SILLS, custom: true }];
+  if (d.kind === 'opening' && (d.style === 'french' || d.style === 'slider' || d.id === 'op-puerta-v')) return [{ key: 'tone', label: 'Marco', list: WINDOW_FRAMES, custom: true }];
+  if (d.kind === 'opening' && d.style === 'door') return [{ key: 'tone', label: 'Madera', list: WOOD }];
   if (d.style === 'poster') return [{ key: 'tone', label: 'Marco', list: FRAMES }];
   if (d.style === 'eket') return [{ key: 'tone', label: 'Color', list: EKET }];
   if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];

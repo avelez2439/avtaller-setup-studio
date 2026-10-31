@@ -6,6 +6,7 @@ import { CATALOG } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
+import { applyDesign, designOf, designParam, packDesign, unpackDesign, upsertSaved } from './share';
 import { BEZEL, computeRig, ERGO } from './rig';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './screens';
 import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, coverBox, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
@@ -1059,5 +1060,67 @@ describe('fieltro PET y pisos de gran formato', () => {
     s.floor = 'porc120';
     expect(reverb(s)).toBeGreaterThanOrEqual(wood);
     expect(FLOORS.porc120.rho).toBeGreaterThan(FLOORS.porc60.rho);
+  });
+});
+
+describe('guardar y compartir diseños', () => {
+  it('el enlace devuelve el mismo diseño (ida y vuelta comprimida)', async () => {
+    const s = newState();
+    loadPreset(s, 'studio');
+    s.floor = 'porc120';
+    s.sun = { hour: 9, day: 120 };
+    s.items[0].tone = '#6b4a35';
+    const t = await packDesign(designOf(s));
+    expect(t).toMatch(/^[A-Za-z0-9_-]+$/);
+    const s2 = newState();
+    const { dropped } = applyDesign(s2, await unpackDesign(t));
+    expect(dropped).toBe(0);
+    expect(s2.items.map((i) => i.id)).toEqual(s.items.map((i) => i.id));
+    expect(s2.floor).toBe('porc120');
+    expect(s2.sun?.hour).toBe(9);
+    expect(budget(s2).total).toBeCloseTo(budget(s).total, 6);
+    expect(analyze(s2).rules.length).toBe(analyze(s).rules.length);
+  });
+  it('lo de la sesión no viaja en el diseño', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    s.sel = s.items[0].uid;
+    s.q = 'silla';
+    const d = designOf(s) as unknown as Record<string, unknown>;
+    expect(d.sel).toBeUndefined();
+    expect(d.q).toBeUndefined();
+    expect(d.v).toBe(1);
+  });
+  it('descarta productos desconocidos y no repite identificadores', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    const d = designOf(s);
+    d.items.push({ uid: 999, id: 'no-existe', x: 0, z: 0, rot: 0 });
+    d.uid = 1;
+    const s2 = newState();
+    expect(applyDesign(s2, d).dropped).toBe(1);
+    const it = addItem(s2, 'plant-ficus', false);
+    expect(s2.items.filter((i) => i.uid === it.uid).length).toBe(1);
+  });
+  it('rechaza diseños dañados o de una versión futura y acota el cuarto', () => {
+    expect(() => applyDesign(newState(), null)).toThrow();
+    expect(() => applyDesign(newState(), { v: 99, room: { w: 3, l: 3, h: 2.5 }, items: [] })).toThrow();
+    const s = newState();
+    applyDesign(s, { v: 1, room: { w: 200, l: 0.2, h: 2.5 }, items: [] });
+    expect(s.room.w).toBeLessThanOrEqual(15);
+    expect(s.room.l).toBeGreaterThanOrEqual(1.5);
+  });
+  it('lee el diseño del fragmento de la URL', () => {
+    expect(designParam('#d=abc_-9')).toBe('abc_-9');
+    expect(designParam('#x=1&d=Zz')).toBe('Zz');
+    expect(designParam('#otra')).toBeNull();
+  });
+  it('guardar con el mismo nombre reemplaza y lo más reciente va primero', () => {
+    const s = newState();
+    const data = designOf(s);
+    let l = upsertSaved([], { id: 'a', name: 'Oficina Ana', at: 1, total: 10, data });
+    l = upsertSaved(l, { id: 'b', name: 'Gamer', at: 2, total: 20, data });
+    l = upsertSaved(l, { id: 'c', name: 'oficina ana ', at: 3, total: 30, data });
+    expect(l.map((x) => x.id)).toEqual(['c', 'b']);
   });
 });

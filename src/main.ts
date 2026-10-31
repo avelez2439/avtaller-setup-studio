@@ -5,7 +5,9 @@ import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
 import { CITIES, dayOfYear, hourText, sunOf, sunVector } from './core/sun';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './core/screens';
-import { analyze } from './core/rules';
+import { analyze, budget } from './core/rules';
+import { applyDesign, designOf, designParam, packDesign, unpackDesign, upsertSaved, type SavedDesign } from './core/share';
+import { esc, money } from './core/format';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
 import { wallFrame } from './core/geometry';
@@ -412,6 +414,8 @@ function syncInputs() {
   ($('tgSnap') as HTMLInputElement).checked = s.snap;
   ($('tgDims') as HTMLInputElement).checked = s.dims;
   ($('tgHq') as HTMLInputElement).checked = s.quality === 'alta';
+  ($('cur') as HTMLSelectElement).value = s.cur;
+  ($('trm') as HTMLInputElement).value = String(s.trm);
 }
 
 function setViewButtons(v: ViewMode) {
@@ -435,6 +439,7 @@ function refreshKeepCard() {
   renderValidation(rules);
   renderBudget(s);
   renderKpis(s, rules, m, actions);
+  autosave();
 }
 
 function refresh() {
@@ -454,6 +459,7 @@ function refresh() {
   renderBudget(s);
   renderKpis(s, rules, m, actions);
   renderActbar(s, actions);
+  autosave();
 }
 
 function preset(p: Profile) {
@@ -673,6 +679,111 @@ document.addEventListener('keydown', (e) => {
 new MutationObserver(themeBg).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeBg);
 
+/* ------------------------------ Guardar y compartir ------------------------------ */
+/** El diseño en curso se guarda solo: al recargar la página se recupera. */
+let saveT = 0;
+function autosave() {
+  clearTimeout(saveT);
+  saveT = window.setTimeout(() => store.set('avt-design', JSON.stringify(designOf(s))), 500);
+}
+const shareMsg = (t: string) => { $('shareMsg').textContent = t; };
+function savedList(): SavedDesign[] {
+  try { const l = JSON.parse(store.get('avt-saved') ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function renderSaved() {
+  const l = savedList();
+  $('saved').innerHTML = l.map((x) => `<li data-id="${esc(x.id)}"><span class="nm" title="Abrir"><b>${esc(x.name)}</b><small>${new Date(x.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · ${PROFILE_NAMES[x.data.profile] ?? ''} · ${money(x.data, x.total)}</small></span><button aria-label="Borrar ${esc(x.name)}" title="Borrar">×</button></li>`).join('');
+  $('saved').querySelectorAll<HTMLElement>('li').forEach((li) => {
+    const x = l.find((d) => d.id === li.dataset.id);
+    if (!x) return;
+    (li.querySelector('.nm') as HTMLElement).onclick = () => { loadDesign(x.data, `Abierto: ${x.name}.`); ($('saveName') as HTMLInputElement).value = x.name; };
+    (li.querySelector('button') as HTMLElement).onclick = () => {
+      if (!confirm(`¿Borrar el diseño "${x.name}"?`)) return;
+      store.set('avt-saved', JSON.stringify(savedList().filter((d) => d.id !== x.id)));
+      renderSaved();
+    };
+  });
+}
+function loadDesign(data: unknown, ok: string): boolean {
+  const backup = designOf(s);
+  try {
+    const { dropped } = applyDesign(s, data);
+    syncInputs();
+    refresh();
+    viewer.setView('iso');
+    setViewButtons('iso');
+    $('pmName').textContent = PROFILE_NAMES[s.profile];
+    shareMsg(dropped ? `${ok} ${dropped} objeto(s) ya no están en el catálogo y se quitaron.` : ok);
+    return true;
+  } catch (e) {
+    applyDesign(s, backup);
+    shareMsg(e instanceof Error ? e.message : 'No se pudo abrir el diseño.');
+    return false;
+  }
+}
+async function shareLink(): Promise<string> {
+  const code = await packDesign(designOf(s));
+  return `${location.origin}${location.pathname}#d=${code}`;
+}
+async function copyText(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+$('linkBtn').onclick = async () => {
+  const url = await shareLink();
+  history.replaceState(null, '', url);
+  shareMsg((await copyText(url)) ? 'Enlace copiado: quien lo abra ve este mismo diseño.' : 'Copia el enlace de la barra de direcciones.');
+};
+$('saveBtn').onclick = () => {
+  const inp = $('saveName') as HTMLInputElement;
+  const name = inp.value.trim() || `Setup ${PROFILE_NAMES[s.profile]}`;
+  const old = savedList().find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+  store.set('avt-saved', JSON.stringify(upsertSaved(savedList(), { id: old?.id ?? Date.now().toString(36), name, at: Date.now(), total: budget(s).total, data: designOf(s) })));
+  inp.value = name;
+  renderSaved();
+  shareMsg(old ? `Se actualizó "${name}".` : `Guardado como "${name}" en este navegador.`);
+};
+$('openBtn').onclick = async () => {
+  const inp = $('openLink') as HTMLInputElement;
+  const t = inp.value.trim();
+  const code = designParam(t.includes('#') ? t.slice(t.indexOf('#')) : '#d=' + t);
+  if (!code) { shareMsg('Pega un enlace del estudio (con #d=…) o el código del diseño.'); return; }
+  try {
+    if (loadDesign(await unpackDesign(code), 'Diseño abierto.')) inp.value = '';
+  } catch { shareMsg('El enlace está incompleto o dañado.'); }
+};
+$('pdfBtn').onclick = async () => {
+  const btn = $('pdfBtn') as HTMLButtonElement;
+  btn.disabled = true;
+  shareMsg('Preparando el PDF…');
+  try {
+    const sel = s.sel;
+    s.sel = null;
+    viewer.build(analyze(s).rig);
+    const iso = viewer.snapshot('iso');
+    const eye = analyze(s).rig?.panels.length ? viewer.snapshot('eye') : null;
+    s.sel = sel;
+    refreshKeepCard();
+    const [{ buildReport, reportName }, link] = await Promise.all([import('./ui/report'), shareLink()]);
+    const doc = await buildReport(s, { iso, eye, link });
+    doc.save(reportName(s));
+    shareMsg('PDF listo: revisa tus descargas.');
+  } catch (e) {
+    console.error(e);
+    shareMsg('No se pudo generar el PDF.');
+  } finally { btn.disabled = false; }
+};
+
 // Arranque
 themeBg();
 syncInputs();
@@ -680,6 +791,15 @@ renderFams(s, actions);
 renderCatalog(s, actions);
 const p0 = store.get('avt-profile') as Profile | null;
 preset(p0 && ['sim', 'gamer', 'office', 'studio', 'moody', 'creator'].includes(p0) ? p0 : 'studio');
+renderSaved();
+// Un enlace compartido manda; si no, se recupera el último diseño en curso.
+{
+  const code = designParam(location.hash);
+  if (code) unpackDesign(code).then((d) => loadDesign(d, 'Diseño compartido abierto.')).catch(() => shareMsg('El enlace está incompleto o dañado.'));
+  else {
+    try { const last = JSON.parse(store.get('avt-design') ?? 'null'); if (last) loadDesign(last, ''); } catch { /* diseño guardado inválido */ }
+  }
+}
 const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();

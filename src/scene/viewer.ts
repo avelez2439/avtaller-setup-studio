@@ -287,6 +287,37 @@ export class Viewer {
   /** Pide volver a dibujar (por ejemplo, al cambiar cómo se ven los muros). */
   redraw() { this.dirty = true; }
 
+  /**
+   * Foto de una vista para el PDF: se dibuja a w × h px sin cotas, selección ni marca de giro
+   * (JPEG en data URL) y la cámara vuelve a donde estaba.
+   */
+  snapshot(v: 'iso' | 'eye', w = 1400, h = 900): string {
+    const c = this.camera;
+    const keep = { pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov, view: this.view, fly: this.fly, aspect: c.aspect };
+    const hidden = ([this.dimsG, this.selHelper, this.pivotMark] as (THREE.Object3D | null)[]).filter((o): o is THREE.Object3D => !!o && o.visible);
+    hidden.forEach((o) => (o.visible = false));
+    const pr = this.renderer.getPixelRatio();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(1);
+    this.composer.setSize(w, h);
+    c.aspect = w / h;
+    c.updateProjectionMatrix();
+    this.setView(v === 'eye' && this.rig ? 'eye' : 'iso', false);
+    this.updateWalls();
+    this.scene.updateMatrixWorld();
+    this.composer.render();
+    const url = this.renderer.domElement.toDataURL('image/jpeg', 0.9);
+    hidden.forEach((o) => (o.visible = true));
+    this.renderer.setPixelRatio(pr);
+    Object.assign(this, { view: keep.view, fly: keep.fly });
+    c.position.copy(keep.pos);
+    c.quaternion.copy(keep.quat);
+    c.fov = keep.fov;
+    this.resize();
+    return url;
+  }
+
   setBackground(color: string) {
     this.scene.background = new THREE.Color(color);
     this.dirty = true;

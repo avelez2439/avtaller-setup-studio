@@ -138,6 +138,9 @@ export interface Placed {
   tone2?: string;
 }
 
+/** Muros hacia la cámara: ocultos, cortados a 30 cm o transparentes. */
+export type WallView = 'oculto' | 'corte' | 'transparente';
+
 export type Profile = 'sim' | 'gamer' | 'office' | 'studio' | 'moody' | 'creator';
 export interface Room { w: number; l: number; h: number }
 
@@ -185,6 +188,8 @@ export interface AppState {
   floorTone?: string;
   accentTone?: string;
   wallTone?: string;
+  /** Cómo se ven los muros que quedan entre la cámara y el espacio. */
+  wallView?: WallView;
   /** Parlante seleccionado del par (−1 izquierdo, 1 derecho). */
   selSide?: -1 | 1;
   /** Sin zócalo (guardaescobas) en los muros; por defecto sí lleva. */

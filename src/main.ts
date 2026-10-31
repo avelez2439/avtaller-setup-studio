@@ -8,7 +8,7 @@ import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
 import { product } from './data/catalog';
 import { PROFILE_NAMES } from './data/styles';
-import type { AppState, Profile } from './core/types';
+import type { AppState, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import {
   $, budgetText, renderActbar, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
@@ -393,6 +393,22 @@ document.querySelectorAll<HTMLElement>('[data-close]').forEach((el) => {
 if (store.get('avt-navhint')) $('navHint').hidden = true;
 $('navHintX').onclick = () => { $('navHint').hidden = true; store.set('avt-navhint', '1'); };
 $('helpBtn').onclick = () => { $('navHint').hidden = !$('navHint').hidden; store.set('avt-navhint', '1'); };
+// Muros hacia la cámara: el usuario elige ocultarlos, cortarlos a 30 cm o verlos transparentes.
+const WV_LABEL: Record<WallView, string> = { oculto: 'Ocultos', corte: 'Corte', transparente: 'Transparentes' };
+const WV_ORDER: WallView[] = ['corte', 'oculto', 'transparente'];
+function setWallView(v: WallView) {
+  s.wallView = v;
+  store.set('avt-wallview', v);
+  $('wvLbl').textContent = WV_LABEL[v];
+  document.querySelectorAll<HTMLButtonElement>('[data-wv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wv === v)));
+  viewer.redraw();
+}
+document.querySelectorAll<HTMLButtonElement>('[data-wv]').forEach((b) => (b.onclick = () => setWallView(b.dataset.wv as WallView)));
+$('wvBtn').onclick = () => setWallView(WV_ORDER[(WV_ORDER.indexOf(s.wallView ?? 'corte') + 1) % 3]);
+{
+  const v0 = store.get('avt-wallview') as WallView | null;
+  setWallView(v0 && WV_ORDER.includes(v0) ? v0 : 'corte');
+}
 // Menú de perfiles: un botón con el perfil activo en lugar de seis.
 $('pmBtn').onclick = (e) => { e.stopPropagation(); $('pmenu').classList.toggle('open'); };
 document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#pmenu')) $('pmenu').classList.remove('open'); });

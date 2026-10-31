@@ -52,6 +52,12 @@ interface HDrag {
 }
 
 /** Escena 3D: render fotométrico con oclusión ambiental, selección, arrastre con imán y cotas. */
+/** El rayo también toca lo oculto: solo cuenta lo que está a la vista y es sólido (no los muros transparentes). */
+function shown(o: THREE.Object3D | null): boolean {
+  for (; o; o = o.parent) if (!o.visible || o.name === 'ghost') return false;
+  return true;
+}
+
 export class Viewer {
   private renderer: THREE.WebGLRenderer;
   private labels = new CSS2DRenderer();
@@ -168,6 +174,7 @@ export class Viewer {
       if (this.dirty) {
         this.dirty = false;
         // Las matrices del mundo deben estar al día antes de medir la caja de selección.
+        this.updateWalls();
         if (this.selHelper) { this.scene.updateMatrixWorld(); this.selHelper.update(); }
         if (this.s.quality === 'alta') this.composer.render();
         else this.renderer.render(this.scene, this.camera);
@@ -177,6 +184,35 @@ export class Viewer {
     };
     loop();
   }
+
+  /**
+   * Muros que quedan entre la cámara y el espacio: se ocultan, se cortan a 30 cm o se vuelven
+   * transparentes según la elección del usuario; los objetos colgados en ellos se ocultan.
+   * Desde adentro (vista del usuario o recorrido) todos los muros quedan completos.
+   */
+  private updateWalls() {
+    const c = this.camera.position;
+    const R = this.s.room;
+    const inside = this.view === 'eye' || this.view === 'walk';
+    const mode = this.s.wallView ?? 'corte';
+    const out: Record<string, boolean> = { back: c.z < -R.l / 2, front: c.z > R.l / 2, left: c.x < -R.w / 2, right: c.x > R.w / 2 };
+    const hidden = new Set<string>();
+    for (const wg of this.roomG.children) {
+      const w = wg.userData.wall as string | undefined;
+      if (!w) continue;
+      const hide = !inside && out[w];
+      if (hide) hidden.add(w);
+      for (const part of wg.children) part.visible = part.name === 'full' ? !hide : part.name === 'cut' ? hide && mode === 'corte' : hide && mode === 'transparente';
+    }
+    const onWall = new Map(this.s.items.filter((i) => i.wall).map((i) => [i.uid, i.wall as string]));
+    for (const o of this.itemG.children) {
+      const w = onWall.get(o.userData.uid);
+      if (w) o.visible = !hidden.has(w);
+    }
+  }
+
+  /** Pide volver a dibujar (por ejemplo, al cambiar cómo se ven los muros). */
+  redraw() { this.dirty = true; }
 
   setBackground(color: string) {
     this.scene.background = new THREE.Color(color);
@@ -344,7 +380,7 @@ export class Viewer {
 
   /** Punto 3D bajo el rayo actual: muebles, muros o piso; si no hay nada, a 3 m. */
   private hitPoint(): { p: THREE.Vector3; d: number } {
-    const hits = this.ray.intersectObjects([this.itemG, this.roomG], true).filter((h) => (h.object as THREE.Mesh).isMesh || (h.object as THREE.InstancedMesh).isInstancedMesh);
+    const hits = this.ray.intersectObjects([this.itemG, this.roomG], true).filter((h) => ((h.object as THREE.Mesh).isMesh || (h.object as THREE.InstancedMesh).isInstancedMesh) && shown(h.object));
     if (hits.length) return { p: hits[0].point.clone(), d: hits[0].distance };
     const p = new THREE.Vector3();
     if (this.ray.ray.intersectPlane(this.floor, p) && p.distanceTo(this.ray.ray.origin) < 40) return { p, d: p.distanceTo(this.ray.ray.origin) };
@@ -688,6 +724,7 @@ export class Viewer {
 
   private pick(): number | null {
     for (const h of this.ray.intersectObject(this.itemG, true)) {
+      if (!shown(h.object)) continue;
       if (!(h.object as THREE.Mesh).isMesh && !(h.object as THREE.InstancedMesh).isInstancedMesh) continue;
       let o: THREE.Object3D | null = h.object;
       let side: -1 | 1 | undefined;

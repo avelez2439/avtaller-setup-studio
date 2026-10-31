@@ -55,6 +55,12 @@
           <label class="tg"><input type="checkbox" id="tgDims" checked> Cotas</label>
           <label class="tg"><input type="checkbox" id="tgHq" checked> Calidad alta</label>
         </div>
+        <div class="tl">Muros hacia la cámara</div>
+        <div class="pbase wv" role="group" aria-label="Muros hacia la cámara">
+          <button class="btn" data-wv="oculto">Ocultos</button>
+          <button class="btn" data-wv="corte">Corte a 30 cm</button>
+          <button class="btn" data-wv="transparente">Transparentes</button>
+        </div>
       </div>
       <div class="blk">
         <div class="lbl">Estilo</div>
@@ -80,6 +86,7 @@
         <button class="vw" data-v="plan" id="v-plan" aria-pressed="false"><span class="lg">Planta</span><span class="sm">Planta</span></button>
         <button class="vw" data-v="eye" id="v-eye" aria-pressed="false"><span class="lg">Vista del usuario</span><span class="sm">Ojo</span></button>
         <button class="vw" data-v="walk" id="v-walk" aria-pressed="false"><span class="lg">Recorrer</span><span class="sm">Caminar</span></button>
+        <button class="vw wvq" id="wvBtn" title="Muros hacia la cámara: ocultos, corte a 30 cm o transparentes"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M5 14h14" stroke-dasharray="2 2"/></svg><span class="lg" id="wvLbl">Corte</span></button>
       </div>
       <div class="joy" id="joy" hidden aria-label="Joystick para caminar"><i></i></div>
       <div class="walkhint" id="walkHint" hidden>Arrastra para mirar · joystick o W A S D para caminar · toca un objeto para seleccionarlo</div>

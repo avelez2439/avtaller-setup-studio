@@ -4,7 +4,11 @@ import { finishesOf } from '../data/styles';
 import { box, pbr, plain, repFor, type TexKind } from './materials';
 import { ZOCALO_H, zocaloRuns } from '../core/walls';
 
-/** Piso, muro de fondo (acento), muro lateral, guardaescobas y retícula de 50 cm. */
+export type WallSide = 'back' | 'left' | 'right' | 'front';
+/** Altura del muro cortado cuando queda entre la cámara y el espacio (m). */
+export const WALL_CUT = 0.3;
+
+/** Piso, cuatro muros (el de fondo con su acabado), zócalo y retícula de 50 cm. */
 export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   const R = s.room;
   const t = 0.12;
@@ -39,9 +43,41 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     default: backM = pbr('plaster', f.wallC, { rep: repFor('plaster', R.w, R.h), rough: 1, normal: darkWall ? 0.08 : 0.25 });
   }
 
-  const back = box(R.w + t, R.h, t, backM, -t / 2, R.h / 2, -R.l / 2 - t / 2, g);
-  const left = box(t, R.h, R.l, wallM, -R.w / 2 - t / 2, R.h / 2, 0, g);
-  back.castShadow = left.castShadow = false;
+  /**
+   * Cuatro muros, cada uno en tres versiones que la escena alterna según la cámara: completo,
+   * cortado a WALL_CUT con el canto de corte, y transparente. Los muros nuevos (derecho y frontal)
+   * no proyectan sombra, igual que los otros, para no tapar la luz que entra por la ventana.
+   */
+  const capC = darkWall ? '#cfc8bb' : '#2e2c29';
+  const capM = plain(st.key === 'motor' ? '#111110' : '#d8d3c8', { rough: 0.9 });
+  const cutM = plain(capC, { rough: 0.85 });
+  const walls: Record<WallSide, THREE.Group> = {} as Record<WallSide, THREE.Group>;
+  const wall = (side: WallSide, sx: number, sz: number, cx: number, cz: number, m: THREE.Material) => {
+    const wg = new THREE.Group();
+    wg.userData.wall = side;
+    g.add(wg);
+    const full = new THREE.Group();
+    full.name = 'full';
+    const cut = new THREE.Group();
+    cut.name = 'cut';
+    const ghost = new THREE.Group();
+    ghost.name = 'ghost';
+    wg.add(full, cut, ghost);
+    box(sx, R.h, sz, m, cx, R.h / 2, cz, full).castShadow = false;
+    box(sx, 0.01, sz, capM, cx, R.h + 0.005, cz, full).castShadow = false;
+    box(sx, WALL_CUT, sz, m, cx, WALL_CUT / 2, cz, cut).castShadow = false;
+    box(sx, 0.012, sz, cutM, cx, WALL_CUT + 0.006, cz, cut).castShadow = false;
+    const gm = (m as THREE.MeshPhysicalMaterial).clone();
+    Object.assign(gm, { transparent: true, opacity: 0.16, depthWrite: false });
+    const gh = box(sx, R.h, sz, gm, cx, R.h / 2, cz, ghost);
+    gh.castShadow = gh.receiveShadow = false;
+    cut.visible = ghost.visible = false;
+    walls[side] = full;
+  };
+  wall('back', R.w + 2 * t, t, 0, -R.l / 2 - t / 2, backM);
+  wall('left', t, R.l + t, -R.w / 2 - t / 2, t / 2, wallM);
+  wall('right', t, R.l + t, R.w / 2 + t / 2, t / 2, wallM);
+  wall('front', R.w, t, 0, R.l / 2 + t / 2, wallM);
 
   if (f.accent === 'slats') {
     // Muro completo de listones de roble 45 × 20 mm cada 6,5 cm sobre fieltro oscuro.
@@ -55,7 +91,7 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + i * (sw + gap), R.h / 2, -R.l / 2 + depth / 2); inst.setMatrixAt(i, m4); }
     inst.receiveShadow = true;
     inst.castShadow = false;
-    g.add(inst);
+    walls.back.add(inst);
   }
 
   // Zócalo de 8 cm con bisel, cortado donde un panel arranca desde el piso.
@@ -71,10 +107,10 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     box(0.006, 0.006, L, skM, -R.w / 2 + 0.01, ZOCALO_H + 0.003, c, g);
   }
 
-  // Canto superior de los muros para que se lea el corte.
-  const cap = plain(st.key === 'motor' ? '#111110' : '#d8d3c8', { rough: 0.9 });
-  box(R.w + t, 0.01, t, cap, -t / 2, R.h + 0.005, -R.l / 2 - t / 2, g);
-  box(t, 0.01, R.l + t, cap, -R.w / 2 - t / 2, R.h + 0.005, -t / 2, g);
+  if (!s.noZocalo) {
+    box(0.014, ZOCALO_H, R.l, skM, R.w / 2 - 0.007, ZOCALO_H / 2, 0, g);
+    box(R.w, ZOCALO_H, 0.014, skM, 0, ZOCALO_H / 2, R.l / 2 - 0.007, g);
+  }
 
   // Retícula de 50 cm.
   const pts: THREE.Vector3[] = [];

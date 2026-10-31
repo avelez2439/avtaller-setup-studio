@@ -424,3 +424,11 @@ body.walking .kpis,body.walking .hint{display:none}
   body.walking .hint,body.walking .helpbtn{display:none}
   .toast{top:64px}
 }
+
+/* v0.15: muros hacia la cámara */
+.wvq{display:flex;align-items:center;gap:6px;margin-left:2px;position:relative}
+.wvq::before{content:"";position:absolute;left:-3px;top:6px;bottom:6px;width:1px;background:var(--line)}
+.wvq svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pbase.wv{margin-top:2px}
+.pbase.wv .btn{padding:6px 6px;font-size:11.5px}
+@media (max-width:900px){.wvq{justify-content:center;margin:2px 0 0}.wvq::before{left:8px;right:8px;top:-2px;bottom:auto;width:auto;height:1px}}

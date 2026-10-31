@@ -41,7 +41,7 @@ export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnes
 
 export type TexKind =
   | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
-  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc' | 'foam' | 'porc120' | 'porc60';
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc' | 'foam' | 'porc120' | 'porc60' | 'corduroy';
 
 /**
  * Tamaño real (m) que cubre una repetición de la textura en u y v.
@@ -481,6 +481,14 @@ function fields(kind: TexKind, size: number): Fields {
           put(i, (f - 0.5) * 0.07 + (mott - 0.5) * 0.04, 0.97, 0.5 + (f - 0.5) * 0.6);
           break;
         }
+        case 'corduroy': {
+          // Pana: 32 canales por repetición, lomo con brillo y valle oscuro, más un leve moteado.
+          const w = Math.sin(u * 32 * Math.PI * 2) * 0.5 + 0.5;
+          const rib = Math.pow(w, 0.6);
+          const n = fbm(u, v, 24, 96, 3, 211);
+          put(i, (rib - 0.6) * 0.16 + (n - 0.5) * 0.05, 0.9 - rib * 0.15, rib * 0.85 + n * 0.15);
+          break;
+        }
         case 'fabric':
         case 'carpet': {
           const f = kind === 'fabric' ? 128 : 64;
@@ -517,7 +525,7 @@ function fields(kind: TexKind, size: number): Fields {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, foam: 2.5, porc120: 1.2, porc60: 1.2, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, foam: 2.5, porc120: 1.2, porc60: 1.2, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, corduroy: 3, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

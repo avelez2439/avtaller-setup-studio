@@ -6,6 +6,8 @@ export type Kind =
   | 'desk' | 'cockpit' | 'chair' | 'monitor' | 'arm' | 'speaker' | 'cam' | 'mic'
   | 'lightbar' | 'led' | 'ceil' | 'lamp' | 'panel' | 'acport' | 'split' | 'fan'
   | 'ups' | 'tray' | 'tower' | 'shelf' | 'rug' | 'molding'
+  // Poltrona o sillón de lectura (no es la silla del puesto de trabajo)
+  | 'armchair'
   // Accesorios sobre el escritorio
   | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant' | 'gadget' | 'spkstand'
   // Decoración de muro (tableros, repisas, lámparas de pared)

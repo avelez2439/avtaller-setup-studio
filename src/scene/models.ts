@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
-import { officeChair } from './chairs';
+import { lounge, officeChair } from './chairs';
 import { deskLamp, lathe, pcFan } from './gear';
 import { Books, fillCell, modernPalette } from './decor';
 import { fiddleFig, monstera, pot } from './flora';
@@ -628,6 +628,7 @@ export function buildFloorItem(it: Placed, parent: THREE.Object3D, c: ModelCtx):
     }
     case 'cockpit': cockpit(d, g, c); break;
     case 'chair': chair(d, g, c); break;
+    case 'armchair': lounge(d, g, c.tone); break;
     case 'shelf': shelf(d, g, c); break;
     case 'tower': tower(d, g, c); break;
     case 'ups': ups(d, g); break;

@@ -18,6 +18,12 @@ export const ALEX: Tone[] = [
   { name: 'Negro', c: '#2a2a2a' },
   { name: 'Efecto roble', c: '#d6c19c' },
 ];
+/** Forros Kelinge (pana) de la poltrona DYVLINGE. */
+export const KELINGE: Tone[] = [
+  { name: 'Kelinge naranja', c: '#d4470b' },
+  { name: 'Kelinge beige', c: '#c9bfae' },
+  { name: 'Kelinge verde', c: '#1f8a4f' },
+];
 /** Fieltros, espumas y telas acústicas. */
 export const FELT: Tone[] = [
   { name: 'Grafito', c: '#2a2826' },
@@ -59,6 +65,7 @@ export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
   if (d.id === 'alex-ruedas') return [{ key: 'tone', label: 'Color', list: ALEX.filter((t) => t.name !== 'Blanco' && t.name !== 'Negro') }];
+  if (d.kind === 'armchair') return [{ key: 'tone', label: 'Forro', list: KELINGE }];
   if (d.style === 'alex') return [{ key: 'tone', label: 'Color', list: ALEX }];
   if (d.kind === 'deskmat') return [{ key: 'tone', label: 'Color', list: FELT }];
   // Piezas AV Taller en madera

@@ -130,6 +130,8 @@ export function place(s: AppState, it: Placed): void {
     case 'tower': if (h) { x = h.x + footprint(h).hw + 0.18; z = h.z - 0.05; } break;
     case 'ups': if (h) { x = h.x + footprint(h).hw + 0.42; z = h.z - 0.1; } break;
     case 'lamp': x = R.w / 2 - 0.35; z = -R.l / 2 + 0.35; break;
+    // Poltrona: en el rincón del frente a la derecha, girada hacia el centro del cuarto.
+    case 'armchair': { const r = Math.max(d.dims?.[0] ?? 0.8, d.dims?.[1] ?? 0.8) / 2 + 0.1; x = R.w / 2 - r; z = R.l / 2 - r; it.rot = 225; break; }
     case 'floorplant': {
       // En el primer rincón libre: primero los del fondo, luego los del frente.
       const r = Math.max(d.dims?.[0] ?? 0.5, d.dims?.[1] ?? 0.5) / 2 + 0.03;

@@ -31,6 +31,8 @@ export const UNIT_SABINS = {
   person: [0.25, 0.35, 0.42, 0.46, 0.5, 0.5],
   chair: [0.15, 0.25, 0.3, 0.35, 0.35, 0.35],
   bucket: [0.2, 0.3, 0.4, 0.45, 0.45, 0.45],
+  /** Poltrona tapizada (referencia de butacas tapizadas, m² Sabine por unidad). */
+  armchair: [0.2, 0.35, 0.5, 0.6, 0.6, 0.6],
 };
 /** Absorción por m² de frente de una biblioteca llena de libros. */
 export const BOOKS = [0.3, 0.4, 0.4, 0.4, 0.4, 0.4];
@@ -61,6 +63,7 @@ export function reverbBands(s: AppState): number[] {
   for (const it of s.items) {
     const d = product(it.id);
     if (d.kind === 'chair') A = add(A, UNIT_SABINS.chair);
+    if (d.kind === 'armchair') A = add(A, UNIT_SABINS.armchair);
     if (d.kind === 'cockpit') A = add(A, UNIT_SABINS.bucket);
     if (d.kind === 'panel' && d.bands) A = add(A, d.bands.map((b, i) => b - ALPHA.plaster[i]), panelBox(s, it).area);
     if (d.kind === 'rug') A = add(A, ALPHA.rug.map((b, i) => b - floorA[i]), d.area ?? 0);

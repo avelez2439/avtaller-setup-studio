@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Product } from '../core/types';
 import { cyl, pbr, plain, rbox, sphere, tube } from './materials';
 
@@ -268,4 +269,74 @@ export function officeChair(d: Product, g: THREE.Group, seatH: number, fabric: s
   else if (d.id.startsWith('ch-gesture')) gesture(g, seatH);
   else if (d.brand === 'Marsail' || total > 1.15) meshHeadrest(g, seatH, total);
   else basicMesh(g, seatH, total, fabric);
+}
+
+/**
+ * Poltrona giratoria tipo DYVLINGE: cojín de asiento grueso con canales, respaldo inclinado con
+ * cuatro botones de capitoneado, todo en pana; base de estrella cromada de cinco aspas.
+ * Frente hacia +z.
+ */
+/**
+ * Cojín: caja redondeada "inflada" en el eje delgado (como una almohada llena), con el centro de
+ * las caras grandes más abombado que los bordes.
+ */
+function pillow(w: number, h: number, dp: number, r: number, puff: number, m: THREE.Material, x: number, y: number, z: number, g: THREE.Object3D): THREE.Mesh {
+  const geo = new RoundedBoxGeometry(w, h, dp, 5, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, dp / 2 - 1e-3));
+  const p = geo.attributes.position;
+  const thinY = h <= dp;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i) / (w / 2);
+    const vy = p.getY(i) / (h / 2);
+    const vz = p.getZ(i) / (dp / 2);
+    if (thinY) p.setY(i, p.getY(i) * (1 + puff * (1 - vx * vx) * (1 - vz * vz)));
+    else p.setZ(i, p.getZ(i) * (1 + puff * (1 - vx * vx) * (1 - vy * vy)));
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+export function lounge(d: Product, g: THREE.Group, tone?: string) {
+  const [W, D, H] = d.dims as number[];
+  const col = tone ?? '#d4470b';
+  const pana = pbr('corduroy', col, { rep: [5, 5], rough: 1, normal: 1, sheen: 0.35 });
+  const chrome = plain('#d6d8da', { rough: 0.12, metal: 1 });
+  // Base: buje, cinco aspas que bajan hacia los regatones y columna con fuelle negro.
+  sphere(0.045, chrome, 0, 0.07, 0, g, 0.6);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
+    const L = 0.36;
+    const ex = Math.sin(a) * L;
+    const ez = Math.cos(a) * L;
+    tube([[0, 0.07, 0], [ex * 0.5, 0.055, ez * 0.5], [ex, 0.025, ez]], 0.013, chrome, g);
+    const glide = cyl(0.016, 0.018, 0.016, plain('#1b1b1b', { rough: 0.6 }), ex, 0.008, ez, g, 16);
+    glide.castShadow = true;
+  }
+  cyl(0.032, 0.035, 0.03, plain('#141414', { rough: 0.7 }), 0, 0.105, 0, g, 24);
+  cyl(0.024, 0.024, 0.13, chrome, 0, 0.18, 0, g, 24);
+  cyl(0.09, 0.06, 0.03, chrome, 0, 0.255, 0, g, 32);
+  // Asiento: rollo inferior y cojín grueso, muy redondeados.
+  const sy = 0.27;
+  pillow(W * 0.9, 0.08, D * 0.72, 0.04, 0.25, pana, 0, sy + 0.045, 0.03, g);
+  pillow(W, 0.12, D * 0.78, 0.06, 0.45, pana, 0, sy + 0.125, 0.05, g);
+  // Canales del asiento: dos costuras hundidas de lado a lado.
+  const seam = plain(new THREE.Color(col).multiplyScalar(0.55).getStyle(), { rough: 1 });
+  for (const dz of [-0.07, 0.13]) rbox(W * 0.8, 0.004, 0.008, 0.002, seam, 0, sy + 0.2, 0.05 + dz, g);
+  // Respaldo: gira sobre el borde trasero del asiento, inclinado hacia atrás.
+  const back = new THREE.Group();
+  back.position.set(0, sy + 0.12, -D * 0.3);
+  back.rotation.x = -0.32;
+  g.add(back);
+  const bh = H - sy - 0.12;
+  pillow(W * 0.94, bh, 0.15, 0.07, 0.5, pana, 0, bh / 2, 0, back);
+  // Rollo superior del respaldo.
+  pillow(W * 0.9, 0.12, 0.17, 0.06, 0.2, pana, 0, bh - 0.07, -0.01, back);
+  // Cuatro botones de capitoneado en el frente del respaldo.
+  for (const [bx, by] of [[-0.12, 0.62], [0.12, 0.62], [-0.12, 0.34], [0.12, 0.34]]) {
+    const b = sphere(0.012, seam, bx * (W / 0.73), bh * by, 0.105, back, 0.7);
+    b.castShadow = false;
+  }
 }

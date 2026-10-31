@@ -30,6 +30,31 @@ const mobile = () => mq.matches;
 if (narrow) { s.quality = 'rapida'; s.dims = false; }
 
 type Sheet = 'cat' | 'space' | 'val' | 'bud';
+
+/* Paneles flotantes (pantalla grande): se mueven por su título y se cambian de tamaño desde la esquina. */
+const paneKey = (p: HTMLElement) => 'avt-pane-' + (p.classList.contains('left') ? 'left' : 'right');
+function placePane(p: HTMLElement, l: number, t: number) {
+  const r = p.getBoundingClientRect();
+  p.style.left = Math.max(8, Math.min(innerWidth - Math.min(r.width, 120), l)) + 'px';
+  p.style.top = Math.max(8, Math.min(innerHeight - 60, t)) + 'px';
+}
+function savePane(p: HTMLElement) {
+  if (mobile()) return;
+  const r = p.getBoundingClientRect();
+  store.set(paneKey(p), JSON.stringify({ l: r.left, t: r.top, w: r.width, h: r.height }));
+}
+function restorePanes() {
+  document.querySelectorAll<HTMLElement>('.pane').forEach((p) => {
+    if (mobile()) { p.style.left = p.style.top = p.style.width = p.style.height = ''; return; }
+    try {
+      const g = JSON.parse(store.get(paneKey(p)) ?? 'null') as { l: number; t: number; w: number; h: number } | null;
+      if (!g) return;
+      p.style.width = g.w + 'px';
+      p.style.height = g.h + 'px';
+      placePane(p, g.l, g.t);
+    } catch { /* geometría guardada inválida */ }
+  });
+}
 const SHEET_TITLES: Record<Sheet, string> = { cat: 'Catálogo', space: 'Espacio y estilo', val: 'Validación', bud: 'Presupuesto' };
 function openSheet(k: Sheet | null) {
   const cur = document.body.dataset.sheet;
@@ -439,9 +464,25 @@ document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => (b.onclick =
 document.querySelectorAll<HTMLButtonElement>('#dock [data-sheet]').forEach((b) => (b.onclick = () => { openSheet(b.dataset.sheet as Sheet); buzz(6); }));
 document.querySelectorAll<HTMLElement>('[data-close]').forEach((el) => {
   if (el.tagName === 'BUTTON') { el.onclick = (e) => { e.stopPropagation(); openSheet(null); }; return; }
-  // Deslizar la manija hacia abajo cierra la hoja.
+  const pane = el.parentElement as HTMLElement;
+  // En pantalla grande la barra del título arrastra el panel flotante a donde se quiera.
+  let drag: { x: number; y: number; l: number; t: number } | null = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (mobile() || (e.target as HTMLElement).closest('button')) return;
+    const r = pane.getBoundingClientRect();
+    drag = { x: e.clientX, y: e.clientY, l: r.left, t: r.top };
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    placePane(pane, drag.l + e.clientX - drag.x, drag.t + e.clientY - drag.y);
+  });
+  const endDrag = () => { if (drag) { drag = null; savePane(pane); } };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+  // Deslizar la manija hacia abajo cierra la hoja (celular).
   let y0: number | null = null;
-  el.addEventListener('pointerdown', (e) => { y0 = e.clientY; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerdown', (e) => { if (!mobile()) return; y0 = e.clientY; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointermove', (e) => {
     if (y0 == null) return;
     const dy = Math.max(0, e.clientY - y0);
@@ -504,7 +545,10 @@ if (narrow && !store.get('avt-coach')) {
   $('coach').hidden = false;
   $('coachOk').onclick = () => { $('coach').hidden = true; store.set('avt-coach', '1'); };
 }
-mq.addEventListener('change', () => { openSheet(null); viewer.resize(); });
+mq.addEventListener('change', () => { openSheet(null); restorePanes(); viewer.resize(); });
+restorePanes();
+// El tamaño elegido desde la esquina también se recuerda.
+document.querySelectorAll<HTMLElement>('.pane').forEach((p) => p.addEventListener('pointerup', () => savePane(p)));
 $('q').addEventListener('input', (e) => { s.q = (e.target as HTMLInputElement).value; renderCatalog(s, actions); });
 $('cur').addEventListener('change', (e) => { s.cur = (e.target as HTMLSelectElement).value as AppState['cur']; refresh(); renderCatalog(s, actions); });
 $('trm').addEventListener('change', (e) => { s.trm = Math.max(1, parseFloat((e.target as HTMLInputElement).value) || 4000); refresh(); renderCatalog(s, actions); });

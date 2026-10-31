@@ -8,6 +8,7 @@ import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AccentKind, AppState, CeilingKind, FamKey, Metrics, Rule, Tier, Wall } from '../core/types';
 import { texSet, type TexKind } from '../scene/materials';
+import { fillThumbs } from '../scene/thumbs';
 import { wallFrame } from '../core/geometry';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -121,17 +122,78 @@ export function renderFams(s: AppState, a: UiActions) {
   requestAnimationFrame(upd);
 }
 
+/** Producto que representa cada familia en su mosaico. */
+const FAM_REP: Partial<Record<FamKey, string>> = {
+  mob: 'desk-med-acero', sil: 'ch-aeron', pan: 'mon-lg45', sop: 'arm-ergotron', per: 'kb-mode', esc: 'riser-balolo',
+  aud: 'spk-edifier', vid: 'cam-logi', ilu: 'bar-halo', acu: 'acu-wvh', cli: 'ac-split', ene: 'ups-apc', alm: 'lib-avt', aca: 'plant-monstera', arq: 'op-pventana',
+};
+/** Imagen vacía mientras se genera la miniatura. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const HIDDEN_KEY = 'avt-ocultos';
+const hidden = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]; } catch { return []; } })());
+const saveHidden = () => { try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* sin almacenamiento */ } };
+/** Producto con la ficha abierta en la lista y si se ven los ocultos. */
+let openId: string | null = null;
+let showHidden = false;
+
+/**
+ * Catálogo por niveles: primero solo las familias (mosaicos con miniatura); al entrar, sus productos
+ * con miniatura, nombre y precio; tocar uno abre su ficha con la imagen grande. Lo que no sirve se
+ * puede ocultar. Buscar muestra resultados de todas las familias.
+ */
 export function renderCatalog(s: AppState, a: UiActions) {
   const q = s.q.trim().toLowerCase();
-  const list = CATALOG.filter((c) => (s.fam === 'all' || c.fam === s.fam) && (!q || `${c.name} ${c.brand}`.toLowerCase().includes(q)));
   const el = $('cat');
-  el.innerHTML = list.length
-    ? list.map((c) => `<div class="it"><div class="t">${esc(c.name)}</div><div class="pr">${priceText(s, c)}</div>
-        <div class="b">${esc(c.brand)} <span class="${tierCls(c.tier)}">${c.tier}</span></div>
-        <button class="btn add" data-id="${c.id}" aria-label="Agregar ${esc(c.name)}" title="Agregar al espacio">+</button>
-        <div class="sp">${esc(c.spec ?? '')}${c.source ? ` · <a href="${c.source}" target="_blank" rel="noopener">fuente</a>` : ''}</div></div>`).join('')
-    : '<p class="note">No hay productos con ese nombre o marca.</p>';
-  el.querySelectorAll<HTMLButtonElement>('.add').forEach((b) => (b.onclick = () => a.add(b.dataset.id as string)));
+  const rep = (f: FamKey) => FAM_REP[f] && CATALOG.some((c) => c.id === FAM_REP[f]) ? FAM_REP[f] as string : (CATALOG.find((c) => c.fam === f)?.id ?? '');
+  if (!q && s.fam === 'all') {
+    const fams = Object.keys(FAMS) as FamKey[];
+    el.innerHTML = `<div class="famgrid">${fams.map((f) => {
+      const n = CATALOG.filter((c) => c.fam === f && !hidden.has(c.id)).length;
+      return `<button class="ftile" data-f="${f}"><img data-thumb="${rep(f)}" src="${BLANK}" alt=""><b>${esc(FAMS[f])}</b><span>${n}</span></button>`;
+    }).join('')}</div>`;
+    el.querySelectorAll<HTMLButtonElement>('.ftile').forEach((b) => (b.onclick = () => { openId = null; a.setFam(b.dataset.f as AppState['fam']); }));
+    fillThumbs(el, s.style);
+    return;
+  }
+  const inFam = CATALOG.filter((c) => (q ? `${c.name} ${c.brand}`.toLowerCase().includes(q) : c.fam === s.fam));
+  const shown = inFam.filter((c) => showHidden || !hidden.has(c.id));
+  const nHid = inFam.filter((c) => hidden.has(c.id)).length;
+  const head = q
+    ? `<div class="cathead"><b>${shown.length} resultado${shown.length === 1 ? '' : 's'}</b></div>`
+    : `<div class="cathead"><button class="btn back" id="catBack">‹ Familias</button><b>${esc(FAMS[s.fam as FamKey])}</b></div>`;
+  const row = (c: typeof CATALOG[number]) => {
+    const open = openId === c.id;
+    const hid = hidden.has(c.id);
+    return `<div class="it2${open ? ' open' : ''}${hid ? ' hid' : ''}" data-row="${c.id}">
+      <img class="th" data-thumb="${c.id}" src="${BLANK}" alt="">
+      <div class="tx"><div class="t">${esc(c.name)}</div><div class="b">${esc(c.brand)} <span class="${tierCls(c.tier)}">${c.tier}</span>${q ? ` · ${esc(FAMS[c.fam])}` : ''}</div></div>
+      <div class="pr">${priceText(s, c)}</div>
+      <button class="btn add" data-id="${c.id}" aria-label="Agregar ${esc(c.name)}" title="Agregar al espacio">+</button>
+      ${open ? `<div class="det"><img class="big" data-thumb="${c.id}" src="${BLANK}" alt="">
+        <div class="sp">${esc(c.spec ?? '')}${c.source ? ` · <a href="${c.source}" target="_blank" rel="noopener">ficha del fabricante</a>` : ''}</div>
+        <div class="row"><button class="btn primary add" data-id="${c.id}">Agregar al espacio</button>
+        <button class="btn" data-hide="${c.id}">${hid ? 'Volver a mostrar' : 'No me sirve · ocultar'}</button></div></div>` : ''}
+    </div>`;
+  };
+  el.innerHTML = head + (shown.length ? shown.map(row).join('') : '<p class="note">No hay productos con ese nombre o marca.</p>')
+    + (nHid ? `<button class="btn ghost" id="catHid">${showHidden ? 'Esconder los ocultos' : `Mostrar ${nHid} oculto${nHid === 1 ? '' : 's'}`}</button>` : '');
+  el.querySelector<HTMLButtonElement>('#catBack')?.addEventListener('click', () => { openId = null; a.setFam('all'); });
+  el.querySelector<HTMLButtonElement>('#catHid')?.addEventListener('click', () => { showHidden = !showHidden; renderCatalog(s, a); });
+  el.querySelectorAll<HTMLButtonElement>('.add').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); a.add(b.dataset.id as string); }));
+  el.querySelectorAll<HTMLButtonElement>('[data-hide]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const id = b.dataset.hide as string;
+    if (hidden.has(id)) hidden.delete(id); else { hidden.add(id); openId = null; }
+    saveHidden();
+    renderCatalog(s, a);
+  }));
+  el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => (r.onclick = (e) => {
+    if ((e.target as HTMLElement).closest('a,button')) return;
+    openId = openId === r.dataset.row ? null : (r.dataset.row as string);
+    renderCatalog(s, a);
+  }));
+  fillThumbs(el, s.style);
+  el.querySelector('.it2.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 export function renderSceneList(s: AppState, a: UiActions) {

@@ -21,6 +21,8 @@ export interface UiActions {
   setFinish(part: 'floor' | 'accent', value: string): void;
   setFam(f: AppState['fam']): void;
   setTab(t: AppState['tab']): void;
+  /** Abre el panel de catálogo, validación o presupuesto. */
+  open(t: AppState['tab']): void;
   /** Gira el objeto los grados indicados (los de pared cambian de muro). */
   turn(uid: number, deg: number): void;
   /** Mueve el objeto en la dirección de pantalla indicada (−1, 0, 1), un paso de imán. */
@@ -109,7 +111,7 @@ export function renderCatalog(s: AppState, a: UiActions) {
   el.innerHTML = list.length
     ? list.map((c) => `<div class="it"><div class="t">${esc(c.name)}</div><div class="pr">${priceText(s, c)}</div>
         <div class="b">${esc(c.brand)} <span class="${tierCls(c.tier)}">${c.tier}</span></div>
-        <button class="btn add" data-id="${c.id}">Agregar</button>
+        <button class="btn add" data-id="${c.id}" aria-label="Agregar ${esc(c.name)}" title="Agregar al espacio">+</button>
         <div class="sp">${esc(c.spec ?? '')}${c.source ? ` · <a href="${c.source}" target="_blank" rel="noopener">fuente</a>` : ''}</div></div>`).join('')
     : '<p class="note">No hay productos con ese nombre o marca.</p>';
   el.querySelectorAll<HTMLButtonElement>('.add').forEach((b) => (b.onclick = () => a.add(b.dataset.id as string)));
@@ -130,6 +132,9 @@ export function renderSceneList(s: AppState, a: UiActions) {
   }));
 }
 
+/** La sección de ajustes de la ficha queda abierta o cerrada entre selecciones. */
+let moreOpen = false;
+
 export function renderSelection(s: AppState, a: UiActions) {
   const el = $('selcard');
   const it = s.items.find((i) => i.uid === s.sel);
@@ -143,12 +148,11 @@ export function renderSelection(s: AppState, a: UiActions) {
   const dd = itemProduct(it).dims;
   const dims = dd ? `${Math.round(dd[0] * 100)} × ${Math.round(dd[1] * 100)} × ${Math.round(dd[2] * 100)} cm · ` : '';
   el.hidden = false;
-  el.innerHTML = `<div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
-    <h3>${esc(d.name)}</h3><div class="note">${dims}${where} · ${priceText(s, { price: itemPrice(s, it), est: d.est })}</div>
-    ${panelHtml(s, it)}${sizeHtml(it)}${d.kind === 'speaker' ? `<div class="pbase" role="group" aria-label="Parlante a mover">
+  // Ficha compacta: nombre, precio y acciones a la vista; los ajustes, plegados.
+  const extra = `${panelHtml(s, it)}${sizeHtml(it)}${d.kind === 'speaker' ? `<div class="pbase" role="group" aria-label="Parlante a mover">
       <button class="btn" data-side="-1" aria-pressed="${(s.selSide ?? -1) < 0}">Izquierdo</button>
       <button class="btn" data-side="1" aria-pressed="${s.selSide === 1}">Derecho</button></div>
-      <div class="note">Arrastra cada parlante sobre el tablero; siempre queda girado hacia el oído.${it.spL || it.spR ? '' : ' Ahora están en su posición automática, sin cruzarse con las pantallas.'}</div>
+      <div class="note">Arrastra cada parlante sobre el tablero; siempre queda girado hacia el oído.</div>
       ${it.spL || it.spR ? '<div class="row"><button class="btn" id="spReset">Volver a la posición automática</button></div>' : ''}` : ''}
     ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
     ${floor && g ? `<div class="posgrid">
@@ -156,9 +160,15 @@ export function renderSelection(s: AppState, a: UiActions) {
       <div class="field"><label for="pB">A muro fondo (cm)</label><input id="pB" type="number" step="1" value="${Math.round(g.back * 100)}"></div>
       <div class="field"><label for="pR">Giro (°)</label><input id="pR" type="number" step="${s.snap ? 15 : 1}" value="${Math.round(it.rot)}"></div>
     </div>` : ''}
+    <div class="note">${dims}${where}</div>`;
+  el.innerHTML = `<div class="sc-head"><div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
+    <h3>${esc(d.name)}</h3><div class="sc-price">${priceText(s, { price: itemPrice(s, it), est: d.est })}</div></div>
     <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : 'Girar 90°'}</button>` : ''}
-    ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Volver a la posición ergonómica</button>' : ''}
-    <button class="btn danger" id="sDel">Quitar</button></div>`;
+    ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
+    <button class="btn danger" id="sDel">Quitar</button></div>
+    <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
+  const det = el.querySelector('details') as HTMLDetailsElement;
+  det.ontoggle = () => { moreOpen = det.open; };
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
   el.querySelector<HTMLButtonElement>('#sReset')?.addEventListener('click', () => a.resetAcc(it.uid));
@@ -260,7 +270,7 @@ export function renderKpis(s: AppState, rules: Rule[], m: Metrics, a: UiActions)
   ];
   const el = $('kpis');
   el.innerHTML = k.join('');
-  el.querySelectorAll<HTMLElement>('.kpi').forEach((e) => (e.onclick = () => a.setTab(e.dataset.t as AppState['tab'])));
+  el.querySelectorAll<HTMLElement>('.kpi').forEach((e) => (e.onclick = () => a.open(e.dataset.t as AppState['tab'])));
 }
 
 const ICON = {

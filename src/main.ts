@@ -7,6 +7,7 @@ import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
 import { product } from './data/catalog';
+import { PROFILE_NAMES } from './data/styles';
 import type { AppState, Profile } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import {
@@ -226,6 +227,7 @@ const actions: UiActions = {
     refresh();
   },
   setFam(f) { s.fam = f; renderFams(s, actions); renderCatalog(s, actions); },
+  open(t) { if (document.body.dataset.sheet !== t) openSheet(t); },
   setTab(t) {
     s.tab = t;
     if (document.body.dataset.sheet && document.body.dataset.sheet !== 'space') {
@@ -309,6 +311,8 @@ function preset(p: Profile) {
   viewer.setView('iso');
   setViewButtons('iso');
   store.set('avt-profile', p);
+  $('pmName').textContent = PROFILE_NAMES[p];
+  $('pmenu').classList.remove('open');
   // Centra el perfil activo en la fila deslizable (sin desplazar la página).
   const row = document.querySelector<HTMLElement>('.profiles');
   const btn = document.querySelector<HTMLElement>(`.seg[data-p="${p}"]`);
@@ -383,8 +387,13 @@ document.querySelectorAll<HTMLElement>('[data-close]').forEach((el) => {
   joy.addEventListener('pointerup', stop);
   joy.addEventListener('pointercancel', stop);
 }
+// La ayuda de navegación vive tras el botón "?": abierta solo la primera vez.
 if (store.get('avt-navhint')) $('navHint').hidden = true;
 $('navHintX').onclick = () => { $('navHint').hidden = true; store.set('avt-navhint', '1'); };
+$('helpBtn').onclick = () => { $('navHint').hidden = !$('navHint').hidden; store.set('avt-navhint', '1'); };
+// Menú de perfiles: un botón con el perfil activo en lugar de seis.
+$('pmBtn').onclick = (e) => { e.stopPropagation(); $('pmenu').classList.toggle('open'); };
+document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#pmenu')) $('pmenu').classList.remove('open'); });
 if (narrow && !store.get('avt-coach')) {
   $('coach').hidden = false;
   $('coachOk').onclick = () => { $('coach').hidden = true; store.set('avt-coach', '1'); };

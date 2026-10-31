@@ -16,6 +16,8 @@
 <div class="app">
   <header class="top">
     <div class="brand"><b>AV TALLER</b><span>Estudio de setups</span></div>
+    <div class="pmenu" id="pmenu">
+    <button class="pm-btn" id="pmBtn" aria-haspopup="true"><small>Perfil</small><b id="pmName">Estudio</b><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="profiles" role="group" aria-label="Perfil">
       <button class="seg" data-p="sim" id="p-sim">Simracing</button>
       <button class="seg" data-p="gamer" id="p-gamer">Gamer</button>
@@ -23,6 +25,7 @@
       <button class="seg" data-p="studio" id="p-studio">Estudio</button>
       <button class="seg" data-p="moody" id="p-moody" title="Inspirado en @matdilisio">Urbano oscuro</button>
       <button class="seg" data-p="creator" id="p-creator" title="Setup actual de @matdilisio">Creador</button>
+    </div>
     </div>
   </header>
   <div class="work">
@@ -93,6 +96,7 @@
         <button class="x" id="navHintX" aria-label="Ocultar ayuda">×</button></div>
       <div class="selcard" id="selcard" hidden></div>
       <div class="kpis" id="kpis"></div>
+      <button class="helpbtn" id="helpBtn" aria-label="Ayuda de navegación" title="Ayuda de navegación">?</button>
     </main>
 
     <aside class="pane right" aria-label="Catálogo, validación y presupuesto">
@@ -134,10 +138,10 @@
     </aside>
   </div>
   <nav class="dock" id="dock" aria-label="Herramientas">
-    <button data-sheet="cat"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Catálogo</span></button>
-    <button data-sheet="space"><svg viewBox="0 0 24 24"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg><span>Espacio</span></button>
-    <button data-sheet="val"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Validar</span><em class="badge" id="dockBadge"></em></button>
-    <button data-sheet="bud"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span id="dockTotal">Presupuesto</span></button>
+    <button data-sheet="cat" title="Catálogo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Catálogo</span></button>
+    <button data-sheet="space" title="Espacio y estilo"><svg viewBox="0 0 24 24"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg><span>Espacio</span></button>
+    <button data-sheet="val" title="Validación"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Validar</span><em class="badge" id="dockBadge"></em></button>
+    <button data-sheet="bud" title="Presupuesto"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span id="dockTotal">Presupuesto</span></button>
   </nav>
   <div class="choice" id="choice" hidden role="dialog" aria-modal="true" aria-labelledby="chTitle">
     <div class="choice-card">

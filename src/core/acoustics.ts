@@ -67,7 +67,7 @@ export function reverbBands(s: AppState): number[] {
     // Cortinas: absorben sobre su área; recogidas a los lados cubren menos.
     const cb = coverBox(s, it);
     if (cb && it.cover) A = add(A, COVERS[it.cover].alpha.map((b, i) => b - ALPHA.plaster[i]), cb.area * (1 - Math.min(1, it.coverOpen ?? 0) * 0.6));
-    if (d.kind === 'shelf' && d.dims) A = add(A, BOOKS, d.dims[0] * d.dims[2] * (d.style === 'lib' ? 0.8 : 0.35));
+    if (d.kind === 'shelf' && d.dims) A = add(A, BOOKS, d.dims[0] * d.dims[2] * (d.style === 'lib' ? 0.8 : d.style === 'alex' ? 0 : 0.35));
   }
 
   return A.map((a) => {

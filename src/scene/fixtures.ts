@@ -7,7 +7,7 @@ import { group, M } from './models';
 import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
-import { wallShelfDecor } from './decor';
+import { modernPalette, wallShelfDecor } from './decor';
 import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
 import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
@@ -170,7 +170,7 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     dec.position.set(0, b.y0, onPanel ? 0.034 : 0);
     inner.add(dec);
     if (d.style === 'vestaboard') vestaboard(b.pw, b.ph, dec);
-    else if (d.style === 'wallshelf') wallShelf(b.pw, b.ph, dec, it.tone);
+    else if (d.style === 'wallshelf') wallShelf(b.pw, b.ph, dec, st, it.tone);
     else if (d.style === 'donut') donut(b.pw, d.lm ?? 400, dec);
     it.len = b.pw;
   } else if (d.kind === 'split') {
@@ -462,11 +462,11 @@ function vestaboard(pw: number, ph: number, g: THREE.Group) {
 }
 
 /** Repisa flotante de madera con libros, una planta y un jarrón de cerámica. */
-function wallShelf(pw: number, ph: number, g: THREE.Group, tone?: string) {
+function wallShelf(pw: number, ph: number, g: THREE.Group, st: StyleDef, tone?: string) {
   const t = 0.03, dp = 0.2;
   rbox(pw, t, dp, 0.003, M.walnut(pw, tone), 0, t / 2, dp / 2, g);
   // Soportes ocultos: solo se ve la tabla flotante con su decoración.
-  wallShelfDecor(g, pw, t, dp, Math.max(0.12, ph - t + 0.03), Math.round(pw * 1000));
+  wallShelfDecor(g, pw, t, dp, Math.max(0.12, ph - t + 0.03), Math.round(pw * 1000), modernPalette(st));
 }
 
 /** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */

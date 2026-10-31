@@ -29,6 +29,12 @@ const SERIES = [['#e9e1d0', '#e9e1d0', '#e9e1d0', '#e3d9c4'], ['#1f2a3a', '#1f2a
 
 const TITLES = ['ARQUITECTURA', 'MATERIA Y LUZ', 'LA CASA', 'FORMA', 'OFICIO', 'MADERA', 'DETALLES', 'EL ESPACIO', 'PIEDRA', 'INTERIORES', 'DISEÑO', 'HABITAR'];
 const VARIANTS = 8;
+/** Lomos minimalistas: 8–9 claros (texto oscuro) y 10–11 oscuros (texto claro). */
+const MIN_LIGHT = [8, 9];
+const MIN_DARK = [10, 11];
+const ALL_VARIANTS = 12;
+/** Color del texto en los lomos oscuros (la instancia lleva este tono; el cuerpo es negro). */
+const DARK_TEXT = '#e6e0d4';
 let spineMats: THREE.MeshStandardMaterial[] | null = null;
 
 /** Lomos en escala de grises (el color de cada libro lo pone la instancia). */
@@ -76,10 +82,44 @@ function spines(): THREE.MeshStandardMaterial[] {
     tex.anisotropy = 4;
     spineMats.push(new THREE.MeshStandardMaterial({ map: tex, roughness: v % 4 === 3 ? 0.75 : 0.6 }));
   }
+  // Minimalistas: solo un título pequeño y el sello, sin bandas.
+  for (let v = 8; v < ALL_VARIANTS; v++) {
+    const W = 64;
+    const H = 320;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const c = cv.getContext('2d') as CanvasRenderingContext2D;
+    const darkBook = v >= 10;
+    const base = darkBook ? 40 : 184;
+    c.fillStyle = `rgb(${base},${base},${base})`;
+    c.fillRect(0, 0, W, H);
+    const r = rng(v * 131 + 9);
+    for (let i = 0; i < 700; i++) {
+      const g = base + (r() - 0.5) * (darkBook ? 10 : 16);
+      c.fillStyle = `rgb(${g},${g},${g})`;
+      c.fillRect(r() * W, r() * H, 1 + r() * 2, 1);
+    }
+    const ink = darkBook ? 'rgb(255,255,255)' : 'rgb(70,70,70)';
+    c.save();
+    c.translate(W / 2 + 5, v % 2 ? H * 0.28 : 26);
+    c.rotate(Math.PI / 2);
+    c.fillStyle = ink;
+    c.font = `${v % 2 ? 400 : 600} 15px Poppins, Arial, sans-serif`;
+    c.fillText(TITLES[(v * 7) % TITLES.length], 0, 0, H * 0.5);
+    c.restore();
+    c.fillStyle = ink;
+    c.fillRect(W / 2 - 4, H - 30, 8, 8);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    spineMats.push(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
+  }
   return spineMats;
 }
 
 const coverMat = () => new THREE.MeshStandardMaterial({ color: '#b8b8b8', roughness: 0.62 });
+const coverDark = () => new THREE.MeshStandardMaterial({ color: '#1f1f1e', roughness: 0.55 });
 const pagesMat = () => new THREE.MeshStandardMaterial({ color: '#ece4d2', roughness: 0.95 });
 
 interface BookInst { x: number; y: number; z: number; w: number; h: number; d: number; rz: number; flat: boolean; color: string; v: number }
@@ -103,14 +143,16 @@ export class Books {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const sp = spines();
     const cm = coverMat();
+    const cd = coverDark();
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const col = new THREE.Color();
-    for (let v = 0; v < VARIANTS; v++) {
+    for (let v = 0; v < ALL_VARIANTS; v++) {
       const L = this.list.filter((b) => b.v === v);
       if (!L.length) continue;
-      // Caras: +x, −x, +y, −y, +z (lomo), −z.
-      const mesh = new THREE.InstancedMesh(geo, [cm, cm, cm, cm, sp[v], cm], L.length);
+      // Caras: +x, −x, +y, −y, +z (lomo), −z. Los lomos oscuros llevan tapas negras.
+      const c = MIN_DARK.includes(v) ? cd : cm;
+      const mesh = new THREE.InstancedMesh(geo, [c, c, c, c, sp[v], c], L.length);
       L.forEach((b, i) => {
         if (b.flat) {
           // Acostado: el lomo (cara +z de la caja de pie) sigue al frente; se gira 90° sobre z.
@@ -124,8 +166,8 @@ export class Books {
           m4.compose(new THREE.Vector3(px, py, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
         }
         mesh.setMatrixAt(i, m4);
-        // El lomo es gris medio: se aclara el color para compensar.
-        mesh.setColorAt(i, col.set(b.color).multiplyScalar(1.3));
+        // El lomo es gris medio: se aclara el color para compensar (en los oscuros, es el del texto).
+        mesh.setColorAt(i, col.set(b.color).multiplyScalar(MIN_DARK.includes(v) ? 1 : 1.3));
       });
       mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
@@ -150,11 +192,35 @@ export class Books {
   }
 }
 
+/** Luminancia relativa aproximada de un color (0 negro, 1 blanco). */
+function lum(hex: string): number {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+
+/** Color y diseño de lomo de un libro: clásico (editorial) o moderno (paleta de la escena). */
+function look(o: { palette?: string[] }, r: () => number, color?: string): { color: string; v: number } {
+  if (!o.palette) return { color: color ?? COVERS[Math.floor(r() * COVERS.length)], v: Math.floor(r() * VARIANTS) };
+  const c = color ?? o.palette[Math.floor(r() * o.palette.length)];
+  if (lum(c) < 0.12) return { color: DARK_TEXT, v: MIN_DARK[Math.floor(r() * 2)] };
+  return { color: c, v: MIN_LIGHT[Math.floor(r() * 2)] };
+}
+
+/**
+ * Paleta moderna para libros y objetos: blancos, negros y tonos del estilo (tela, muro y madera
+ * apagados). Los blancos y negros pesan más.
+ */
+export function modernPalette(st: { wall: string; wood: string; fabric: string }): string[] {
+  const mute = (hex: string, toward: string, k: number) => '#' + new THREE.Color(hex).lerp(new THREE.Color(toward), k).getHexString();
+  const wallTone = lum(st.wall) > 0.5 ? mute(st.wall, '#6b665e', 0.45) : mute(st.wall, '#d9d4ca', 0.2);
+  return ['#f3f0ea', '#eeeae2', '#f6f4ef', '#e7e2d8', '#ece8df', '#161616', '#1e1e1d', '#262524', '#1a1a19', mute(st.fabric, '#8a8680', 0.25), wallTone, mute(st.wood, '#9a948b', 0.55)];
+}
+
 /* ------------------------------ Objetos ------------------------------ */
 const CERAMIC = ['#e4ddd0', '#2b2a28', '#b5653f', '#8d9a80', '#cfc5b3', '#6b625a'];
 
 /** Jarrón o florero torneado de cerámica mate; devuelve el alto. */
-export function vase(g: THREE.Object3D, x: number, y: number, z: number, maxH: number, r: () => number): number {
+export function vase(g: THREE.Object3D, x: number, y: number, z: number, maxH: number, r: () => number, palette?: string[]): number {
   const kind = Math.floor(r() * 4);
   const H = Math.min(maxH, [0.22, 0.14, 0.18, 0.1][kind] * (0.85 + r() * 0.3));
   const R = [0.045, 0.065, 0.04, 0.075][kind] * (0.9 + r() * 0.2);
@@ -169,13 +235,37 @@ export function vase(g: THREE.Object3D, x: number, y: number, z: number, maxH: n
         ? [[0, 0], [R, 0], [R, H * 0.8], [R * 0.6, H * 0.95], [R * 0.6, H], [R * 0.5, H * 0.98]]
         // Cuenco bajo.
         : [[0, 0], [R * 0.5, 0], [R * 0.9, H * 0.6], [R, H], [R * 0.92, H], [R * 0.82, H * 0.6], [R * 0.2, H * 0.12]];
-  const col = CERAMIC[Math.floor(r() * CERAMIC.length)];
+  // Moderno: blancos, negros y tonos de la escena (sin terracota ni salvia sueltos).
+  const cols = palette ? ['#f1eee8', '#ece8e0', '#1c1c1b', '#262524', ...palette.slice(-3)] : CERAMIC;
+  const col = cols[Math.floor(r() * cols.length)];
   lathe(prof, pbr('plaster', col, { rep: [2, 1], rough: 0.9, normal: 0.3, clearcoat: r() < 0.4 ? 0.5 : 0 }), x, y, z, g, 40);
   return H;
 }
 
+/** Pieza escultórica: esfera sobre bloque, aro de pie o par de conos, en blanco y negro mate. */
+export function sculpture(g: THREE.Object3D, x: number, y: number, z: number, maxH: number, r: () => number) {
+  const white = plain('#efece6', { rough: 0.85 });
+  const black = plain('#1b1b1a', { rough: 0.7 });
+  const k = Math.floor(r() * 3);
+  const [a, b] = r() < 0.5 ? [white, black] : [black, white];
+  if (k === 0) {
+    rbox(0.07, 0.05, 0.07, 0.004, a, x, y + 0.025, z, g);
+    sphere(0.035, b, x, y + 0.085, z, g);
+  } else if (k === 1) {
+    const R = Math.min(0.07, maxH / 2 - 0.02);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 16, 48), a);
+    ring.position.set(x, y + R + 0.024, z);
+    ring.castShadow = true;
+    g.add(ring);
+    rbox(0.05, 0.012, 0.04, 0.003, b, x, y + 0.006, z, g);
+  } else {
+    lathe([[0, 0], [0.035, 0], [0.004, Math.min(0.16, maxH - 0.03)], [0, Math.min(0.16, maxH - 0.03)]], a, x - 0.025, y, z, g, 32);
+    lathe([[0, 0], [0.03, 0], [0.004, Math.min(0.11, maxH - 0.03)], [0, Math.min(0.11, maxH - 0.03)]], b, x + 0.03, y, z + 0.01, g, 32);
+  }
+}
+
 /** Piedras apiladas (canto rodado). */
-export function stones(g: THREE.Object3D, x: number, y: number, z: number, r: () => number) {
+export function stones(g: THREE.Object3D, x: number, y: number, z: number, _maxH: number, r: () => number) {
   let yy = y;
   const n = 3 + Math.floor(r() * 2);
   for (let i = 0; i < n; i++) {
@@ -187,12 +277,12 @@ export function stones(g: THREE.Object3D, x: number, y: number, z: number, r: ()
 }
 
 /** Marco con foto, recostado contra el fondo. */
-export function frame(g: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, r: () => number) {
+export function frame(g: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, r: () => number, modern = false) {
   const fg = new THREE.Group();
   fg.position.set(x, y, z);
   fg.rotation.x = -0.12;
   g.add(fg);
-  const wood = r() < 0.5 ? plain('#1c1b1a', { rough: 0.5 }) : pbr('wood', '#b08a62', { rep: [0.3, 0.3], rough: 1, normal: 0.4 });
+  const wood = modern || r() < 0.5 ? plain('#1c1b1a', { rough: 0.5 }) : pbr('wood', '#b08a62', { rep: [0.3, 0.3], rough: 1, normal: 0.4 });
   const t = 0.012;
   rbox(w, h, 0.018, 0.002, wood, 0, h / 2, 0, fg);
   box(w - 2 * t, h - 2 * t, 0.002, plain('#f4f1ea', { rough: 0.9 }), 0, h / 2, 0.0095, fg);
@@ -202,7 +292,7 @@ export function frame(g: THREE.Object3D, x: number, y: number, z: number, w: num
   cv.height = 128;
   const c = cv.getContext('2d') as CanvasRenderingContext2D;
   const sky = c.createLinearGradient(0, 0, 0, 128);
-  const tones = [['#c9d3d6', '#e8dccb', '#7d8a86'], ['#e6d2b8', '#c99a77', '#5e5048'], ['#b9c2c9', '#dfe2e0', '#3e4a4f']][Math.floor(r() * 3)];
+  const tones = modern ? [['#d9d9d6', '#efefec', '#3a3a39'], ['#bfbfbc', '#e2e2df', '#1e1e1e']][Math.floor(r() * 2)] : [['#c9d3d6', '#e8dccb', '#7d8a86'], ['#e6d2b8', '#c99a77', '#5e5048'], ['#b9c2c9', '#dfe2e0', '#3e4a4f']][Math.floor(r() * 3)];
   sky.addColorStop(0, tones[0]);
   sky.addColorStop(0.6, tones[1]);
   c.fillStyle = sky;
@@ -225,7 +315,7 @@ export function frame(g: THREE.Object3D, x: number, y: number, z: number, w: num
 }
 
 /** Vela en vaso de vidrio ámbar o vela de pilar. */
-export function candle(g: THREE.Object3D, x: number, y: number, z: number, r: () => number) {
+export function candle(g: THREE.Object3D, x: number, y: number, z: number, _maxH: number, r: () => number) {
   if (r() < 0.5) {
     const glass = new THREE.MeshPhysicalMaterial({ color: '#8a5a2b', roughness: 0.1, transparent: true, opacity: 0.55, clearcoat: 1 });
     cyl(0.035, 0.035, 0.08, glass, x, y + 0.04, z, g, 32);
@@ -252,12 +342,12 @@ export function basket(g: THREE.Object3D, x: number, y: number, z: number, w: nu
 }
 
 /** Planta de repisa: pothos que cae por el borde o zamioculca. */
-export function shelfPlant(g: THREE.Object3D, x: number, y: number, zFront: number, maxH: number, trailing: boolean, r: () => number) {
+export function shelfPlant(g: THREE.Object3D, x: number, y: number, zFront: number, maxH: number, trailing: boolean, r: () => number, modern = false) {
   const pg = new THREE.Group();
   const R = 0.05;
   pg.position.set(x, y, zFront - R - 0.008);
   g.add(pg);
-  const style = (['ceramic', 'terracotta', 'black', 'concrete'] as const)[Math.floor(r() * 4)];
+  const style = modern ? (['ceramic', 'black'] as const)[Math.floor(r() * 2)] : (['ceramic', 'terracotta', 'black', 'concrete'] as const)[Math.floor(r() * 4)];
   const soil = pot(pg, R, Math.min(0.09, maxH * 0.35), style);
   if (trailing) pothos(pg, R, soil, 0.35 + r() * 0.25);
   else zz(pg, Math.min(maxH - 0.02, 0.3), soil);
@@ -277,21 +367,24 @@ export interface CellOpts {
   trail?: boolean;
   /** Proporción de entrepaños con objetos en vez de libros (0–1). */
   decor?: number;
+  /** Decoración moderna: libros y objetos con esta paleta (blancos, negros y tonos de la escena). */
+  palette?: string[];
 }
 
 /** Fila de libros de pie entre x0 y x1; devuelve hasta dónde llegó. */
 function bookRun(B: Books, x0: number, x1: number, y: number, o: CellOpts, r: () => number, lean = true): number {
   let x = x0;
-  const series = r() < 0.35 ? SERIES[Math.floor(r() * SERIES.length)] : null;
+  // Moderno: casi siempre una colección (todo blanco, todo negro o un tono), con un contraste.
+  const series = o.palette ? [o.palette[Math.floor(r() * o.palette.length)]] : r() < 0.35 ? SERIES[Math.floor(r() * SERIES.length)] : null;
   const zSpine = o.zFront - 0.012 - r() * 0.02;
   const baseH = Math.min(o.h - 0.025, 0.2 + r() * 0.1);
-  const v0 = Math.floor(r() * VARIANTS);
+  const l0 = look(o, r, series?.[0]);
   while (x < x1 - 0.06) {
     const w = 0.014 + r() * 0.03;
     const h = Math.min(o.h - 0.02, baseH * (series ? 0.97 + r() * 0.04 : 0.78 + r() * 0.3));
     const d = Math.min(o.d - 0.02, h * (0.62 + r() * 0.15));
-    const color = series ? series[Math.floor(r() * series.length)] : COVERS[Math.floor(r() * COVERS.length)];
-    const v = series ? v0 : Math.floor(r() * VARIANTS);
+    const odd = o.palette && r() < 0.15;
+    const { color, v } = odd ? look(o, r) : series ? (o.palette ? l0 : { color: series[Math.floor(r() * series.length)], v: l0.v }) : look(o, r);
     B.stand(x + w / 2, y, zSpine - (series ? 0 : r() * 0.008), w, h, d, color, v);
     x += w + 0.0015;
     if (!series && r() < 0.05) break;
@@ -302,7 +395,8 @@ function bookRun(B: Books, x0: number, x1: number, y: number, o: CellOpts, r: ()
     const h = Math.min(o.h - 0.03, baseH);
     // Gira hacia la hilera: la punta toca el último libro y la base queda separada.
     const a = 0.32;
-    B.stand(x + Math.sin(a) * h + w / 2, y, zSpine, w, h, Math.min(o.d - 0.02, h * 0.7), COVERS[Math.floor(r() * COVERS.length)], Math.floor(r() * VARIANTS), a);
+    const lk = look(o, r);
+    B.stand(x + Math.sin(a) * h + w / 2, y, zSpine, w, h, Math.min(o.d - 0.02, h * 0.7), lk.color, lk.v, a);
     x += Math.sin(a) * h + w;
   }
   return x;
@@ -315,7 +409,8 @@ function bookStack(B: Books, cx: number, y: number, o: CellOpts, r: () => number
   for (let i = 0; i < n; i++) {
     const L = 0.17 + r() * 0.08 - i * 0.012;
     const t = 0.014 + r() * 0.022;
-    B.flat(cx + (r() - 0.5) * 0.012, yy, o.zFront - 0.015 - r() * 0.01, L, t, Math.min(o.d - 0.02, L * 0.72), COVERS[Math.floor(r() * COVERS.length)], Math.floor(r() * VARIANTS));
+    const lk = look(o, r);
+    B.flat(cx + (r() - 0.5) * 0.012, yy, o.zFront - 0.015 - r() * 0.01, L, t, Math.min(o.d - 0.02, L * 0.72), lk.color, lk.v);
     yy += t;
   }
   return yy - y;
@@ -325,10 +420,18 @@ function bookStack(B: Books, cx: number, y: number, o: CellOpts, r: () => number
 function ornament(g: THREE.Object3D, x: number, y: number, o: CellOpts, r: () => number) {
   const z = o.zFront - Math.min(o.d, 0.2) / 2;
   const k = r();
+  if (o.palette) {
+    // Moderno: cerámica, piezas escultóricas en blanco y negro y fotos en blanco y negro.
+    if (k < 0.4) vase(g, x, y, z, o.h - 0.03, r, o.palette);
+    else if (k < 0.72) sculpture(g, x, y, z, o.h, r);
+    else if (k < 0.88) frame(g, x, y, z - 0.03, 0.13, Math.min(o.h - 0.04, 0.18), r, true);
+    else stones(g, x, y, z + 0.02, 0, r);
+    return;
+  }
   if (k < 0.45) vase(g, x, y, z, o.h - 0.03, r);
-  else if (k < 0.65) stones(g, x, y, z + 0.02, r);
+  else if (k < 0.65) stones(g, x, y, z + 0.02, 0, r);
   else if (k < 0.85) frame(g, x, y, z - 0.03, 0.13, Math.min(o.h - 0.04, 0.18), r);
-  else candle(g, x, y, z + 0.02, r);
+  else candle(g, x, y, z + 0.02, 0, r);
 }
 
 /**
@@ -341,9 +444,11 @@ export function fillCell(g: THREE.Object3D, B: Books, x0: number, x1: number, y:
   const k = r();
   const dec = o.decor ?? 0.35;
   if (o.baskets && k < 0.22) { basket(g, (x0 + x1) / 2, y, o.zFront - o.d / 2, W - 0.012, Math.min(o.h - 0.01, 0.33), o.d - 0.02, r); return; }
+  const modern = !!o.palette;
   if (k < 1 - dec) {
     // Libros: la hilera ocupa casi todo, a veces con sujetalibros y un objeto al final.
-    const end = r() < 0.55 ? x1 - Math.min(0.14, W * 0.35) : x1;
+    // En moderno, la hilera es corta y deja aire para una pieza.
+    const end = modern ? x0 + W * (0.38 + r() * 0.25) : r() < 0.55 ? x1 - Math.min(0.14, W * 0.35) : x1;
     const x = bookRun(B, x0 + 0.006, end, y, o, r, end === x1);
     if (end < x1) {
       if (r() < 0.5) bookend(g, x + 0.003, y, o.zFront - 0.07, Math.min(0.16, o.h * 0.6), 1);
@@ -352,35 +457,36 @@ export function fillCell(g: THREE.Object3D, B: Books, x0: number, x1: number, y:
     return;
   }
   const k2 = r();
-  if (k2 < 0.35 && W > 0.3) {
+  if (k2 < (modern ? 0.5 : 0.35) && W > 0.3) {
     // Pila acostada con objeto encima y libros de pie al lado.
     const cx = x0 + 0.13;
     const sh = bookStack(B, cx, y, o, r);
-    if (o.h - sh > 0.08) (r() < 0.5 ? stones : candle)(g, cx, y + sh, o.zFront - 0.08, r);
-    bookRun(B, x0 + 0.27, x1 - 0.01, y, o, r);
-  } else if (k2 < 0.65) {
+    if (o.h - sh > 0.08) (modern ? (r() < 0.6 ? sculpture : stones) : r() < 0.5 ? stones : candle)(g, cx, y + sh, o.zFront - 0.08, o.h - sh, r);
+    if (modern) ornament(g, x0 + W * 0.7, y, o, r);
+    else bookRun(B, x0 + 0.27, x1 - 0.01, y, o, r);
+  } else if (k2 < (modern ? 0.68 : 0.65)) {
     // Planta.
-    shelfPlant(g, x0 + W * (0.3 + r() * 0.4), y, o.zFront, o.h, !!o.trail && r() < 0.7, r);
+    shelfPlant(g, x0 + W * (0.3 + r() * 0.4), y, o.zFront, o.h, !!o.trail && r() < 0.7, r, modern);
     if (W > 0.32) ornament(g, x0 + 0.08, y, o, r);
   } else {
     // Bodegón: cerámicas y un marco.
-    const n = W > 0.4 ? 3 : 2;
+    const n = W > 0.4 && !modern ? 3 : 2;
     for (let i = 0; i < n; i++) ornament(g, x0 + (W * (i + 0.5)) / n + (r() - 0.5) * 0.03, y, o, r);
   }
 }
 
 /** Repisa de pared: libros con sujetalibros, pila con piedras, cerámica y pothos que cae por el borde. */
-export function wallShelfDecor(g: THREE.Object3D, pw: number, y: number, dp: number, h: number, seed: number) {
+export function wallShelfDecor(g: THREE.Object3D, pw: number, y: number, dp: number, h: number, seed: number, palette?: string[]) {
   const r = rng(seed);
   const B = new Books();
-  const o: CellOpts = { h, d: dp, zFront: dp - 0.005 };
+  const o: CellOpts = { h, d: dp, zFront: dp - 0.005, palette };
   const x0 = -pw / 2 + 0.02;
   const xb = bookRun(B, x0, x0 + pw * 0.36, y, o, r, false);
   bookend(g, xb + 0.003, y, o.zFront - 0.07, Math.min(0.15, h * 0.7), 1);
   const cx = xb + 0.13;
   const sh = bookStack(B, cx, y, o, r);
-  stones(g, cx, y + sh, o.zFront - 0.08, r);
-  vase(g, cx + 0.17, y, o.zFront - 0.09, h, r);
+  (palette ? sculpture : stones)(g, cx, y + sh, o.zFront - 0.08, h - sh, r);
+  vase(g, cx + 0.17, y, o.zFront - 0.09, h, r, palette);
   B.flush(g);
-  shelfPlant(g, pw / 2 - 0.08, y, o.zFront, h + 0.15, true, r);
+  shelfPlant(g, pw / 2 - 0.08, y, o.zFront, h + 0.15, true, r, !!palette);
 }

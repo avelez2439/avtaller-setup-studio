@@ -3,7 +3,7 @@ import { itemProduct } from '../data/catalog';
 import type { Placed, Product, StyleDef } from '../core/types';
 import { officeChair } from './chairs';
 import { deskLamp, lathe, pcFan } from './gear';
-import { Books, fillCell } from './decor';
+import { Books, fillCell, modernPalette } from './decor';
 import { fiddleFig, monstera, pot } from './flora';
 import { box, cyl, extrude, glow, pbr, plain, profile4080, rbox, roundRect, sphere, tube } from './materials';
 
@@ -264,7 +264,68 @@ function chair(d: Product, g: THREE.Group, c: ModelCtx) {
 }
 
 /* ------------------------------ Almacenamiento ------------------------------ */
+/** ALEX: cajonera blanca de 5 cajones con agarradera calada en el borde superior de cada frente. */
+function alex(d: Product, g: THREE.Group) {
+  const [W, Dp, H] = d.dims as number[];
+  const white = plain('#f1efea', { rough: 0.45 });
+  const t = 0.016;
+  rbox(W, t, Dp, 0.002, white, 0, H - t / 2, 0, g);
+  rbox(t, H - t, Dp, 0.002, white, -W / 2 + t / 2, (H - t) / 2, 0, g);
+  rbox(t, H - t, Dp, 0.002, white, W / 2 - t / 2, (H - t) / 2, 0, g);
+  rbox(W - 2 * t, H - t, 0.006, 0.001, white, 0, (H - t) / 2, -Dp / 2 + 0.003, g);
+  // Zócalo retrasado y cinco frentes con junta de 3 mm.
+  box(W - 2 * t, 0.03, 0.012, plain('#e6e3dc', { rough: 0.6 }), 0, 0.015, Dp / 2 - 0.03, g);
+  const n = 5;
+  const y0 = 0.032;
+  const fh = (H - t - y0 - 0.003) / n;
+  const shadow = plain('#3a3936', { rough: 0.9 });
+  for (let k = 0; k < n; k++) {
+    const y = y0 + fh * (k + 0.5);
+    rbox(W - 0.004, fh - 0.003, 0.016, 0.0015, white, 0, y, Dp / 2 - 0.008 + 0.008, g);
+    // Agarradera: ranura oscura bajo el canto superior del frente.
+    rbox(W * 0.42, 0.012, 0.004, 0.003, shadow, 0, y + fh / 2 - 0.016, Dp / 2 + 0.0145, g);
+  }
+}
+
+/** FJÄLLBO: estructura de tubo de acero negro, cuatro entrepaños de madera maciza y cruces atrás. */
+function fjallbo(d: Product, g: THREE.Group, c: ModelCtx) {
+  const [W, Dp, H] = d.dims as number[];
+  const steel = M.powder('#161615');
+  const wood = pbr('wood', '#3b2c22', { rep: [W / 1.2, 0.4], rough: 1, normal: 0.6, clearcoat: 0.1 });
+  const p = 0.02;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(p, H, p, steel, sx * (W / 2 - p / 2), H / 2, sz * (Dp / 2 - p / 2), g);
+  const levels = [0.08, 0.08 + (H - 0.12) / 3, 0.08 + (2 * (H - 0.12)) / 3, H - 0.012];
+  const B = new Books();
+  const palette = modernPalette(c.st);
+  levels.forEach((y, i) => {
+    // Bastidor perimetral de ángulo y tablero de 18 mm.
+    for (const sz of [-1, 1]) box(W, 0.02, 0.012, steel, 0, y - 0.019, sz * (Dp / 2 - 0.006), g);
+    for (const sx of [-1, 1]) box(0.012, 0.02, Dp, steel, sx * (W / 2 - 0.006), y - 0.019, 0, g);
+    rbox(W - 0.03, 0.018, Dp - 0.02, 0.002, wood, 0, y - 0.0, 0, g);
+    if (i < levels.length - 1) {
+      const h = levels[i + 1] - y - 0.04;
+      fillCell(g, B, -W / 2 + 0.03, W / 2 - 0.03, y + 0.009, { h, d: Dp - 0.04, zFront: Dp / 2 - 0.015, trail: i > 0, decor: 0.45, palette }, 9100 + i * 17);
+    }
+  });
+  // Cruces de acero atrás, entre cada nivel.
+  for (let i = 0; i < levels.length - 1; i++) {
+    const y0 = levels[i];
+    const y1 = levels[i + 1] - 0.03;
+    const len = Math.hypot(W - 0.04, y1 - y0);
+    const ang = Math.atan2(y1 - y0, W - 0.04);
+    for (const sgn of [-1, 1]) {
+      const bar = box(len, 0.008, 0.003, steel, 0, (y0 + y1) / 2, -Dp / 2 + 0.004, g);
+      bar.rotation.z = sgn * ang;
+    }
+  }
+  // Decoración arriba: un par de piezas sobre el último tablero.
+  fillCell(g, B, -W / 2 + 0.05, W / 2 - 0.05, H - 0.003, { h: 0.3, d: Dp - 0.04, zFront: Dp / 2 - 0.015, decor: 1, palette }, 9177);
+  B.flush(g);
+}
+
 function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
+  if (d.style === 'alex') { alex(d, g); return; }
+  if (d.style === 'fjallbo') { fjallbo(d, g, c); return; }
   const [W, Dp, H] = d.dims as number[];
   const lib = d.style === 'lib';
   const m = lib ? M.walnut(H, c.tone) : plain(c.st.key === 'motor' ? '#232322' : '#f2efe8', { rough: 0.6 });
@@ -282,11 +343,13 @@ function shelf(d: Product, g: THREE.Group, c: ModelCtx) {
   for (let r = 1; r < rows; r++) rbox(W - 2 * outer, inner, Dp - 0.01, 0.001, m, 0, outer + r * (cellH + inner) - inner / 2, 0, g);
   for (let cc = 1; cc < cols; cc++) rbox(inner, H - 2 * outer, Dp - 0.01, 0.001, m, -W / 2 + outer + cc * (cellW + inner) - inner / 2, H / 2, 0, g);
   // Entrepaños con libros, objetos y plantas (composición fija por mueble).
+  // Decoración moderna: libros y objetos en blanco, negro y los tonos del estilo de la escena.
+  const palette = modernPalette(c.st);
   const B = new Books();
   for (let r = 0; r < rows; r++) for (let cc = 0; cc < cols; cc++) {
     const x0 = -W / 2 + outer + cc * (cellW + inner);
     const y0 = outer + r * (cellH + inner);
-    fillCell(g, B, x0 + 0.004, x0 + cellW - 0.004, y0, { h: cellH, d: Dp - (lib ? 0.03 : 0.02), zFront: Dp / 2 - 0.008, baskets: !lib, trail: r > 0, decor: lib ? 0.35 : 0.45 }, (lib ? 7000 : 3000) + r * 31 + cc * 7);
+    fillCell(g, B, x0 + 0.004, x0 + cellW - 0.004, y0, { h: cellH, d: Dp - (lib ? 0.03 : 0.02), zFront: Dp / 2 - 0.008, baskets: !lib, trail: r > 0, decor: lib ? 0.45 : 0.45, palette }, (lib ? 7000 : 3000) + r * 31 + cc * 7);
     if (lib) box(cellW - 0.02, 0.004, 0.01, glow('#ffd8a8', 1.6), x0 + cellW / 2, y0 + cellH - 0.003, Dp / 2 - 0.03, g);
   }
   B.flush(g);

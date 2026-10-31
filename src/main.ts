@@ -298,6 +298,18 @@ const actions: UiActions = {
     refresh();
   },
   resetScreens() { resetChain(s); refresh(); },
+  setCover(uid, k) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    if (k) { if (it.cover !== k) delete it.tone2; it.cover = k; it.coverOpen ??= 0; } else { delete it.cover; delete it.coverOpen; delete it.tone2; }
+    refresh();
+  },
+  setCoverOpen(uid, f, live) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    it.coverOpen = Math.max(0, Math.min(1, f));
+    if (live) refreshKeepCard(); else refresh();
+  },
   setLight(uid, patch, live) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;

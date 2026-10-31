@@ -1,8 +1,9 @@
 import { product } from '../data/catalog';
 import { finishesOf, wallFinish } from '../data/styles';
+import { COVERS } from '../data/covers';
 import { WALLS, wallFrame } from './geometry';
 import type { AccentKind, AppState } from './types';
-import { panelBox } from './walls';
+import { coverBox, panelBox } from './walls';
 
 /** Bandas de octava (Hz). */
 export const BANDS = [125, 250, 500, 1000, 2000, 4000];
@@ -63,6 +64,9 @@ export function reverbBands(s: AppState): number[] {
     if (d.kind === 'cockpit') A = add(A, UNIT_SABINS.bucket);
     if (d.kind === 'panel' && d.bands) A = add(A, d.bands.map((b, i) => b - ALPHA.plaster[i]), panelBox(s, it).area);
     if (d.kind === 'rug') A = add(A, ALPHA.rug.map((b, i) => b - floorA[i]), d.area ?? 0);
+    // Cortinas: absorben sobre su área; recogidas a los lados cubren menos.
+    const cb = coverBox(s, it);
+    if (cb && it.cover) A = add(A, COVERS[it.cover].alpha.map((b, i) => b - ALPHA.plaster[i]), cb.area * (1 - Math.min(1, it.coverOpen ?? 0) * 0.6));
     if (d.kind === 'shelf' && d.dims) A = add(A, BOOKS, d.dims[0] * d.dims[2] * (d.style === 'lib' ? 0.8 : 0.35));
   }
 

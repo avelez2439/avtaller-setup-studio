@@ -3,6 +3,7 @@ import type { AccentKind, AppState, StyleDef } from '../core/types';
 import { finishesOf, wallFinish } from '../data/styles';
 import { box, glow, pbr, plain, repFor, type TexKind } from './materials';
 import { CEILINGS } from '../data/styles';
+import { product } from '../data/catalog';
 import { PHOT } from './fixtures';
 import { slatMesh } from './slats';
 import { openingsOn, wallPieces, ZOCALO_H, zocaloRuns, type WallRect } from '../core/walls';
@@ -61,6 +62,15 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   const capM = plain(st.key === 'motor' ? '#111110' : '#d8d3c8', { rough: 0.9 });
   const cutM = plain(capC, { rough: 0.85 });
   const walls: Record<WallSide, THREE.Group> = {} as Record<WallSide, THREE.Group>;
+  /** Hay vidrios por donde entra el sol: los muros y el techo proyectan sombra (invisibles para la cámara). */
+  const daylight = s.items.some((i) => { const d = product(i.id); return d.kind === 'opening' && (d.style !== 'door' || i.id === 'op-puerta-v'); });
+  const shadowM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  if (daylight) {
+    const roof = box(R.w + 0.4, 0.05, R.l + 0.4, shadowM, 0, R.h + 0.03, 0, g);
+    roof.castShadow = true;
+    roof.receiveShadow = false;
+    roof.name = 'shadowproxy';
+  }
   const wall = (side: WallSide, u0: number, u1: number, m: THREE.Material) => {
     const fr = wallFrame(R, side);
     const wg = new THREE.Group();
@@ -80,12 +90,16 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
       const uv = geo.attributes.uv;
       for (let i = 0; i < pos.count; i++) uv.setXY(i, (fr.sign * pos.getX(i) - u0) / (u1 - u0), pos.getY(i) / R.h);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = false;
-      mesh.receiveShadow = mat !== gm;
+      mesh.castShadow = mat === shadowM;
+      mesh.receiveShadow = mat !== gm && mat !== shadowM;
       parent.add(mesh);
     };
     const holes = openingsOn(s, side);
-    for (const r of wallPieces(u0, u1, R.h, holes)) { piece(r, m, full); piece(r, gm, ghost); }
+    // Con ventanas, una copia invisible del muro (con sus vanos) proyecta sombra aunque el muro
+    // esté cortado para la cámara: el sol solo entra por los vidrios.
+    let proxy: THREE.Group | null = null;
+    if (daylight) { proxy = new THREE.Group(); proxy.name = 'shadowproxy'; proxy.position.copy(full.position); proxy.rotation.copy(full.rotation); g.add(proxy); }
+    for (const r of wallPieces(u0, u1, R.h, holes)) { piece(r, m, full); piece(r, gm, ghost); if (proxy) piece(r, shadowM, proxy); }
     piece({ a0: u0, a1: u1, y0: R.h, y1: R.h + 0.01 }, capM, full);
     for (const r of wallPieces(u0, u1, WALL_CUT, holes)) {
       piece(r, m, cut);

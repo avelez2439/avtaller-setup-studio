@@ -9,7 +9,8 @@ import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { slatMesh } from './slats';
 import { pot, pothos } from './flora';
-import { BOISERIE_H, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
+import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
+import { COVERS } from '../data/covers';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
@@ -197,8 +198,68 @@ function frameRect(pw: number, ph: number, x: number, y0: number, z: number, a: 
  * z = −espesor a 0). Revestimiento del vano, carpintería, vidrio, alféizar, arco de giro de la
  * puerta, exterior detrás del vidrio y la luz natural que entra.
  */
+/**
+ * Cortina o persiana de un vano. Cortinas: riel de onda perfecta al techo y dos paños con pliegues
+ * que se recogen a los lados al abrir. Enrollable: cajón y tela que sube. Veneciana: lamas de
+ * madera inclinadas que se recogen arriba.
+ */
+function buildCover(s: AppState, it: Placed, g: THREE.Object3D, pw: number, ph: number, y0: number) {
+  if (!it.cover) return;
+  const c = COVERS[it.cover];
+  const open = Math.max(0, Math.min(1, it.coverOpen ?? 0));
+  const color = it.tone2 ?? c.color;
+  if (c.ceiling) {
+    const cb = coverBox(s, it);
+    if (!cb) return;
+    const W = cb.w, top = s.room.h - 0.03, H = top - 0.012;
+    rbox(W + 0.1, 0.022, 0.035, 0.004, plain('#d9d6cf', { rough: 0.4, metal: 0.5 }), 0, s.room.h - 0.011, 0.11, g);
+    const fab = pbr('fabric', color, { rep: [W * 2, H * 2], rough: 1, normal: 0.6, sheen: 0.7, side: THREE.DoubleSide, opacity: it.cover === 'lino' ? 0.9 : 1 });
+    for (const sx of [-1, 1]) {
+      const closedW = W / 2;
+      const w = closedW * (0.18 + 0.82 * (1 - open));
+      const waves = Math.max(3, Math.round(closedW / 0.1));
+      const geo = new THREE.PlaneGeometry(w, H, waves * 8, 1);
+      const p = geo.attributes.position;
+      // Onda perfecta: pliegues regulares, más hondos cuanto más recogida está la cortina.
+      const amp = 0.025 + 0.045 * (1 - w / closedW);
+      for (let i = 0; i < p.count; i++) p.setZ(i, amp * Math.sin((2 * Math.PI * waves * (p.getX(i) + w / 2)) / w));
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, fab);
+      m.position.set(sx * (W / 2 - w / 2), 0.012 + H / 2, 0.11);
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    }
+    return;
+  }
+  if (it.cover === 'enrollable') {
+    const hh = ph * (1 - open);
+    rbox(pw + 0.02, 0.07, 0.07, 0.01, plain('#e6e3dc', { rough: 0.5 }), 0, y0 + ph - 0.035, -0.04, g);
+    if (hh > 0.02) {
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.01, hh), pbr('fabric', color, { rep: [pw * 6, hh * 6], rough: 1, normal: 0.4, side: THREE.DoubleSide, opacity: 0.88 }));
+      sheet.position.set(0, y0 + ph - 0.07 - hh / 2, -0.04);
+      sheet.castShadow = true;
+      g.add(sheet);
+      box(pw - 0.01, 0.02, 0.015, plain('#c9c6bf', { rough: 0.4, metal: 0.4 }), 0, y0 + ph - 0.07 - hh, -0.04, g);
+    }
+    return;
+  }
+  // Veneciana: lamas de 50 mm cada 45 mm, inclinadas; abiertas se recogen arriba.
+  const pitch = 0.045;
+  const n = Math.max(1, Math.floor((ph * (1 - open)) / pitch));
+  const stack = Math.ceil(ph / pitch) * 0.004 * open;
+  rbox(pw, 0.04, 0.06, 0.006, M.walnut(0.6, color), 0, y0 + ph - 0.02, -0.04, g);
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(pw - 0.01, 0.003, 0.05), M.walnut(0.6, color), n);
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.6);
+  for (let i = 0; i < n; i++) { m4.compose(new THREE.Vector3(0, y0 + ph - 0.05 - stack - i * pitch, -0.04), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(i, m4); }
+  inst.castShadow = inst.receiveShadow = true;
+  g.add(inst);
+  for (const sx of [-0.33, 0.33]) box(0.012, n * pitch + stack, 0.002, plain('#3a3530', { rough: 0.9 }), sx * pw, y0 + ph - 0.05 - (n * pitch + stack) / 2, -0.015, g);
+}
+
 function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st: StyleDef) {
   const { pw, ph, y0 } = wallBox(s, it);
+  buildCover(s, it, g, pw, ph, y0);
   const T = WALL_T;
   const st2 = d.style;
   const glassy = st2 !== 'door' || d.id === 'op-puerta-v';
@@ -217,7 +278,7 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
     ext.name = 'exterior';
     g.add(ext);
     // Luz natural hacia el cuarto (la luz de área emite hacia su −z local).
-    const lm = pw * ph * DAY_LM_M2;
+    const lm = pw * ph * DAY_LM_M2 * (coverBox(s, it)?.light ?? 1);
     const l = new THREE.RectAreaLight(0xeaf2ff, (lm / (Math.PI * pw * ph)) * PHOT, pw, ph);
     l.position.set(0, cy, -0.02);
     l.rotation.y = Math.PI;

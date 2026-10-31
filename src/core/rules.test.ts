@@ -7,7 +7,7 @@ import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem 
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { BEZEL, computeRig, ERGO } from './rig';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './screens';
-import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
+import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, coverBox, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
 import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
@@ -960,5 +960,45 @@ describe('color de la luz', () => {
     expect(isRgb(product('lamp-type75'))).toBe(false);
     expect(isLight(product('lamp-type75'))).toBe(true);
     expect(isLight(product('kb-mode'))).toBe(false);
+  });
+});
+
+describe('cortinas y persianas', () => {
+  it('la cortina va del techo al piso, más ancha que la ventana, y suma su precio por m²', () => {
+    const s = newState();
+    const v = addItem(s, 'op-ventana');
+    const p0 = itemPrice(s, v);
+    v.cover = 'lino';
+    const cb = coverBox(s, v)!;
+    expect(cb.w).toBeCloseTo(wallBox(s, v).pw + 0.3, 9);
+    expect(cb.h).toBeCloseTo(s.room.h - 0.02, 9);
+    expect(itemPrice(s, v)).toBeCloseTo(p0 + cb.area * 45, 6);
+  });
+  it('cerrada deja pasar menos luz natural; abierta, toda', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const v = addItem(s, 'op-pventana');
+    const day0 = workLux(s, computeRig(s)).daylight;
+    v.cover = 'blackout'; v.coverOpen = 0;
+    expect(workLux(s, computeRig(s)).daylight).toBeLessThan(day0 * 0.05);
+    v.coverOpen = 1;
+    expect(workLux(s, computeRig(s)).daylight).toBeCloseTo(day0, 6);
+  });
+  it('una cortina pesada baja la reverberación', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    const v = addItem(s, 'op-pventana');
+    const rt0 = reverb(s);
+    v.cover = 'lino'; v.coverOpen = 0;
+    expect(reverb(s)).toBeLessThan(rt0);
+  });
+  it('la cortina cerrada controla el contraluz de una ventana detrás de la pantalla', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const v = addItem(s, 'op-ventana');
+    v.wall = 'back'; v.w = 0;
+    expect(rule(s, 'win-glare')?.status).toBe('warn');
+    v.cover = 'enrollable'; v.coverOpen = 0;
+    expect(rule(s, 'win-glare')?.status).toBe('ok');
   });
 });

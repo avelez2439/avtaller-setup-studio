@@ -143,6 +143,9 @@ export interface Placed {
   chain?: { x: number; z: number; yaw: number; hinges: number[] };
   /** Luz elegida: temperatura de blanco (K), color (#rrggbb, en luminarias de color) y brillo (0–1). */
   light?: { k?: number; rgb?: string; dim?: number };
+  /** Ventana: cortina o persiana y cuánto está abierta (0 cerrada, 1 abierta). */
+  cover?: CoverKind;
+  coverOpen?: number;
   /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
   flip?: boolean;
   /** Mueble a medida: largo y fondo elegidos (m). */
@@ -153,6 +156,9 @@ export interface Placed {
   tone?: string;
   tone2?: string;
 }
+
+/** Cortinas y persianas de una ventana. */
+export type CoverKind = 'lino' | 'blackout' | 'enrollable' | 'veneciana';
 
 /** Acabados del techo. */
 export type CeilingKind = 'liso' | 'madera' | 'concreto' | 'buna';

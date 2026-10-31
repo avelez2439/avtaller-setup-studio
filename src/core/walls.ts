@@ -1,6 +1,7 @@
 import { product } from '../data/catalog';
 import type { AppState, Placed, Product, Wall } from './types';
 import { wallFrame } from './geometry';
+import { COVERS } from '../data/covers';
 
 /** Medidas mínimas de un panel recortado (m). */
 export const PANEL_MIN = { w: 0.2, h: 0.2 };
@@ -140,6 +141,8 @@ export const customPrice = (price: number, area0: number, area: number) => price
 export function itemPrice(s: Pick<AppState, 'room'>, it: Placed): number {
   const d = product(it.id);
   if (d.custom && it.size && d.dims) return customPrice(d.price, d.dims[0] * d.dims[1], it.size[0] * it.size[1]);
+  // Ventana con cortina o persiana: se suma la confección por m².
+  if (it.cover && isOpening(d)) { const cb = coverBox(s as Pick<AppState, 'room' | 'items'>, it); return d.price + (cb ? cb.area * COVERS[it.cover].priceM2 : 0); }
   if (!isPanel(d) || !d.area) return d.price;
   const a = panelBox(s, it).area;
   if (d.brand === 'AV Taller') return (d.price * a) / d.area;
@@ -217,4 +220,18 @@ export function wallPieces(a0: number, a1: number, H: number, holes: WallRect[])
   }
   if (a1 > x + 1e-6) out.push({ a0: x, a1, y0: 0, y1: H });
   return out;
+}
+
+/**
+ * Cortina o persiana de un vano: medidas que cubre (las cortinas van del techo al piso y 15 cm
+ * más anchas a cada lado; las persianas, dentro del vano) y fracción de luz que deja pasar.
+ */
+export function coverBox(s: Pick<AppState, 'room' | 'items'>, it: Placed): { w: number; h: number; area: number; light: number } | null {
+  if (!it.cover) return null;
+  const c = COVERS[it.cover];
+  const b = wallBox(s, it);
+  const w = c.ceiling ? b.pw + 0.3 : b.pw;
+  const h = c.ceiling ? s.room.h - 0.02 : b.ph;
+  const open = Math.max(0, Math.min(1, it.coverOpen ?? 0));
+  return { w, h, area: w * h, light: open + (1 - open) * c.trans };
 }

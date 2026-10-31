@@ -19,6 +19,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Interfaz con el espacio primero: 3D a pantalla completa, riel y paneles flotantes, perfil en menú, ficha compacta y catálogo con botón + | Hecho |
 | 31 oct | Giro en todos los objetos (parlantes uno por uno, luces de techo) y brazos de monitor que pasan por detrás del arco; pantallas sin brazo sobre su base | Hecho |
 | 31 oct | Cuatro muros con corte según la cámara: ocultos, corte a 30 cm o transparentes, a elección del usuario | Hecho |
+| 31 oct | Cortinas y persianas; color de la luz (Kelvin, brillo, rueda de color); sol que entra por la ventana con sombra real; listones de roble con veta real y WPC | Hecho |
 | 31 oct | Catálogo por niveles con miniaturas 3D de cada producto, ficha con imagen grande y ocultar lo que no sirve; paneles flotantes que se mueven y cambian de tamaño | Hecho |
 | 31 oct | Acabados por superficie tocando el piso, un muro o el techo (miniaturas con la textura real); caliza, laja y concreto a la vista a escala real | Hecho |
 | 31 oct | Objetos en los cuatro muros; puertas, ventanas y puertas-ventana; techo con cuatro acabados; pantallas con imán y bisagras | Hecho |

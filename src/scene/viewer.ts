@@ -58,7 +58,7 @@ interface HDrag {
 /** Escena 3D: render fotométrico con oclusión ambiental, selección, arrastre con imán y cotas. */
 /** El rayo también toca lo oculto: solo cuenta lo que está a la vista y es sólido (no los muros transparentes). */
 function shown(o: THREE.Object3D | null): boolean {
-  for (; o; o = o.parent) if (!o.visible || o.name === 'ghost') return false;
+  for (; o; o = o.parent) if (!o.visible || o.name === 'ghost' || o.name === 'shadowproxy') return false;
   return true;
 }
 
@@ -451,18 +451,31 @@ export class Viewer {
     // El sol entra por la primera ventana o puerta-ventana; sin vanos, por una ventana imaginaria a la derecha.
     const win = s.items.find((i) => { const d = product(i.id); return isOpening(d) && (d.style !== 'door' || i.id === 'op-puerta-v'); });
     if (win) {
+      // El rayo pasa por el centro del vidrio, 38° sobre el horizonte y algo en diagonal.
       const fr = wallFrame(R, win.wall ?? 'back');
+      const b = wallBox(s, win);
       const c = onWall(fr, win.w ?? 0, 0);
-      this.sun.position.set(c.x - fr.n.x * 3 + fr.u.x * 0.8, R.h + 1.6, c.z - fr.n.z * 3 + fr.u.z * 0.8);
-      this.sun.target.position.set(c.x + fr.n.x * 1.6, 0, c.z + fr.n.z * 1.6);
+      const cy = b.y0 + b.ph * 0.6;
+      const e = THREE.MathUtils.degToRad(38);
+      const dir = new THREE.Vector3(fr.n.x + fr.u.x * 0.35, 0, fr.n.z + fr.u.z * 0.35).normalize().multiplyScalar(Math.cos(e)).setY(-Math.sin(e));
+      this.sun.position.set(c.x, cy, c.z).addScaledVector(dir, -6);
+      this.sun.target.position.set(c.x, cy, c.z).addScaledVector(dir, 2);
+      // Sol directo por el vidrio (los muros ya lo tapan alrededor): más intenso, como una mancha de sol.
+      this.sun.intensity = 750 * PHOT;
     } else {
       this.sun.position.set(R.w / 2 + 2.5, R.h + 1.6, R.l * 0.3);
       this.sun.target.position.set(-0.4, 0, -0.3);
+      this.sun.intensity = 300 * PHOT;
     }
     // Ambientes oscuros: menos luz de relleno para que manden las luces cálidas.
     const moody = st.key === 'moody';
-    this.hemi.intensity = moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8;
+    // Con ventanas, menos relleno: el contraste de la luz que entra se lee mejor.
+    this.hemi.intensity = (moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8) * (win ? 0.8 : 1);
     this.scene.environmentIntensity = moody ? 0.32 : 0.55;
+    // La sombra cubre justo el cuarto: más resolución donde importa.
+    const ext = Math.hypot(R.w, R.l) / 2 + 0.6;
+    Object.assign(this.sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.5, far: 20 });
+    this.sun.shadow.camera.updateProjectionMatrix();
     const sizeShadow = s.quality === 'alta' ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== sizeShadow) { this.sun.shadow.mapSize.set(sizeShadow, sizeShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
 

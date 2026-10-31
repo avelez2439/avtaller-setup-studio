@@ -5,7 +5,7 @@ import type { Rig } from './rig';
 import type { AppState } from './types';
 import { K } from './rules';
 import { lumenFactor } from './color';
-import { wallBox } from './walls';
+import { coverBox, wallBox } from './walls';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
 export function reflectance(styleKey: string): number {
@@ -99,9 +99,11 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       task = Math.max(task, (d.lux ?? 0) * lumenFactor(it));
     } else if (d.kind === 'opening' && (d.style !== 'door' || it.id === 'op-puerta-v')) {
       // Luz natural por el vidrio: aporta al ambiente por interreflexión.
+      // La cortina o persiana deja pasar una parte según cuánto esté abierta.
       const b = wallBox(s, it);
-      flux += b.pw * b.ph * K.dayLmM2;
-      daylight += b.pw * b.ph * K.dayLmM2;
+      const pass = coverBox(s, it)?.light ?? 1;
+      flux += b.pw * b.ph * K.dayLmM2 * pass;
+      daylight += b.pw * b.ph * K.dayLmM2 * pass;
     } else if (d.kind === 'walldecor') {
       // Lámparas de pared decorativas (dona VARMBLIXT): solo luz ambiente.
       flux += lm;

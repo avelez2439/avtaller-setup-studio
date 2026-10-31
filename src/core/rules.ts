@@ -6,7 +6,8 @@ import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig'
 import { midRt, reverbBands } from './acoustics';
 import { workLux } from './lighting';
 import { n0, n1 } from './format';
-import { itemPrice, panelBox, wallBox } from './walls';
+import { coverBox, itemPrice, panelBox, wallBox } from './walls';
+import { COVERS } from '../data/covers';
 import type { AppState, Metrics, Product, Rule, Status } from './types';
 
 /**
@@ -156,7 +157,10 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
       const wx = c.x - eyeW.x, wz = c.z - eyeW.z;
       const ang = deg(Math.acos(Math.max(-1, Math.min(1, (wx * vx + wz * vz) / (Math.hypot(wx, wz) * Math.hypot(vx, vz) || 1)))));
       const name = o.d.name.split(' ')[0];
-      if (ang < K.winGlareDeg) add('win-glare', 'Iluminación', 'warn', 'Ventana detrás de la pantalla', `${Math.round(ang)}°`, `${name}: mirar la pantalla contra la luz cansa la vista. Lo ideal es la ventana a un costado (90°) o una cortina traslúcida.`);
+      // Con cortina o persiana casi cerrada y poco translúcida, el contraluz o el reflejo quedan controlados.
+      const cb = coverBox(s, o.it);
+      if (cb && cb.light < 0.35 && (ang < K.winGlareDeg || ang > 180 - K.winGlareDeg)) add('win-glare', 'Iluminación', 'ok', 'Ventana controlada', `${Math.round(ang)}°`, `${name}: la ${COVERS[o.it.cover!].name.toLowerCase()} controla el contraluz o los reflejos en la pantalla.`);
+      else if (ang < K.winGlareDeg) add('win-glare', 'Iluminación', 'warn', 'Ventana detrás de la pantalla', `${Math.round(ang)}°`, `${name}: mirar la pantalla contra la luz cansa la vista. Lo ideal es la ventana a un costado (90°) o una cortina traslúcida.`);
       else if (ang > 180 - K.winGlareDeg) add('win-glare', 'Iluminación', 'warn', 'Ventana a la espalda', `${Math.round(ang)}°`, `${name}: la luz se refleja en la pantalla. Gira el escritorio para que la ventana quede de lado o usa una cortina.`);
       else add('win-glare', 'Iluminación', 'ok', 'Luz natural de lado', `${Math.round(ang)}°`, `${name}: la ventana queda a un costado de la vista, sin contraluz ni reflejos.`);
     }
@@ -376,7 +380,8 @@ export function budget(s: AppState) {
     const price = itemPrice(s, it);
     const box = d.kind === 'panel' && d.area ? panelBox(s, it) : null;
     const sz = d.custom ? itemProduct(it).dims : null;
-    const note = box ? `${cm(box.pw)} × ${cm(box.ph)} cm · ${n1(box.area)} m²` : sz ? `a medida ${cm(sz[0])} × ${cm(sz[1])} cm` : undefined;
+    const cv = coverBox(s, it);
+    const note = box ? `${cm(box.pw)} × ${cm(box.ph)} cm · ${n1(box.area)} m²` : sz ? `a medida ${cm(sz[0])} × ${cm(sz[1])} cm` : cv && it.cover ? `con ${COVERS[it.cover].name.toLowerCase()} de ${n1(cv.area)} m²` : undefined;
     return { it, d, price, est: !!d.est, note };
   });
   const total = lines.reduce((t, l) => t + l.price, 0);

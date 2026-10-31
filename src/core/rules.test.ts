@@ -1225,3 +1225,20 @@ describe('color de marcos de ventana y alfajía', () => {
     expect(tonesFor(product('op-puerta'))[0].custom).toBeFalsy();
   });
 });
+
+describe('persiana veneciana', () => {
+  it('primero gira las lamas y después sube; la luz crece en cada etapa', async () => {
+    const { venetianState, coverBox } = await import('./walls');
+    expect(venetianState(0)).toMatchObject({ tilt: 0, lift: 0, angle: 80 });
+    expect(venetianState(0.5)).toMatchObject({ tilt: 1, lift: 0, angle: 0 });
+    expect(venetianState(1)).toMatchObject({ tilt: 1, lift: 1 });
+    const s = newState();
+    const w = addItem(s, 'op-ventana', false);
+    w.cover = 'veneciana';
+    const light = (o: number) => { w.coverOpen = o; return coverBox(s, w)?.light ?? 0; };
+    expect(light(0)).toBeLessThan(light(0.25));
+    expect(light(0.25)).toBeLessThan(light(0.5));
+    expect(light(0.5)).toBeLessThan(light(1));
+    expect(light(1)).toBeCloseTo(1, 5);
+  });
+});

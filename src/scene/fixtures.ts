@@ -11,7 +11,7 @@ import { modernPalette, wallShelfDecor } from './decor';
 import { wallArt } from './art';
 import { micBoom, speaker, webcam } from './gear';
 import { slatMesh } from './slats';
-import { BOISERIE_H, coverBox, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
+import { BOISERIE_H, coverBox, openingsOn, panelBox, venetianState, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { COVERS } from '../data/covers';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
@@ -301,30 +301,61 @@ function buildCover(s: AppState, it: Placed, g: THREE.Object3D, pw: number, ph: 
     }
     return;
   }
+  // Persianas montadas sobre la cara del muro, delante del vano: cubren 3 cm a cada lado, con su
+  // cajón arriba, y bajan hasta la alfajía sin tocarla (la alfajía sobresale solo 2 cm del muro).
+  const PZ = 0.045;
+  const bw = pw + 0.06;
+  const top = Math.min(y0 + ph + 0.06, s.room.h - 0.01);
   if (it.cover === 'enrollable') {
-    const hh = ph * (1 - open);
-    rbox(pw + 0.02, 0.07, 0.07, 0.01, plain('#e6e3dc', { rough: 0.5 }), 0, y0 + ph - 0.035, -0.04, g);
+    const drop = top - 0.07 - y0;
+    const hh = drop * (1 - open);
+    rbox(bw + 0.02, 0.08, 0.08, 0.012, plain('#e6e3dc', { rough: 0.5 }), 0, top - 0.04, PZ, g);
     if (hh > 0.02) {
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.01, hh), pbr('fabric', color, { rep: [pw * 6, hh * 6], rough: 1, normal: 0.4, side: THREE.DoubleSide, opacity: 0.88 }));
-      sheet.position.set(0, y0 + ph - 0.07 - hh / 2, -0.04);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.01, hh), pbr('fabric', color, { rep: [bw * 6, hh * 6], rough: 1, normal: 0.4, side: THREE.DoubleSide, opacity: 0.88 }));
+      sheet.position.set(0, top - 0.08 - hh / 2, PZ);
       sheet.castShadow = true;
       g.add(sheet);
-      box(pw - 0.01, 0.02, 0.015, plain('#c9c6bf', { rough: 0.4, metal: 0.4 }), 0, y0 + ph - 0.07 - hh, -0.04, g);
+      box(bw - 0.01, 0.02, 0.015, plain('#c9c6bf', { rough: 0.4, metal: 0.4 }), 0, top - 0.08 - hh, PZ, g);
     }
     return;
   }
-  // Veneciana: lamas de 50 mm cada 45 mm, inclinadas; abiertas se recogen arriba.
+  // Veneciana de lamas de 50 mm cada 45 mm: primero giran (cerradas casi verticales y traslapadas →
+  // horizontales) y después la persiana sube y las lamas se apilan bajo el cabezal.
+  const v = venetianState(open);
   const pitch = 0.045;
-  const n = Math.max(1, Math.floor((ph * (1 - open)) / pitch));
-  const stack = Math.ceil(ph / pitch) * 0.004 * open;
-  rbox(pw, 0.04, 0.06, 0.006, M.walnut(0.6, color), 0, y0 + ph - 0.02, -0.04, g);
-  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(pw - 0.01, 0.003, 0.05), M.walnut(0.6, color), n);
+  const wood = M.walnut(0.6, color);
+  const rail = top - 0.045;
+  rbox(bw, 0.045, 0.06, 0.006, wood, 0, top - 0.0225, PZ, g);
+  const drop = rail - y0 - 0.02;
+  const total = Math.max(1, Math.floor(drop / pitch));
+  const hanging = Math.round(total * (1 - v.lift));
+  const stacked = total - hanging;
+  const STACK = 0.0045; // grueso de cada lama apilada
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(bw - 0.01, 0.003, 0.05), wood, total);
   const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.6);
-  for (let i = 0; i < n; i++) { m4.compose(new THREE.Vector3(0, y0 + ph - 0.05 - stack - i * pitch, -0.04), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(i, m4); }
+  const flat = new THREE.Quaternion();
+  const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(v.angle));
+  let y = rail - 0.012;
+  for (let i = 0; i < total; i++) {
+    const inStack = i < stacked;
+    m4.compose(new THREE.Vector3(0, y, PZ), inStack ? flat : tilt, new THREE.Vector3(1, 1, 1));
+    inst.setMatrixAt(i, m4);
+    y -= inStack ? STACK : pitch;
+  }
   inst.castShadow = inst.receiveShadow = true;
   g.add(inst);
-  for (const sx of [-0.33, 0.33]) box(0.012, n * pitch + stack, 0.002, plain('#3a3530', { rough: 0.9 }), sx * pw, y0 + ph - 0.05 - (n * pitch + stack) / 2, -0.015, g);
+  // Barra inferior (más pesada) bajo la última lama y escalerillas de cinta a los lados.
+  const bottom = y + (stacked === total ? STACK : pitch) - 0.016;
+  box(bw - 0.01, 0.012, 0.05, wood, 0, bottom, PZ, g);
+  const tape = plain('#3a3530', { rough: 0.9 });
+  for (const sx of [-0.33, 0.33]) {
+    const h = rail - bottom;
+    box(0.012, h, 0.002, tape, sx * bw, bottom + h / 2, PZ + 0.026, g);
+    box(0.012, h, 0.002, tape, sx * bw, bottom + h / 2, PZ - 0.026, g);
+  }
+  // Cordón de subida y varilla de giro.
+  box(0.003, Math.max(0.3, (rail - bottom) * 0.6), 0.003, tape, bw / 2 - 0.03, rail - Math.max(0.3, (rail - bottom) * 0.6) / 2, PZ + 0.035, g);
+  cyl(0.004, 0.004, 0.5, plain('#d9d4c9', { rough: 0.3 }), -bw / 2 + 0.03, rail - 0.25, PZ + 0.035, g, 8);
 }
 
 function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st: StyleDef) {
@@ -417,7 +448,8 @@ function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st
       g.add(gl);
     }
     // Alfajía interior: piedra clara por defecto; mármol, travertino, granito, roble o pintada.
-    rbox(pw + 0.1, 0.025, 0.17, 0.004, sillMat(it.sillTone, st), 0, y0 - 0.0125, 0.03, g);
+    // Sobresale 2 cm de la cara del muro (no choca con cortinas ni persianas) y llega hasta el marco.
+    rbox(pw + 0.06, 0.025, 0.085, 0.004, sillMat(it.sillTone, st), 0, y0 - 0.0125, -0.0225, g);
     return;
   }
   // Puerta-ventana: dos naves batientes (french) o una fija y una corrediza (slider), cerca de la

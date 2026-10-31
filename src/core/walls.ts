@@ -226,6 +226,20 @@ export function wallPieces(a0: number, a1: number, H: number, holes: WallRect[])
  * Cortina o persiana de un vano: medidas que cubre (las cortinas van del techo al piso y 15 cm
  * más anchas a cada lado; las persianas, dentro del vano) y fracción de luz que deja pasar.
  */
+/**
+ * Persiana veneciana: la primera mitad del recorrido gira las lamas de cerradas (casi verticales,
+ * traslapadas) a horizontales; la segunda mitad sube la persiana y apila las lamas arriba.
+ * tilt: 0 cerrada → 1 lamas horizontales; lift: 0 abajo → 1 recogida; angle: inclinación (°).
+ */
+export function venetianState(open: number): { tilt: number; lift: number; angle: number } {
+  const o = Math.max(0, Math.min(1, open));
+  const tilt = Math.min(1, o / 0.5);
+  const lift = Math.max(0, (o - 0.5) / 0.5);
+  return { tilt, lift, angle: (1 - tilt) * VENETIAN_CLOSED_DEG };
+}
+/** Inclinación de las lamas cerradas (°): casi verticales, se traslapan y tapan la luz. */
+export const VENETIAN_CLOSED_DEG = 80;
+
 export function coverBox(s: Pick<AppState, 'room' | 'items'>, it: Placed): { w: number; h: number; area: number; light: number } | null {
   if (!it.cover) return null;
   const c = COVERS[it.cover];
@@ -233,5 +247,11 @@ export function coverBox(s: Pick<AppState, 'room' | 'items'>, it: Placed): { w: 
   const w = c.ceiling ? b.pw + 0.3 : b.pw;
   const h = c.ceiling ? s.room.h - 0.02 : b.ph;
   const open = Math.max(0, Math.min(1, it.coverOpen ?? 0));
+  if (it.cover === 'veneciana') {
+    // Lamas horizontales dejan pasar ~80 % de la luz; recogida, toda.
+    const v = venetianState(open);
+    const slats = c.trans + (0.8 - c.trans) * v.tilt;
+    return { w, h, area: w * h, light: v.lift + (1 - v.lift) * slats };
+  }
   return { w, h, area: w * h, light: open + (1 - open) * c.trans };
 }

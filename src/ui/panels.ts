@@ -3,7 +3,7 @@ import { ACCENTS, CEILINGS, finishesOf, FLOORS, PROFILE_NAMES, STYLES, styleOf, 
 import { budget } from '../core/rules';
 import { ANTHRO, computeRig, deskHeightRange, type Rig } from '../core/rig';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
-import { BOISERIE_H, coverBox, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
+import { BOISERIE_H, coverBox, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, venetianState, wallBox } from '../core/walls';
 import { COVERS } from '../data/covers';
 import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
@@ -383,7 +383,7 @@ export function renderSelection(s: AppState, a: UiActions) {
     el.querySelectorAll<HTMLButtonElement>('[data-cov]').forEach((b) => (b.onclick = () => a.setCover(it.uid, (b.dataset.cov || null) as CoverKind | null)));
     const cvO = el.querySelector<HTMLInputElement>('#cvO');
     let tm = 0;
-    cvO?.addEventListener('input', () => { (el.querySelector('#cvOv') as HTMLElement).textContent = cvO.value + ' %'; clearTimeout(tm); tm = window.setTimeout(() => a.setCoverOpen(it.uid, +cvO.value / 100, true), 90); });
+    cvO?.addEventListener('input', () => { (el.querySelector('#cvOv') as HTMLElement).textContent = it.cover ? coverOpenText(it.cover, +cvO.value) : cvO.value + ' %'; clearTimeout(tm); tm = window.setTimeout(() => a.setCoverOpen(it.uid, +cvO.value / 100, true), 90); });
     cvO?.addEventListener('change', () => setTimeout(() => a.setCoverOpen(it.uid, +cvO.value / 100, false), 120));
   }
   if (d.kind === 'molding') {
@@ -553,9 +553,16 @@ function coverHtml(s: AppState, it: AppState['items'][number]): string {
       <button class="btn" data-cov="" aria-pressed="${!cur}">Ninguna</button>
       ${(Object.keys(COVERS) as CoverKind[]).map((k) => `<button class="btn" data-cov="${k}" aria-pressed="${cur === k}" title="${esc(COVERS[k].name)}">${esc(COVERS[k].name.split(' ').slice(0, k === 'lino' ? 3 : 2).join(' '))}</button>`).join('')}
     </div>
-    ${cur ? `<div class="field"><label for="cvO">Abierta · <b id="cvOv">${open} %</b></label><input id="cvO" type="range" min="0" max="100" step="5" value="${open}"></div>
+    ${cur ? `<div class="field"><label for="cvO">${cur === 'veneciana' ? 'Lamas y altura' : 'Abierta'} · <b id="cvOv">${coverOpenText(cur, open)}</b></label><input id="cvO" type="range" min="0" max="100" step="5" value="${open}"></div>
       <div class="tl">Color · <em>${esc(toneName(tones, it.tone2))}</em></div>${swatches(tones, it.tone2, 'data-k="tone2"')}
-      <div class="note">${esc(COVERS[cur].name)}: ${cb ? `${n1(cb.area)} m² · deja pasar ${Math.round((cb.light) * 100)} % de la luz` : ''}${COVERS[cur].ceiling ? ' · riel de onda perfecta al techo, cae hasta el piso' : ' · dentro del vano'}.</div>` : ''}`;
+      <div class="note">${esc(COVERS[cur].name)}: ${cb ? `${n1(cb.area)} m² · deja pasar ${Math.round((cb.light) * 100)} % de la luz` : ''}${COVERS[cur].ceiling ? ' · riel de onda perfecta al techo, cae hasta el piso' : ' · sobre el muro, delante del vano'}${cur === 'veneciana' ? '. Hasta 50 % giran las lamas; de ahí en adelante sube la persiana' : ''}.</div>` : ''}`;
+}
+
+/** Texto del control de apertura: en la veneciana, el ángulo de las lamas o cuánto está recogida. */
+export function coverOpenText(cur: CoverKind, open: number): string {
+  if (cur !== 'veneciana') return `${open} %`;
+  const v = venetianState(open / 100);
+  return v.lift > 0 ? `recogida ${Math.round(v.lift * 100)} %` : v.tilt === 0 ? 'cerrada' : `lamas abiertas ${Math.round(v.tilt * 100)} %`;
 }
 
 /* ------------------------------ Color de la luz ------------------------------ */

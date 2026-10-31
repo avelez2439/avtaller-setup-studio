@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AppState, StyleDef } from '../core/types';
 import { finishesOf } from '../data/styles';
 import { box, pbr, plain, repFor, type TexKind } from './materials';
-import { ZOCALO_H, zocaloRuns } from '../core/walls';
+import { openingsOn, wallPieces, ZOCALO_H, zocaloRuns, type WallRect } from '../core/walls';
 import { onWall, WALLS, wallFrame } from '../core/geometry';
 
 export type WallSide = 'back' | 'left' | 'right' | 'front';
@@ -53,32 +53,43 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   const capM = plain(st.key === 'motor' ? '#111110' : '#d8d3c8', { rough: 0.9 });
   const cutM = plain(capC, { rough: 0.85 });
   const walls: Record<WallSide, THREE.Group> = {} as Record<WallSide, THREE.Group>;
-  const wall = (side: WallSide, sx: number, sz: number, cx: number, cz: number, m: THREE.Material) => {
+  const wall = (side: WallSide, u0: number, u1: number, m: THREE.Material) => {
+    const fr = wallFrame(R, side);
     const wg = new THREE.Group();
     wg.userData.wall = side;
     g.add(wg);
-    const full = new THREE.Group();
-    full.name = 'full';
-    const cut = new THREE.Group();
-    cut.name = 'cut';
-    const ghost = new THREE.Group();
-    ghost.name = 'ghost';
-    wg.add(full, cut, ghost);
-    box(sx, R.h, sz, m, cx, R.h / 2, cz, full).castShadow = false;
-    box(sx, 0.01, sz, capM, cx, R.h + 0.005, cz, full).castShadow = false;
-    box(sx, WALL_CUT, sz, m, cx, WALL_CUT / 2, cz, cut).castShadow = false;
-    box(sx, 0.012, sz, cutM, cx, WALL_CUT + 0.006, cz, cut).castShadow = false;
+    const mk = (name: string) => { const p = new THREE.Group(); p.name = name; p.position.set(fr.o.x - (fr.n.x * t) / 2, 0, fr.o.z - (fr.n.z * t) / 2); p.rotation.y = fr.rotY; wg.add(p); return p; };
+    const full = mk('full');
+    const cut = mk('cut');
+    const ghost = mk('ghost');
     const gm = (m as THREE.MeshPhysicalMaterial).clone();
     Object.assign(gm, { transparent: true, opacity: 0.16, depthWrite: false });
-    const gh = box(sx, R.h, sz, gm, cx, R.h / 2, cz, ghost);
-    gh.castShadow = gh.receiveShadow = false;
+    // Pieza del muro con coordenadas de textura del muro completo: la escala no cambia por los vanos.
+    const piece = (r: WallRect, mat: THREE.Material, parent: THREE.Object3D) => {
+      const geo = new THREE.BoxGeometry(r.a1 - r.a0, r.y1 - r.y0, t);
+      geo.translate((fr.sign * (r.a0 + r.a1)) / 2, (r.y0 + r.y1) / 2, 0);
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (fr.sign * pos.getX(i) - u0) / (u1 - u0), pos.getY(i) / R.h);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = mat !== gm;
+      parent.add(mesh);
+    };
+    const holes = openingsOn(s, side);
+    for (const r of wallPieces(u0, u1, R.h, holes)) { piece(r, m, full); piece(r, gm, ghost); }
+    piece({ a0: u0, a1: u1, y0: R.h, y1: R.h + 0.01 }, capM, full);
+    for (const r of wallPieces(u0, u1, WALL_CUT, holes)) {
+      piece(r, m, cut);
+      if (r.y1 >= WALL_CUT - 1e-6) piece({ ...r, y0: WALL_CUT, y1: WALL_CUT + 0.012 }, cutM, cut);
+    }
     cut.visible = ghost.visible = false;
     walls[side] = full;
   };
-  wall('back', R.w + 2 * t, t, 0, -R.l / 2 - t / 2, backM);
-  wall('left', t, R.l + t, -R.w / 2 - t / 2, t / 2, wallM);
-  wall('right', t, R.l + t, R.w / 2 + t / 2, t / 2, wallM);
-  wall('front', R.w, t, 0, R.l / 2 + t / 2, wallM);
+  wall('back', -R.w / 2 - t, R.w / 2 + t, backM);
+  wall('left', -R.l / 2, R.l / 2 + t, wallM);
+  wall('right', -R.l / 2, R.l / 2 + t, wallM);
+  wall('front', -R.w / 2, R.w / 2, wallM);
 
   if (f.accent === 'slats') {
     // Muro completo de listones de roble 45 × 20 mm cada 6,5 cm sobre fieltro oscuro.
@@ -89,7 +100,16 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     const inst = new THREE.InstancedMesh(geo, mat, n);
     const m4 = new THREE.Matrix4();
     const x0 = -((n - 1) * (sw + gap)) / 2;
-    for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + i * (sw + gap), R.h / 2, -R.l / 2 + depth / 2); inst.setMatrixAt(i, m4); }
+    // Sin listones donde hay puertas o ventanas.
+    const holes = openingsOn(s, 'back');
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * (sw + gap);
+      if (holes.some((h) => x > h.a0 - sw && x < h.a1 + sw)) continue;
+      m4.makeTranslation(x, R.h / 2, t / 2 + depth / 2);
+      inst.setMatrixAt(k++, m4);
+    }
+    inst.count = k;
     inst.receiveShadow = true;
     inst.castShadow = false;
     walls.back.add(inst);

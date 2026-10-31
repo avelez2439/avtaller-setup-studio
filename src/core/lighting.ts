@@ -3,6 +3,8 @@ import { FLOORS, finishesOf, styleOf } from '../data/styles';
 import { toWorld } from './geometry';
 import type { Rig } from './rig';
 import type { AppState } from './types';
+import { K } from './rules';
+import { wallBox } from './walls';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
 export function reflectance(styleKey: string): number {
@@ -24,6 +26,8 @@ export interface LightCalc {
   task: number;
   /** Punto evaluado (m, coordenadas del cuarto). */
   point: { x: number; y: number; z: number };
+  /** Flujo de luz natural que entra por los vidrios (lm). */
+  daylight: number;
 }
 
 /** Semiángulo del haz de una lámpara de escritorio típica (rad). */
@@ -65,6 +69,7 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
   }
   let direct = 0;
   let flux = 0;
+  let daylight = 0;
   let task = 0;
   for (const it of s.items) {
     const d = product(it.id);
@@ -88,6 +93,11 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
       flux += lm * (d.n ?? 1);
     } else if (d.kind === 'lightbar') {
       task = Math.max(task, d.lux ?? 0);
+    } else if (d.kind === 'opening' && (d.style !== 'door' || it.id === 'op-puerta-v')) {
+      // Luz natural por el vidrio: aporta al ambiente por interreflexión.
+      const b = wallBox(s, it);
+      flux += b.pw * b.ph * K.dayLmM2;
+      daylight += b.pw * b.ph * K.dayLmM2;
     } else if (d.kind === 'walldecor') {
       // Lámparas de pared decorativas (dona VARMBLIXT): solo luz ambiente.
       flux += lm;
@@ -106,5 +116,5 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
   const rho = roomReflectance(s);
   const S = 2 * R.w * R.l + 2 * (R.w + R.l) * R.h;
   const indirect = (flux * rho) / (S * (1 - rho));
-  return { total: direct + indirect + task, direct, indirect, task, point };
+  return { total: direct + indirect + task, direct, indirect, task, point, daylight };
 }

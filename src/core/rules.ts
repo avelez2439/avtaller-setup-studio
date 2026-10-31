@@ -1,12 +1,12 @@
 import { itemProduct, product } from '../data/catalog';
 import { collides, footprint, hostOf, inside, outline } from './layout';
 import { wallConflicts } from './coexist';
-import { toWorld } from './geometry';
+import { deg, onWall, overlap, toWorld, wallFrame } from './geometry';
 import { computeRig, ANTHRO, ERGO, panelSize, panelSpan, type Rig } from './rig';
 import { midRt, reverbBands } from './acoustics';
 import { workLux } from './lighting';
 import { n0, n1 } from './format';
-import { itemPrice, panelBox } from './walls';
+import { itemPrice, panelBox, wallBox } from './walls';
 import type { AppState, Metrics, Product, Rule, Status } from './types';
 
 /**
@@ -14,6 +14,10 @@ import type { AppState, Metrics, Product, Rule, Status } from './types';
  * (RETIE, iluminación de puestos de trabajo, cálculo térmico) antes de usarse con clientes.
  */
 export const K = {
+  /** Luz natural difusa que entra por m² de vidrio (lm), valor de diseño para un día nublado claro. */
+  dayLmM2: 1500,
+  /** Ventana dentro de este ángulo frente a la vista: contraluz; a la espalda: reflejos en la pantalla (°). */
+  winGlareDeg: 40,
   /** Circuito de 15 A a 120 V. */
   circuitW: 1440,
   /** Uso continuo recomendado: 80 % del circuito. */
@@ -137,6 +141,35 @@ export function analyze(s: AppState): { rules: Rule[]; m: Metrics; rig: Rig | nu
   if (bumped.length)
     add('desk-bumped', 'Escritorio', 'info', 'Accesorios reacomodados', String(bumped.length),
       `${bumped.map((a) => a.d.name).join(', ')} no cabía en su lugar ergonómico y se corrió al espacio libre más cercano.`);
+
+  // Puertas y ventanas
+  const opens = its.filter((o) => o.d.kind === 'opening');
+  if (rig && opens.length) {
+    // Dirección de la vista: del ojo hacia la pantalla central (o hacia adelante del escritorio).
+    const eyeW = toWorld(rig.host, rig.eye.x, rig.eye.z);
+    const ahead = toWorld(rig.host, rig.eye.x, rig.eye.z - 1);
+    const vx = ahead.x - eyeW.x, vz = ahead.z - eyeW.z;
+    const wins = opens.filter((o) => o.d.style !== 'door' || o.it.id === 'op-puerta-v');
+    for (const o of wins) {
+      const fr = wallFrame(R, o.it.wall ?? 'back');
+      const c = onWall(fr, o.it.w ?? 0);
+      const wx = c.x - eyeW.x, wz = c.z - eyeW.z;
+      const ang = deg(Math.acos(Math.max(-1, Math.min(1, (wx * vx + wz * vz) / (Math.hypot(wx, wz) * Math.hypot(vx, vz) || 1)))));
+      const name = o.d.name.split(' ')[0];
+      if (ang < K.winGlareDeg) add('win-glare', 'Iluminación', 'warn', 'Ventana detrás de la pantalla', `${Math.round(ang)}°`, `${name}: mirar la pantalla contra la luz cansa la vista. Lo ideal es la ventana a un costado (90°) o una cortina traslúcida.`);
+      else if (ang > 180 - K.winGlareDeg) add('win-glare', 'Iluminación', 'warn', 'Ventana a la espalda', `${Math.round(ang)}°`, `${name}: la luz se refleja en la pantalla. Gira el escritorio para que la ventana quede de lado o usa una cortina.`);
+      else add('win-glare', 'Iluminación', 'ok', 'Luz natural de lado', `${Math.round(ang)}°`, `${name}: la ventana queda a un costado de la vista, sin contraluz ni reflejos.`);
+    }
+  }
+  for (const o of opens.filter((x) => x.d.style === 'door' || x.d.style === 'french')) {
+    // Barrido de la hoja: un cuadrado del ancho de la puerta hacia adentro del cuarto.
+    const fr = wallFrame(R, o.it.wall ?? 'back');
+    const b = wallBox(s, o.it);
+    const w = o.it.w ?? 0;
+    const pts = [onWall(fr, w - b.pw / 2, 0.02), onWall(fr, w + b.pw / 2, 0.02), onWall(fr, w + b.pw / 2, b.pw * (o.d.style === 'french' ? 0.5 : 1)), onWall(fr, w - b.pw / 2, b.pw * (o.d.style === 'french' ? 0.5 : 1))];
+    const blocked = its.filter((x) => x.d.mount === 'floor' && x.d.kind !== 'rug' && overlap(pts, outline(x.it), 0.005));
+    if (blocked.length) add('door-swing', 'Espacio', 'warn', 'Puerta bloqueada', String(blocked.length), `${blocked.map((x) => x.d.name).join(', ')} queda en el barrido de ${o.d.name.split(' ').slice(0, 2).join(' ').toLowerCase()}. Deja libre el ancho de la hoja frente a la puerta.`);
+  }
 
   // Carga
   if (host && hd) {

@@ -2,7 +2,7 @@ import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
 import { ACCENTS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
-import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw } from '../core/walls';
+import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { AppState, FamKey, Metrics, Rule, Tier } from '../core/types';
@@ -43,6 +43,10 @@ export interface UiActions {
   setSide(side: -1 | 1): void;
   /** Devuelve los parlantes a su posición automática. */
   resetSpeakers(uid: number): void;
+  /** Medidas de un vano: ancho, alto y antepecho (m). */
+  setOpening(uid: number, pw: number, ph: number, y?: number): void;
+  /** Cambia el lado de la bisagra de una puerta. */
+  flipDoor(uid: number): void;
   /** Largo y fondo de un mueble a medida (m). */
   setSize(uid: number, w: number, dp: number): void;
   /** Lleva un mueble a medida de muro a muro. */
@@ -196,6 +200,16 @@ export function renderSelection(s: AppState, a: UiActions) {
     };
     ['szW', 'szD'].forEach((id) => $(id).addEventListener('change', apply));
     $('szWall').onclick = () => a.wallToWall(it.uid);
+  }
+  if (d.kind === 'opening') {
+    const apply = () => {
+      const v = (id: string) => { const e = el.querySelector<HTMLInputElement>('#' + id); return e ? parseFloat(e.value) / 100 : undefined; };
+      const [pw, ph, y] = [v('opW'), v('opH'), v('opY')];
+      if (pw == null || ph == null || Number.isNaN(pw) || Number.isNaN(ph)) return;
+      a.setOpening(it.uid, pw, ph, y != null && !Number.isNaN(y) ? y : undefined);
+    };
+    ['opW', 'opH', 'opY'].forEach((id) => el.querySelector('#' + id)?.addEventListener('change', apply));
+    el.querySelector<HTMLButtonElement>('#opFlip')?.addEventListener('click', () => a.flipDoor(it.uid));
   }
   if (d.kind === 'molding') {
     $('bsH').addEventListener('change', () => {
@@ -368,6 +382,17 @@ function panelHtml(s: AppState, it: AppState['items'][number]): string {
       <div class="field"><label for="bsH">Altura del boiserie (cm)</label><input id="bsH" type="number" step="5" min="60" max="150" value="${Math.round((it.ph ?? BOISERIE_H) * 100)}"></div>
     </div>
     <div class="note">Los paneles del mismo muro se recortan y arrancan sobre su cornisa.</div>`;
+  if (d.kind === 'opening') {
+    const o = wallBox(s, it);
+    const floor = toFloor(d);
+    return `<div class="posgrid">
+      <div class="field"><label for="opW">Ancho (cm)</label><input id="opW" type="number" step="5" min="40" value="${Math.round(o.pw * 100)}"></div>
+      <div class="field"><label for="opH">Alto (cm)</label><input id="opH" type="number" step="5" min="30" value="${Math.round(o.ph * 100)}"></div>
+      ${floor ? '' : `<div class="field"><label for="opY">Antepecho (cm)</label><input id="opY" type="number" step="5" min="20" value="${Math.round(o.y0 * 100)}"></div>`}
+    </div>
+    ${d.style === 'door' ? '<div class="row"><button class="btn" id="opFlip">Cambiar el lado de la bisagra</button></div>' : ''}
+    <div class="note">${floor ? 'Llega al piso: corta el zócalo y el boiserie.' : 'Arrastra la ventana para subirla o correrla.'} Lo que quede delante del vano se marca en la validación.</div>`;
+  }
   if (d.kind !== 'panel') return '';
   const b = panelBox(s, it);
   // Los campos muestran el panel sin el recorte del boiserie; la nota dice dónde arranca de verdad.

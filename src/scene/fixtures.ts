@@ -7,7 +7,7 @@ import { group, M } from './models';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { pot, pothos } from './flora';
-import { BOISERIE_H, panelBox, wallBox, zocaloH } from '../core/walls';
+import { BOISERIE_H, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { spansOverlap, wallSpan } from '../core/coexist';
 
 /**
@@ -93,6 +93,9 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       inner.add(inst);
     }
     it.len = pw;
+  } else if (d.kind === 'opening') {
+    buildOpening(s, it, d, inner, st);
+    it.len = wallBox(s, it).pw;
   } else if (d.kind === 'walldecor') {
     const b = wallBox(s, it);
     // Si cuelga sobre un panel de listones, se adelanta lo que mide el panel.
@@ -130,15 +133,21 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     // Altura elegida por el usuario (por defecto 90 cm); arranca sobre el zócalo si lo hay.
     const hh = it.ph ?? BOISERIE_H;
     const z0 = zocaloH(s);
-    box(along - 0.02, hh, 0.012, pm, 0, hh / 2, 0.006, inner);
+    // El friso se interrumpe en las puertas y en las ventanas que bajan hasta él.
+    const holes = openingsOn(s, it.wall ?? 'back').filter((h) => h.y0 < hh + 0.04);
+    const lx = (u: number) => fr.sign * u;
+    for (const r of wallPieces(-along / 2 + 0.01, along / 2 - 0.01, hh, holes)) box(r.a1 - r.a0, r.y1 - r.y0, 0.012, pm, lx((r.a0 + r.a1) / 2), (r.y0 + r.y1) / 2, 0.006, inner);
     // Moldura de cornisa del friso con perfil escalonado
-    rbox(along - 0.02, 0.035, 0.03, 0.006, pm, 0, hh, 0.015, inner);
-    rbox(along - 0.02, 0.015, 0.04, 0.004, pm, 0, hh + 0.02, 0.02, inner);
+    for (const r of wallPieces(-along / 2 + 0.01, along / 2 - 0.01, hh + 0.04, holes).filter((r) => r.y0 <= hh && r.y1 >= hh + 0.03)) {
+      rbox(r.a1 - r.a0, 0.035, 0.03, 0.006, pm, lx((r.a0 + r.a1) / 2), hh, 0.015, inner);
+      rbox(r.a1 - r.a0, 0.015, 0.04, 0.004, pm, lx((r.a0 + r.a1) / 2), hh + 0.02, 0.02, inner);
+    }
     const n = Math.max(2, Math.round(along / 0.7));
     const pwd = (along - 0.1) / n;
     for (let i = 0; i < n; i++) {
       const cx = -along / 2 + 0.05 + pwd * (i + 0.5);
       const fw = pwd - 0.14;
+      if (holes.some((h) => fr.sign * cx + fw / 2 > h.a0 && fr.sign * cx - fw / 2 < h.a1)) continue;
       const fh = Math.max(0.12, hh - z0 - 0.28);
       const yc = z0 + 0.12 + fh / 2;
       for (const [w, h, x, y] of [[fw, 0.022, 0, yc - fh / 2], [fw, 0.022, 0, yc + fh / 2], [0.022, fh, -fw / 2, yc], [0.022, fh, fw / 2, yc]] as number[][])
@@ -147,6 +156,141 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     it.len = along;
   }
   return g;
+}
+
+/* ------------------------------ Puertas y ventanas ------------------------------ */
+/** Espesor de los muros (igual al de la escena del cuarto). */
+const WALL_T = 0.12;
+/** Luz natural difusa que entra por m² de vidrio (lm), valor de diseño para un día nublado claro. */
+export const DAY_LM_M2 = 1500;
+
+let outTex: THREE.CanvasTexture | null = null;
+/** Exterior visto por el vidrio: cielo claro, línea de árboles y fachada lejana. */
+function exterior(): THREE.CanvasTexture {
+  if (outTex) return outTex;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const x = c.getContext('2d') as CanvasRenderingContext2D;
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#9fc3dd'); g.addColorStop(0.55, '#dfe9ee'); g.addColorStop(0.56, '#6f8a5e'); g.addColorStop(1, '#4c6340');
+  x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+  // Copas de árboles y una fachada clara a lo lejos.
+  x.fillStyle = '#e8e2d6'; x.fillRect(300, 200, 150, 90);
+  for (let i = 0; i < 26; i++) {
+    x.fillStyle = ['#557a45', '#4a6b3b', '#62874f'][i % 3];
+    x.beginPath(); x.arc((i * 47) % 540, 270 + ((i * 13) % 20), 34 + (i % 4) * 8, 0, Math.PI * 2); x.fill();
+  }
+  outTex = new THREE.CanvasTexture(c);
+  outTex.colorSpace = THREE.SRGBColorSpace;
+  return outTex;
+}
+
+const glassM = () => new THREE.MeshPhysicalMaterial({ color: '#d6e6ea', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, clearcoat: 1, depthWrite: false });
+
+/** Perfil rectangular (marco) de ancho pw y alto ph centrado en (x, y0 + ph/2), de sección a × e, en z. */
+function frameRect(pw: number, ph: number, x: number, y0: number, z: number, a: number, e: number, m: THREE.Material, g: THREE.Object3D, bottom = true) {
+  box(a, ph, e, m, x - pw / 2 + a / 2, y0 + ph / 2, z, g);
+  box(a, ph, e, m, x + pw / 2 - a / 2, y0 + ph / 2, z, g);
+  box(pw, a, e, m, x, y0 + ph - a / 2, z, g);
+  if (bottom) box(pw, a, e, m, x, y0 + a / 2, z, g);
+}
+
+/**
+ * Vano en el muro (coordenadas del muro: x a lo largo, y arriba, z hacia el cuarto; el muro va de
+ * z = −espesor a 0). Revestimiento del vano, carpintería, vidrio, alféizar, arco de giro de la
+ * puerta, exterior detrás del vidrio y la luz natural que entra.
+ */
+function buildOpening(s: AppState, it: Placed, d: Product, g: THREE.Object3D, st: StyleDef) {
+  const { pw, ph, y0 } = wallBox(s, it);
+  const T = WALL_T;
+  const st2 = d.style;
+  const glassy = st2 !== 'door' || d.id === 'op-puerta-v';
+  const alu = plain('#1c1c1c', { rough: 0.35, metal: 0.6 });
+  const whiteAlu = plain('#ecebe6', { rough: 0.4, metal: 0.3 });
+  const lining = st2 === 'door' && !glassy ? M.oak(st, 1, it.tone) : plain('#efede7', { rough: 0.7 });
+  const cy = y0 + ph / 2;
+  // Revestimiento del vano en el espesor del muro.
+  box(0.015, ph, T, lining, -pw / 2 + 0.0075, cy, -T / 2, g);
+  box(0.015, ph, T, lining, pw / 2 - 0.0075, cy, -T / 2, g);
+  box(pw, 0.015, T, lining, 0, y0 + ph - 0.0075, -T / 2, g);
+  if (y0 > 0) box(pw, 0.015, T, lining, 0, y0 + 0.0075, -T / 2, g);
+  if (glassy) {
+    const ext = new THREE.Mesh(new THREE.PlaneGeometry(pw + 1.2, ph + 1.2), new THREE.MeshBasicMaterial({ map: exterior(), toneMapped: false }));
+    ext.position.set(0, cy, -T - 0.9);
+    ext.name = 'exterior';
+    g.add(ext);
+    // Luz natural hacia el cuarto (la luz de área emite hacia su −z local).
+    const lm = pw * ph * DAY_LM_M2;
+    const l = new THREE.RectAreaLight(0xeaf2ff, (lm / (Math.PI * pw * ph)) * PHOT, pw, ph);
+    l.position.set(0, cy, -0.02);
+    l.rotation.y = Math.PI;
+    g.add(l);
+  }
+  if (st2 === 'door') {
+    const sideX = it.flip ? -1 : 1; // lado de la bisagra
+    // Contramarco en la cara del cuarto.
+    const casing = d.id === 'op-puerta-v' ? alu : M.oak(st, 1, it.tone);
+    box(0.07, ph + 0.07, 0.015, casing, -pw / 2 - 0.035, (ph + 0.07) / 2, 0.0075, g);
+    box(0.07, ph + 0.07, 0.015, casing, pw / 2 + 0.035, (ph + 0.07) / 2, 0.0075, g);
+    box(pw + 0.14, 0.07, 0.015, casing, 0, ph + 0.035, 0.0075, g);
+    const leaf = new THREE.Group();
+    leaf.position.set(0, 0, -0.03);
+    g.add(leaf);
+    if (d.id === 'op-puerta-v') {
+      frameRect(pw - 0.02, ph - 0.01, 0, 0, 0, 0.06, 0.04, alu, leaf);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.12, ph - 0.13), glassM());
+      gl.position.set(0, ph / 2, 0);
+      leaf.add(gl);
+    } else {
+      box(pw - 0.02, ph - 0.01, 0.04, M.oak(st, 1, it.tone), 0, (ph - 0.01) / 2, 0, leaf);
+    }
+    // Manija del lado contrario a la bisagra.
+    const hx = -sideX * (pw / 2 - 0.08);
+    rbox(0.03, 0.06, 0.012, 0.004, M.alu(), hx, 1.0, 0.026, leaf);
+    const lev = rbox(0.12, 0.016, 0.016, 0.006, M.alu(), hx + sideX * 0.05, 1.0, 0.05, leaf);
+    lev.castShadow = true;
+    // Arco de giro en el piso, como en un plano.
+    const arc = new THREE.Mesh(new THREE.RingGeometry(pw - 0.012, pw - 0.004, 40, 1, sideX > 0 ? Math.PI / 2 : 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9a958b', transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+    arc.rotation.x = -Math.PI / 2;
+    arc.position.set(sideX * (pw / 2), 0.004, 0);
+    arc.scale.set(1, -1, 1);
+    g.add(arc);
+    return;
+  }
+  if (st2 === 'window') {
+    // Ventana corrediza o proyectante en aluminio: marco, dos naves y alféizar.
+    const fz = -T * 0.55;
+    const fm = st.key === 'moody' || st.key === 'motor' ? alu : whiteAlu;
+    frameRect(pw, ph, 0, y0, fz, 0.05, 0.06, fm, g);
+    const half = (pw - 0.1) / 2;
+    for (const [sx, dz] of [[-1, -0.012], [1, 0.012]] as const) {
+      const xc = sx * (half / 2 + 0.005);
+      frameRect(half + 0.03, ph - 0.1, xc, y0 + 0.05, fz + dz, 0.035, 0.025, fm, g);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(half - 0.04, ph - 0.17), glassM());
+      gl.position.set(xc, cy, fz + dz);
+      g.add(gl);
+    }
+    // Alféizar interior en piedra clara.
+    rbox(pw + 0.1, 0.025, 0.17, 0.004, pbr('stone', '#d9d4c9', { rep: [1, 0.3], rough: 1, normal: 0.3 }), 0, y0 - 0.0125, 0.03, g);
+    return;
+  }
+  // Puerta-ventana: dos naves batientes (french) o una fija y una corrediza (slider).
+  const fz = -T * 0.5;
+  frameRect(pw, ph, 0, 0, fz, 0.05, 0.07, alu, g, false);
+  box(pw, 0.02, 0.1, alu, 0, 0.01, fz, g); // umbral
+  const n = 2;
+  const lw = (pw - 0.1) / n;
+  for (let k = 0; k < n; k++) {
+    const xc = -pw / 2 + 0.05 + lw * (k + 0.5);
+    const dz = st2 === 'slider' ? (k ? 0.02 : -0.02) : 0;
+    const w = st2 === 'slider' ? lw + 0.04 : lw;
+    frameRect(w, ph - 0.07, xc, 0.02, fz + dz, 0.04, 0.035, alu, g);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, ph - 0.15), glassM());
+    gl.position.set(xc, (ph - 0.07) / 2 + 0.02, fz + dz);
+    g.add(gl);
+    if (st2 === 'french') rbox(0.016, 0.14, 0.02, 0.006, M.alu(), xc + (k ? -1 : 1) * (lw / 2 - 0.05), 1.05, fz + 0.04, g);
+  }
+  if (st2 === 'slider') rbox(0.02, 0.3, 0.025, 0.008, alu, -0.04, 1.05, fz + 0.04, g);
 }
 
 /* ------------------------------ Decoración de muro ------------------------------ */

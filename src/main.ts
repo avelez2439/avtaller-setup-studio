@@ -177,6 +177,23 @@ const actions: UiActions = {
     it.ph = clampBoiserie(h);
     refresh();
   },
+  setOpening(uid, pw, ph, y) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    Object.assign(it, { pw, ph });
+    if (y != null) it.y = y;
+    // Se guarda lo que realmente cabe en el muro.
+    const b = wallBox(s, it);
+    Object.assign(it, { pw: b.pw, ph: b.ph, y: b.y0 });
+    it.w = clampAlong(s, it, it.w ?? 0, b.pw);
+    refresh();
+  },
+  flipDoor(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    it.flip = !it.flip;
+    refresh();
+  },
   setSize(uid, w, dp) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;

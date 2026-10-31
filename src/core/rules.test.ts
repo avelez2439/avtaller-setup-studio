@@ -4,7 +4,7 @@ import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
-import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
+import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
 import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
@@ -774,5 +774,70 @@ describe('cuatro muros', () => {
     setPanelBase(s, p, 'piso');
     const runs = zocaloRuns(s, 'front');
     expect(runs.some(([a0, a1]) => a0 < 0.3 && a1 > 0.3)).toBe(false);
+  });
+});
+
+describe('puertas y ventanas', () => {
+  it('el muro se parte dejando libre el vano: tramos, antepecho y dintel', () => {
+    const p = wallPieces(-2, 2, 2.5, [{ a0: -0.5, a1: 0.5, y0: 1, y1: 2.2 }]);
+    const area = p.reduce((t, r) => t + (r.a1 - r.a0) * (r.y1 - r.y0), 0);
+    expect(area).toBeCloseTo(4 * 2.5 - 1 * 1.2, 9);
+    expect(p.some((r) => r.a0 < 0 && r.a1 > 0 && r.y0 < 1.5 && r.y1 > 1.5)).toBe(false);
+    // Cortado a 30 cm, una ventana alta no deja hueco.
+    const c = wallPieces(-2, 2, 0.3, [{ a0: -0.5, a1: 0.5, y0: 1, y1: 2.2 }]);
+    expect(c.reduce((t, r) => t + (r.a1 - r.a0) * (r.y1 - r.y0), 0)).toBeCloseTo(4 * 0.3, 9);
+  });
+  it('la puerta llega al piso, va al muro frontal y corta el zócalo', () => {
+    const s = newState();
+    const d = addItem(s, 'op-puerta');
+    expect(d.wall).toBe('front');
+    const b = wallBox(s, d);
+    expect(b.y0).toBe(0);
+    const w = d.w ?? 0;
+    expect(zocaloRuns(s, 'front').some(([a0, a1]) => a0 < w && a1 > w)).toBe(false);
+  });
+  it('la ventana respeta su antepecho y no sube más allá del dintel', () => {
+    const s = newState();
+    const v = addItem(s, 'op-ventana');
+    expect(wallBox(s, v).y0).toBeCloseTo(1.0, 9);
+    v.y = 5;
+    const b = wallBox(s, v);
+    expect(b.y0 + b.ph).toBeLessThanOrEqual(s.room.h);
+  });
+  it('un panel no puede tapar una ventana', () => {
+    const s = newState();
+    const v = addItem(s, 'op-ventana');
+    const p = addItem(s, 'acu-tonor');
+    p.wall = v.wall; p.w = v.w;
+    expect(wallConflicts(s, p, outline)).toContain(v);
+  });
+  it('la luz natural suma a la iluminancia', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const l0 = workLux(s, computeRig(s)).total;
+    addItem(s, 'op-pventana');
+    const l = workLux(s, computeRig(s));
+    expect(l.total).toBeGreaterThan(l0);
+    expect(l.daylight).toBeGreaterThan(0);
+  });
+  it('avisa ventana detrás de la pantalla, a la espalda o de lado', () => {
+    const s = newState();
+    addItem(s, 'desk-avt'); // contra el muro de fondo, mirando a +z
+    const v = addItem(s, 'op-ventana');
+    v.wall = 'back'; v.w = 0;
+    expect(rule(s, 'win-glare')?.title).toBe('Ventana detrás de la pantalla');
+    v.wall = 'front';
+    expect(rule(s, 'win-glare')?.title).toBe('Ventana a la espalda');
+    v.wall = 'right';
+    expect(rule(s, 'win-glare')?.status).toBe('ok');
+  });
+  it('avisa si un mueble queda en el barrido de la puerta', () => {
+    const s = newState();
+    const d = addItem(s, 'op-puerta');
+    expect(rule(s, 'door-swing')).toBeUndefined();
+    const lib = addItem(s, 'lib-avt');
+    const fr = { x: d.w ?? 0, z: s.room.l / 2 - 0.4 };
+    lib.rot = 0; lib.x = fr.x; lib.z = fr.z;
+    expect(rule(s, 'door-swing')?.status).toBe('warn');
   });
 });

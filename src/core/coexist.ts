@@ -116,7 +116,7 @@ export function freeSpot(r: Rect, obstacles: Rect[], W: number, Dp: number, step
 /** Tramo que ocupa algo en un muro: a lo largo (coordenada w del muro) y en altura (m). */
 export interface Span { a0: number; a1: number; y0: number; y1: number; it: Placed }
 
-/** Tramo de un objeto de pared (paneles, decoración y aire acondicionado); el resto no ocupa tramo. */
+/** Tramo de un objeto de pared (paneles, decoración, vanos y aire acondicionado); el resto no ocupa tramo. */
 export function wallSpan(s: Pick<AppState, 'room'>, it: Placed): Span | null {
   const d = product(it.id);
   const w = it.w ?? 0;
@@ -124,7 +124,7 @@ export function wallSpan(s: Pick<AppState, 'room'>, it: Placed): Span | null {
     const b = panelBox(s, it);
     return { a0: w - b.pw / 2, a1: w + b.pw / 2, y0: b.y0, y1: b.y0 + b.ph, it };
   }
-  if (d.kind === 'walldecor') {
+  if (d.kind === 'walldecor' || d.kind === 'opening') {
     const b = wallBox(s, it);
     return { a0: w - b.pw / 2, a1: w + b.pw / 2, y0: b.y0, y1: b.y0 + b.ph, it };
   }

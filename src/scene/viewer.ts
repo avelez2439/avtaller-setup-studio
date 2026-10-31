@@ -10,7 +10,7 @@ import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { itemProduct, product } from '../data/catalog';
 import { styleOf } from '../data/styles';
 import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from '../core/layout';
-import { clampAlong, isDecor, isPanel, panelBox, panelRaw, wallBox } from '../core/walls';
+import { clampAlong, isDecor, isOpening, isPanel, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
 import { deg, norm360, onWall, snapTo, toWorld, wallFrame } from '../core/geometry';
@@ -205,9 +205,13 @@ export class Viewer {
       for (const part of wg.children) part.visible = part.name === 'full' ? !hide : part.name === 'cut' ? hide && mode === 'corte' : hide && mode === 'transparente';
     }
     const onWall = new Map(this.s.items.filter((i) => i.wall).map((i) => [i.uid, i.wall as string]));
+    // El paisaje detrás del vidrio solo se ve desde adentro; desde afuera flotaría sobre los muros.
+    const inRoom = Math.abs(c.x) < R.w / 2 && Math.abs(c.z) < R.l / 2;
     for (const o of this.itemG.children) {
       const w = onWall.get(o.userData.uid);
-      if (w) o.visible = !hidden.has(w);
+      if (!w) continue;
+      o.visible = !hidden.has(w);
+      o.traverse((x) => { if (x.name === 'exterior') x.visible = inRoom; });
     }
   }
 
@@ -407,9 +411,17 @@ export class Viewer {
     this.itemG = new THREE.Group();
     this.scene.add(this.roomG, this.itemG);
     const R = s.room;
-    // Ventana imaginaria a la derecha: luz cálida que entra en diagonal.
-    this.sun.position.set(R.w / 2 + 2.5, R.h + 1.6, R.l * 0.3);
-    this.sun.target.position.set(-0.4, 0, -0.3);
+    // El sol entra por la primera ventana o puerta-ventana; sin vanos, por una ventana imaginaria a la derecha.
+    const win = s.items.find((i) => { const d = product(i.id); return isOpening(d) && (d.style !== 'door' || i.id === 'op-puerta-v'); });
+    if (win) {
+      const fr = wallFrame(R, win.wall ?? 'back');
+      const c = onWall(fr, win.w ?? 0, 0);
+      this.sun.position.set(c.x - fr.n.x * 3 + fr.u.x * 0.8, R.h + 1.6, c.z - fr.n.z * 3 + fr.u.z * 0.8);
+      this.sun.target.position.set(c.x + fr.n.x * 1.6, 0, c.z + fr.n.z * 1.6);
+    } else {
+      this.sun.position.set(R.w / 2 + 2.5, R.h + 1.6, R.l * 0.3);
+      this.sun.target.position.set(-0.4, 0, -0.3);
+    }
     // Ambientes oscuros: menos luz de relleno para que manden las luces cálidas.
     const moody = st.key === 'moody';
     this.hemi.intensity = moody ? 0.35 : st.key === 'motor' ? 0.55 : 0.8;
@@ -511,7 +523,8 @@ export class Viewer {
       g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
     } else if (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding') {
       const panel = isPanel(d);
-      const vert = panel || isDecor(d);
+      // Las puertas y puertas-ventana no suben: arrancan del piso.
+      const vert = panel || (isDecor(d) && !toFloor(d));
       const box = vert ? wallBox(this.s, it) : { pw: it.len ?? d.pw ?? 0.8, ph: d.ph ?? 0.3, y0: R.h - 0.32 - (d.ph ?? 0.3) / 2 };
       const yc = box.y0 + box.ph / 2;
       const fr = wallFrame(R, it.wall ?? 'back');

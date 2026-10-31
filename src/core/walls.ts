@@ -44,8 +44,16 @@ export function panelFloor(s: WallState, it: Placed): { floor: number; boiserie:
 }
 
 export const isPanel = (d: Product) => d.kind === 'panel';
-/** Decoración de muro (tableros, repisas, lámparas de pared): tamaño fijo, se mueve en el plano del muro. */
-export const isDecor = (d: Product) => d.kind === 'walldecor';
+/**
+ * Objetos de muro que se mueven en su plano sin recortarse con el manipulador: decoración
+ * (tableros, repisas, lámparas de pared) y vanos (puertas y ventanas; su tamaño va en la ficha).
+ */
+export const isDecor = (d: Product) => d.kind === 'walldecor' || d.kind === 'opening';
+export const isOpening = (d: Product) => d.kind === 'opening';
+/** Vano que llega al piso: puertas y puertas-ventana. */
+export const toFloor = (d: Product) => d.kind === 'opening' && d.style !== 'window';
+/** Dintel mínimo sobre un vano (m). */
+const LINTEL = 0.05;
 /** Altura por defecto del centro de una decoración de muro: sobre el borde de las pantallas (m). */
 export const DECOR_Y = 1.6;
 
@@ -99,6 +107,13 @@ export function panelRaw(s: WallState, it: Placed): PanelBox {
 export function wallBox(s: Pick<AppState, 'room'>, it: Placed): PanelBox {
   const d = product(it.id);
   if (isPanel(d)) return panelBox(s, it);
+  if (isOpening(d)) {
+    // Vano: ancho y alto elegidos; las puertas arrancan del piso y las ventanas de su antepecho.
+    const pw = Math.max(0.4, Math.min(it.pw ?? d.pw ?? 0.9, wallLength(s, it) - 2 * SIDE_GAP));
+    const y0 = toFloor(d) ? 0 : Math.max(0.2, Math.min(it.y ?? d.sill ?? 1, s.room.h - LINTEL - 0.3));
+    const ph = Math.max(0.3, Math.min(it.ph ?? d.ph ?? 2.1, s.room.h - LINTEL - y0));
+    return { pw, ph, y0, area: pw * ph };
+  }
   const pw = d.pw ?? 0.5;
   const ph = d.ph ?? 0.3;
   const y0 = Math.max(0.1, Math.min(it.y ?? DECOR_Y - ph / 2, s.room.h - TOP_GAP - ph));
@@ -140,8 +155,8 @@ export function zocaloRuns(s: WallState, wall: Wall): [number, number][] {
   const half = wallFrame(s.room, wall).len / 2;
   const cuts = (s.items ?? [])
     // Solo los paneles que de verdad llegan al piso (no los que el boiserie recortó por encima).
-    .filter((it) => it.wall === wall && it.base === 'piso' && isPanel(product(it.id)) && panelBox(s, it).y0 < ZOCALO_H)
-    .map((it) => { const b = panelBox(s, it); const w = it.w ?? 0; return [w - b.pw / 2, w + b.pw / 2] as [number, number]; })
+    .filter((it) => it.wall === wall && ((it.base === 'piso' && isPanel(product(it.id)) && panelBox(s, it).y0 < ZOCALO_H) || toFloor(product(it.id))))
+    .map((it) => { const b = wallBox(s, it); const w = it.w ?? 0; return [w - b.pw / 2, w + b.pw / 2] as [number, number]; })
     .sort((a, b) => a[0] - b[0]);
   const runs: [number, number][] = [];
   let a = -half;
@@ -169,3 +184,37 @@ export function setPanelBase(s: WallState, it: Placed, base: 'zocalo' | 'piso'):
 
 /** Altura del boiserie limitada a un rango razonable de friso (60–150 cm). */
 export const clampBoiserie = (h: number) => Math.max(0.6, Math.min(1.5, h));
+
+/** Rectángulo en el plano de un muro: de a0 a a1 a lo largo y de y0 a y1 en altura (m). */
+export interface WallRect { a0: number; a1: number; y0: number; y1: number }
+
+/** Vanos (puertas y ventanas) de un muro, como rectángulos a lo largo de él. */
+export function openingsOn(s: WallState, wall: Wall): WallRect[] {
+  return (s.items ?? [])
+    .filter((it) => it.wall === wall && isOpening(product(it.id)))
+    .map((it) => { const b = wallBox(s, it); const w = it.w ?? 0; return { a0: w - b.pw / 2, a1: w + b.pw / 2, y0: b.y0, y1: b.y0 + b.ph }; });
+}
+
+/**
+ * Parte un muro de a0 a a1 y alto H en piezas rectangulares que dejan libres los vanos:
+ * tramos completos entre vanos y, en cada vano, el antepecho (debajo) y el dintel (encima).
+ */
+export function wallPieces(a0: number, a1: number, H: number, holes: WallRect[]): WallRect[] {
+  const hs = holes
+    .map((h) => ({ ...h, a0: Math.max(a0, h.a0), a1: Math.min(a1, h.a1) }))
+    .filter((h) => h.a1 > h.a0 + 1e-6)
+    .sort((p, q) => p.a0 - q.a0);
+  const out: WallRect[] = [];
+  let x = a0;
+  for (const h of hs) {
+    if (h.a0 > x + 1e-6) out.push({ a0: x, a1: h.a0, y0: 0, y1: H });
+    const l = Math.max(x, h.a0);
+    if (h.a1 > l + 1e-6) {
+      if (h.y0 > 1e-6) out.push({ a0: l, a1: h.a1, y0: 0, y1: Math.min(h.y0, H) });
+      if (h.y1 < H - 1e-6 && h.y0 < H) out.push({ a0: l, a1: h.a1, y0: h.y1, y1: H });
+    }
+    x = Math.max(x, h.a1);
+  }
+  if (a1 > x + 1e-6) out.push({ a0: x, a1, y0: 0, y1: H });
+  return out;
+}

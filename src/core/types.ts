@@ -1,6 +1,6 @@
 export type FamKey =
   | 'mob' | 'sil' | 'pan' | 'sop' | 'per' | 'esc' | 'aud' | 'vid'
-  | 'ilu' | 'acu' | 'cli' | 'ene' | 'alm' | 'aca';
+  | 'ilu' | 'acu' | 'cli' | 'ene' | 'alm' | 'aca' | 'arq';
 
 export type Kind =
   | 'desk' | 'cockpit' | 'chair' | 'monitor' | 'arm' | 'speaker' | 'cam' | 'mic'
@@ -10,6 +10,8 @@ export type Kind =
   | 'keyboard' | 'mouse' | 'deskmat' | 'desklamp' | 'riser' | 'backlight' | 'charger' | 'organizer' | 'plant' | 'gadget' | 'spkstand'
   // Decoración de muro (tableros, repisas, lámparas de pared)
   | 'walldecor' | 'printer'
+  // Vanos en los muros: puertas, ventanas y puertas-ventana
+  | 'opening'
   // Plantas grandes de piso
   | 'floorplant';
 
@@ -42,6 +44,8 @@ export interface Product {
   // Escritorios y cockpits
   load?: number;
   lift?: boolean;
+  /** Ventana: altura del antepecho (borde inferior) por defecto (m). */
+  sill?: number;
   /** Mueble a medida: rango de largo y fondo que se puede pedir (m). */
   custom?: { w: [number, number]; d: [number, number] };
   /** Rango de altura del tablero (m) en escritorios elevables. */
@@ -90,7 +94,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank';
+  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
   pw?: number;
   ph?: number;
   // Acústica
@@ -130,6 +134,8 @@ export interface Placed {
   /** Giro a mano de cada parlante respecto a la dirección del oído (°). */
   spLr?: number;
   spRr?: number;
+  /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
+  flip?: boolean;
   /** Mueble a medida: largo y fondo elegidos (m). */
   size?: [number, number];
   /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */

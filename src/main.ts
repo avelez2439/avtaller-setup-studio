@@ -1,5 +1,5 @@
 import './styles.css';
-import { addItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
+import { addItem, duplicateItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPreset, newState, removeItem, resetDeskAcc, rotateItem, setPosition, setDeskSize, setRotation, turnItem, wallToWall } from './core/layout';
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
@@ -13,7 +13,7 @@ import { n1 } from './core/format';
 import { wallFrame } from './core/geometry';
 import { product } from './data/catalog';
 import { PROFILE_NAMES, wallFinish } from './data/styles';
-import type { AppState, Profile, WallView } from './core/types';
+import type { AppState, Placed, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import {
   $, budgetText, renderActbar, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
@@ -125,6 +125,14 @@ const actions: UiActions = {
     ]);
   },
   remove(uid) { removeItem(s, uid); document.body.classList.remove('details'); refresh(); buzz(20); },
+  duplicate(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    duplicateItem(s, it);
+    refresh();
+    toast(`${product(it.id).name}: copia agregada.`);
+    buzz(15);
+  },
   select(uid) { s.sel = uid; viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions); },
   turn(uid, d) {
     const it = s.items.find((i) => i.uid === uid);
@@ -665,8 +673,36 @@ $('copyBud').addEventListener('click', () => {
   if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => (msg.textContent = 'Lista copiada.'), fallback);
   else fallback();
 });
+/** Objeto copiado con Ctrl + C (una foto de sus datos) y el último pegado, para encadenar copias. */
+let clip: Placed | null = null;
+let lastPaste: Placed | null = null;
 document.addEventListener('keydown', (e) => {
   if (/INPUT|SELECT|TEXTAREA/.test((document.activeElement as HTMLElement | null)?.tagName ?? '')) return;
+  // Copiar y pegar: Ctrl (o ⌘ en Mac) + C, V y D.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const k = e.key.toLowerCase();
+    const sel = s.items.find((i) => i.uid === s.sel);
+    if (k === 'c' && sel && !window.getSelection()?.toString()) {
+      clip = structuredClone(sel);
+      lastPaste = null;
+      toast(`Copiado: ${product(sel.id).name}. Ctrl + V para pegar.`);
+      return;
+    }
+    if (k === 'v' && clip) {
+      e.preventDefault();
+      // Cada pegada sale al lado de la anterior (o del original, si sigue en el cuarto).
+      const from = (lastPaste && s.items.includes(lastPaste) ? lastPaste : s.items.find((i) => i.uid === clip?.uid)) ?? clip;
+      lastPaste = duplicateItem(s, from);
+      refresh();
+      toast(`Pegado: ${product(lastPaste.id).name}.`);
+      return;
+    }
+    if (k === 'd' && sel) {
+      e.preventDefault();
+      actions.duplicate(sel.uid);
+      return;
+    }
+  }
   if (s.sel == null) return;
   const it = s.items.find((i) => i.uid === s.sel);
   if (!it) return;

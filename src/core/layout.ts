@@ -3,7 +3,7 @@ import { PRESETS } from '../data/styles';
 import { aabbHalf, corners, norm360, overlap, toLocal, WALLS, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
 import { DESK_ACC } from './rig';
-import { freeAlong, lampHead, MONITOR_ZONE } from './coexist';
+import { freeAlong, lampHead, MONITOR_ZONE, wallSpan } from './coexist';
 
 export function dimsOf(it: Placed): [number, number, number] {
   return itemProduct(it).dims ?? [0.1, 0.1, 0.1];
@@ -172,6 +172,63 @@ export function addItem(s: AppState, id: string, select = true): Placed {
   place(s, it);
   if (select) s.sel = it.uid;
   return it;
+}
+
+/** Separación entre el original y su copia (m). */
+const COPY_GAP = 0.05;
+
+/**
+ * Copia un objeto con todos sus ajustes (tono, luz, medidas a medida, cortina…) y la deja al lado
+ * del original sin chocar: en el piso, a su derecha (o izquierda, o donde haya espacio); en el muro,
+ * a continuación en el mismo muro; sobre el escritorio, corrida a un lado; en el techo, a 70 cm.
+ */
+export function duplicateItem(s: AppState, src: Placed, select = true): Placed {
+  const d = product(src.id);
+  const it: Placed = { ...structuredClone(src), uid: s.uid++ };
+  delete it.len;
+  s.items.push(it);
+  if (d.mount === 'wall') {
+    const sp = wallSpan(s, src);
+    const step = (sp ? sp.a1 - sp.a0 : d.pw ?? 0.4) + COPY_GAP;
+    it.w = (src.w ?? 0) + step;
+    if (!freeAlong(s, it, outline)) {
+      const w0 = it.wall ?? 'back';
+      WALLS.filter((w) => w !== w0).some((w) => { it.wall = w; it.w = 0; return freeAlong(s, it, outline); });
+    }
+  } else if (d.mount === 'floor') {
+    // Eje x local del original en el mundo: rot 0 → +x; la copia va a un lado, luego al otro.
+    const r = (src.rot * Math.PI) / 180;
+    const ux = Math.cos(r);
+    const uz = -Math.sin(r);
+    const step = dimsOf(src)[0] + COPY_GAP;
+    const spots: [number, number][] = [[src.x + ux * step, src.z + uz * step], [src.x - ux * step, src.z - uz * step]];
+    const ok = spots.some(([x, z]) => { it.x = x; it.z = z; return inside(s, it) && !collides(s, it); });
+    if (!ok) nudgeFree(s, it, spots[0][0], spots[0][1]);
+  } else if (d.mount === 'desk' && isDeskAcc(src) && src.lx != null) {
+    it.lx = src.lx + (d.dims?.[0] ?? 0.1) + 0.02;
+  } else if (d.mount === 'ceiling') {
+    it.x = src.x + 0.7;
+    clampIn(s, it);
+  }
+  if (select) s.sel = it.uid;
+  return it;
+}
+
+/** Busca en espiral, desde (x, z), el lugar libre más cercano dentro del cuarto. */
+function nudgeFree(s: AppState, it: Placed, x: number, z: number): void {
+  it.x = x;
+  it.z = z;
+  clampIn(s, it);
+  if (inside(s, it) && !collides(s, it)) return;
+  for (let r = 0.1; r < 6; r += 0.1) {
+    for (let a = 0; a < 24; a++) {
+      const t = (a / 24) * Math.PI * 2;
+      it.x = x + Math.cos(t) * r;
+      it.z = z + Math.sin(t) * r;
+      clampIn(s, it);
+      if (inside(s, it) && !collides(s, it)) return;
+    }
+  }
 }
 
 export function removeItem(s: AppState, uid: number): void {

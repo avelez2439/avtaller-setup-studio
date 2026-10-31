@@ -28,6 +28,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Fase 5 (parte 2): parlantes, lámparas, micrófono, cámara, accesorios y equipos de piso con detalle de producto real; luz de pantalla y sombra de lámparas | Hecho |
 | 31 oct | Bibliotecas, Kallax y repisa de pared con decoración realista (libros con lomo, cerámicas, marcos, canastas y plantas) | Hecho |
 | 31 oct | Decoración moderna según la escena (libros blancos, negros y tonos del estilo; esculturas) y nuevos ALEX 36 × 70 (4 colores) y ALEX con ruedas 67 × 66, DYVLINGE (poltrona en pana capitoneada, 3 forros) , mueble de TV FJÄLLBO 150 × 54 y módulo EKET 35 × 35 × 35, con precio oficial, y FJÄLLBO 100 × 95 con puertas de malla de IKEA | Hecho |
+| 31 oct | Copiar y pegar objetos con Ctrl + C / V y duplicar con Ctrl + D o el botón Duplicar | Hecho |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |
 | 1 nov | Botón "Solicitar cotización": el cliente envía su setup y llega a AV Taller como cliente potencial | Pendiente |

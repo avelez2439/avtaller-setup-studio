@@ -19,6 +19,8 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export interface UiActions {
   add(id: string): void;
   remove(uid: number): void;
+  /** Copia el objeto al lado del original (Ctrl + D). */
+  duplicate(uid: number): void;
   select(uid: number): void;
   rotate(uid: number): void;
   /** Ubica un objeto de piso: distancia libre de su huella a los muros izquierdo y de fondo (m) y giro (°). */
@@ -320,6 +322,7 @@ export function renderSelection(s: AppState, a: UiActions) {
     <h3>${esc(d.name)}</h3><div class="sc-price">${priceText(s, { price: itemPrice(s, it), est: d.est })}</div></div>
     <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : d.kind === 'speaker' ? 'Girar 15°' : d.kind === 'monitor' ? 'Girar 5°' : 'Girar 90°'}</button>` : ''}
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
+    <button class="btn" id="sDup" title="Ctrl + C y Ctrl + V, o Ctrl + D">Duplicar</button>
     <button class="btn danger" id="sDel">Quitar</button></div>
     ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${isLight(d) ? lightHtml(it, d) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
@@ -327,6 +330,7 @@ export function renderSelection(s: AppState, a: UiActions) {
   det.ontoggle = () => { moreOpen = det.open; };
   if (rot) $('sRot').onclick = () => a.rotate(it.uid);
   $('sDel').onclick = () => a.remove(it.uid);
+  $('sDup').onclick = () => a.duplicate(it.uid);
   el.querySelector<HTMLButtonElement>('#sReset')?.addEventListener('click', () => a.resetAcc(it.uid));
   el.querySelectorAll<HTMLButtonElement>('.tn[data-k]').forEach((b) => (b.onclick = () => a.setTone(it.uid, b.dataset.k as 'tone', b.dataset.c ?? '')));
   if (d.kind === 'panel') {
@@ -453,6 +457,7 @@ const ICON = {
   cw: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>',
   move: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>',
   info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   wall: '<svg viewBox="0 0 24 24"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 13h8M8 17h8"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
@@ -490,6 +495,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
       ${wall ? `<button data-a="wall">${ICON.wall}<span>Muro</span></button>` : ''}
       ${floor || wall || spk ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}
       <button data-a="focus">${ICON.focus}<span>Enfocar</span></button>
+      <button data-a="dup" aria-label="Duplicar">${ICON.copy}<span>Duplicar</span></button>
       <button data-a="info">${ICON.info}<span>Ficha</span></button>
       <button data-a="del" class="danger">${ICON.del}<span>Quitar</span></button>
     </div>`;
@@ -501,6 +507,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     else if (k === 'move') { moving = !moving; renderActbar(s, a); }
     else if (k === 'focus') a.focus(it.uid);
     else if (k === 'info') a.details();
+    else if (k === 'dup') a.duplicate(it.uid);
     else if (k === 'del') a.remove(it.uid);
   }));
   // Las flechas repiten mientras se mantienen presionadas.

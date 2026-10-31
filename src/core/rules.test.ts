@@ -10,7 +10,7 @@ import { applyDesign, designOf, designParam, packDesign, unpackDesign, upsertSav
 import { BEZEL, computeRig, ERGO } from './rig';
 import { moveChain, resetChain, setHinge, startChain, turnScreen } from './screens';
 import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, coverBox, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
-import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
+import { canRotate, duplicateItem, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lighting';
@@ -1122,5 +1122,38 @@ describe('guardar y compartir diseños', () => {
     l = upsertSaved(l, { id: 'b', name: 'Gamer', at: 2, total: 20, data });
     l = upsertSaved(l, { id: 'c', name: 'oficina ana ', at: 3, total: 30, data });
     expect(l.map((x) => x.id)).toEqual(['c', 'b']);
+  });
+});
+
+describe('copiar y pegar objetos', () => {
+  it('la copia de un mueble de piso queda al lado, dentro del cuarto y sin chocar', () => {
+    const s = newState();
+    loadPreset(s, 'office');
+    const src = addItem(s, 'alex', false);
+    src.tone = '#45474a';
+    const c = duplicateItem(s, src);
+    expect(c.uid).not.toBe(src.uid);
+    expect(c.tone).toBe('#45474a');
+    expect(inside(s, c)).toBe(true);
+    expect(collides(s, c)).toBe(false);
+    expect(s.sel).toBe(c.uid);
+  });
+  it('se puede pegar varias veces y cada copia es independiente', () => {
+    const s = newState();
+    const a = addItem(s, 'dyvlinge', false);
+    const b = duplicateItem(s, a);
+    const c = duplicateItem(s, b);
+    expect(new Set([a.uid, b.uid, c.uid]).size).toBe(3);
+    b.tone = '#1f8a4f';
+    expect(a.tone).not.toBe('#1f8a4f');
+    expect(collides(s, c)).toBe(false);
+  });
+  it('en el muro, la copia sigue a continuación sin traslaparse', () => {
+    const s = newState();
+    const a = addItem(s, 'eket', false);
+    const b = duplicateItem(s, a);
+    expect(b.wall).toBe(a.wall);
+    expect(Math.abs((b.w ?? 0) - (a.w ?? 0))).toBeGreaterThanOrEqual(0.35);
+    expect(wallConflicts(s, b, outline).length).toBe(0);
   });
 });

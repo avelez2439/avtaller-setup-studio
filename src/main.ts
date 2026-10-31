@@ -298,6 +298,18 @@ const actions: UiActions = {
     refresh();
   },
   resetScreens() { resetChain(s); refresh(); },
+  setLight(uid, patch, live) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    if (patch === null) delete it.light;
+    else {
+      const l = { ...(it.light ?? {}), ...patch };
+      if ('rgb' in patch && !patch.rgb) delete l.rgb;
+      it.light = l;
+    }
+    // Los deslizadores y la rueda siguen bajo el dedo; los botones redibujan la ficha.
+    if (live) refreshKeepCard(); else refresh();
+  },
   setHinge(uid, a) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
@@ -399,6 +411,18 @@ function setViewButtons(v: ViewMode) {
   if (walk) hintT = window.setTimeout(() => ($('walkHint').hidden = true), 5000);
 }
 let hintT = 0;
+
+/**
+ * Igual que refresh, pero sin redibujar la ficha del objeto: para controles que se arrastran
+ * (deslizadores y rueda de color) y no deben perder el gesto.
+ */
+function refreshKeepCard() {
+  const { rules, m, rig } = analyze(s);
+  viewer.build(rig);
+  renderValidation(rules);
+  renderBudget(s);
+  renderKpis(s, rules, m, actions);
+}
 
 function refresh() {
   document.querySelectorAll<HTMLButtonElement>('.seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === s.profile)));

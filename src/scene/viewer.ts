@@ -20,6 +20,7 @@ import { buildRoom } from './room';
 import { buildFloorItem, group } from './models';
 import { buildCeilingItem, buildRig, buildWallItem, PHOT } from './fixtures';
 import { buildDims } from './dims';
+import { lightHex } from '../core/color';
 import { moveChain, setHinge, startChain } from '../core/screens';
 import { box, plain } from './materials';
 import { dolly, frameDistance, look, lookQuat, orbit, pan, stepTween, type Tween } from './nav';
@@ -218,6 +219,36 @@ export class Viewer {
       if (!w) continue;
       o.visible = !hidden.has(w);
       o.traverse((x) => { if (x.name === 'exterior') x.visible = inRoom; });
+    }
+  }
+
+  /**
+   * Luz elegida por el usuario: tiñe las luces y las partes que brillan de cada luminaria con su
+   * temperatura de blanco o su color, y escala su intensidad con el brillo.
+   */
+  private tintLights() {
+    const done = new Set<THREE.Object3D>();
+    for (const it of this.s.items) {
+      if (!it.light) continue;
+      const hex = lightHex(it);
+      const dim = Math.max(0.05, it.light.dim ?? 1);
+      this.itemG.traverse((o) => {
+        if (o.userData.uid !== it.uid) return;
+        o.traverse((x) => {
+          if (done.has(x)) return;
+          done.add(x);
+          const li = x as THREE.Light;
+          if (li.isLight) { if (hex) li.color.set(hex); li.intensity *= dim; return; }
+          const mesh = x as THREE.Mesh;
+          const m = mesh.material as THREE.MeshStandardMaterial | undefined;
+          if (m?.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() !== 0) {
+            const c = m.clone();
+            if (hex) { c.emissive.set(hex); c.color.set(hex); }
+            c.emissiveIntensity *= Math.max(0.2, dim);
+            mesh.material = c;
+          }
+        });
+      });
     }
   }
 
@@ -446,6 +477,7 @@ export class Viewer {
       } else if (d.mount === 'wall') buildWallItem(s, it, this.itemG, st);
       else if (d.mount === 'ceiling') buildCeilingItem(s, it, this.itemG);
     }
+    this.tintLights();
     if (!rig) {
       s.items.filter((i) => product(i.id).mount === 'desk').forEach((it, k) => {
         const g = group(it.uid, this.itemG);

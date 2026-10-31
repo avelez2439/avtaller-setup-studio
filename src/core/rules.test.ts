@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { isLight, isRgb, kelvinToHex, lumenFactor } from './color';
 import { CATALOG } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
@@ -934,5 +936,29 @@ describe('acabados por superficie', () => {
     const rt0 = reverb(s);
     s.walls = { left: { kind: 'slats' }, right: { kind: 'slats' } };
     expect(reverb(s)).toBeLessThan(rt0);
+  });
+});
+
+describe('color de la luz', () => {
+  it('blancos: cálido amarillento, frío azulado', () => {
+    const w = new THREE.Color(kelvinToHex(2700));
+    const c = new THREE.Color(kelvinToHex(6500));
+    expect(w.r).toBeGreaterThan(w.b);
+    expect(c.b).toBeGreaterThan(w.b);
+  });
+  it('el brillo y el color bajan los lúmenes y la iluminancia', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const lamp = addItem(s, 'ceil-led');
+    const l0 = workLux(s, computeRig(s)).total;
+    lamp.light = { dim: 0.5 };
+    expect(workLux(s, computeRig(s)).total).toBeLessThan(l0);
+    expect(lumenFactor({ light: { rgb: '#ff0000' } })).toBeCloseTo(0.5, 9);
+  });
+  it('solo las luminarias de color aceptan colores', () => {
+    expect(isRgb(product('hue-go'))).toBe(true);
+    expect(isRgb(product('lamp-type75'))).toBe(false);
+    expect(isLight(product('lamp-type75'))).toBe(true);
+    expect(isLight(product('kb-mode'))).toBe(false);
   });
 });

@@ -141,6 +141,8 @@ export interface Placed {
    * de la pantalla ancla, y el ángulo de cada bisagra respecto a la vecina hacia el ancla (°).
    */
   chain?: { x: number; z: number; yaw: number; hinges: number[] };
+  /** Luz elegida: temperatura de blanco (K), color (#rrggbb, en luminarias de color) y brillo (0–1). */
+  light?: { k?: number; rgb?: string; dim?: number };
   /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
   flip?: boolean;
   /** Mueble a medida: largo y fondo elegidos (m). */

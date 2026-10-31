@@ -6,9 +6,11 @@ import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
 import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from '../data/tones';
 import { esc, money, n0, n1, priceText } from '../core/format';
-import type { AccentKind, AppState, CeilingKind, FamKey, Metrics, Rule, Tier, Wall } from '../core/types';
+import type { AccentKind, AppState, CeilingKind, FamKey, Metrics, Product, Rule, Tier, Wall } from '../core/types';
 import { texSet, type TexKind } from '../scene/materials';
 import { fillThumbs } from '../scene/thumbs';
+import * as THREE from 'three';
+import { CCT, CCT_MAX, CCT_MIN, isLight, isRgb } from '../core/color';
 import { wallFrame } from '../core/geometry';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,6 +45,8 @@ export interface UiActions {
   setPanel(uid: number, pw: number, ph: number, y: number): void;
   /** Panel sobre el zócalo o desde el piso. */
   setPanelBase(uid: number, base: 'zocalo' | 'piso'): void;
+  /** Ajusta la luz de una luminaria (null vuelve a la de fábrica). */
+  setLight(uid: number, patch: { k?: number; rgb?: string; dim?: number } | null, live?: boolean): void;
   /** Vuelve las pantallas al arco automático. */
   resetScreens(): void;
   /** Ángulo de la bisagra de la pantalla elegida (°). */
@@ -312,7 +316,7 @@ export function renderSelection(s: AppState, a: UiActions) {
     <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : d.kind === 'speaker' ? 'Girar 15°' : d.kind === 'monitor' ? 'Girar 5°' : 'Girar 90°'}</button>` : ''}
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn danger" id="sDel">Quitar</button></div>
-    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}
+    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}${isLight(d) ? lightHtml(it, d) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
   const det = el.querySelector('details') as HTMLDetailsElement;
   det.ontoggle = () => { moreOpen = det.open; };
@@ -330,6 +334,7 @@ export function renderSelection(s: AppState, a: UiActions) {
     ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
     el.querySelectorAll<HTMLButtonElement>('[data-base]').forEach((b) => (b.onclick = () => a.setPanelBase(it.uid, b.dataset.base as 'piso')));
   }
+  if (isLight(d)) bindLight(el, it, a);
   el.querySelectorAll<HTMLButtonElement>('[data-pn]').forEach((b) => (b.onclick = () => a.setPanelSel(Number(b.dataset.pn))));
   el.querySelector<HTMLButtonElement>('#scAuto')?.addEventListener('click', () => a.resetScreens());
   el.querySelector<HTMLInputElement>('#scHinge')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (!Number.isNaN(v)) a.setHinge(it.uid, v); });
@@ -501,6 +506,64 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
   });
+}
+
+/* ------------------------------ Color de la luz ------------------------------ */
+/** Ajuste de la luz: blancos cálido, neutro y frío, temperatura en Kelvin, brillo y rueda de color. */
+function lightHtml(it: AppState['items'][number], d: Product): string {
+  const l = it.light ?? {};
+  const k = l.k ?? 3000;
+  const dim = Math.round((l.dim ?? 1) * 100);
+  const preset = !l.rgb && l.k ? (Object.entries(CCT).find(([, v]) => v === l.k)?.[0] ?? '') : '';
+  const rgb = isRgb(d);
+  const dot = (() => {
+    if (!l.rgb) return '';
+    const hsl = { h: 0, s: 0, l: 0 };
+    new THREE.Color(l.rgb).getHSL(hsl);
+    const a = hsl.h * Math.PI * 2;
+    return `<i class="dot-w" style="left:${50 + Math.sin(a) * hsl.s * 50}%;top:${50 - Math.cos(a) * hsl.s * 50}%;background:${l.rgb}"></i>`;
+  })();
+  return `<div class="lightbox">
+    <div class="tl">Luz · <em>${l.rgb ? 'color' : l.k ? `${l.k} K` : 'de fábrica'}</em></div>
+    <div class="pbase" role="group" aria-label="Blanco">
+      <button class="btn" data-cct="calida" aria-pressed="${preset === 'calida'}">Cálida</button>
+      <button class="btn" data-cct="neutra" aria-pressed="${preset === 'neutra'}">Neutra</button>
+      <button class="btn" data-cct="fria" aria-pressed="${preset === 'fria'}">Fría</button>
+    </div>
+    <div class="field"><label for="lcK">Temperatura · <b id="lcKv">${l.rgb ? '—' : k + ' K'}</b></label><input id="lcK" class="cct" type="range" min="${CCT_MIN}" max="${CCT_MAX}" step="100" value="${k}"></div>
+    <div class="field"><label for="lcD">Brillo · <b id="lcDv">${dim} %</b></label><input id="lcD" type="range" min="5" max="100" step="5" value="${dim}"></div>
+    ${rgb ? `<div class="wheelrow"><div class="wheel" id="lcW" title="Toca para elegir el color">${dot}</div>
+      <div class="note">Luminaria de color: toca la rueda (al borde, más intenso). El color rinde ≈ la mitad de lúmenes que el blanco.</div></div>` : ''}
+    ${it.light ? '<div class="row"><button class="btn" id="lcReset">Luz de fábrica</button></div>' : ''}
+  </div>`;
+}
+
+function bindLight(el: HTMLElement, it: AppState['items'][number], a: UiActions) {
+  let tm = 0;
+  const later = (f: () => void) => { clearTimeout(tm); tm = window.setTimeout(f, 90); };
+  el.querySelectorAll<HTMLButtonElement>('[data-cct]').forEach((b) => (b.onclick = () => a.setLight(it.uid, { k: CCT[b.dataset.cct as keyof typeof CCT], rgb: undefined })));
+  const k = el.querySelector<HTMLInputElement>('#lcK');
+  k?.addEventListener('input', () => { (el.querySelector('#lcKv') as HTMLElement).textContent = k.value + ' K'; later(() => a.setLight(it.uid, { k: +k.value, rgb: undefined }, true)); });
+  k?.addEventListener('change', () => setTimeout(() => a.setLight(it.uid, {}), 120));
+  const dm = el.querySelector<HTMLInputElement>('#lcD');
+  dm?.addEventListener('input', () => { (el.querySelector('#lcDv') as HTMLElement).textContent = dm.value + ' %'; later(() => a.setLight(it.uid, { dim: +dm.value / 100 }, true)); });
+  el.querySelector<HTMLButtonElement>('#lcReset')?.addEventListener('click', () => a.setLight(it.uid, null));
+  const w = el.querySelector<HTMLElement>('#lcW');
+  if (w) {
+    const pickAt = (e: PointerEvent) => {
+      const r = w.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      // La rueda arranca en rojo arriba y gira en el sentido del reloj.
+      const h = ((Math.atan2(dx, -dy) / (Math.PI * 2)) + 1) % 1;
+      const sat = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+      return '#' + new THREE.Color().setHSL(h, sat, 0.5).getHexString();
+    };
+    let on = false;
+    w.addEventListener('pointerdown', (e) => { on = true; w.setPointerCapture(e.pointerId); later(() => a.setLight(it.uid, { rgb: pickAt(e) }, true)); });
+    w.addEventListener('pointermove', (e) => { if (on) { const c = pickAt(e); later(() => a.setLight(it.uid, { rgb: c }, true)); } });
+    // Al soltar, la ficha se actualiza (texto y punto sobre la rueda).
+    w.addEventListener('pointerup', () => { on = false; setTimeout(() => a.setLight(it.uid, {}), 120); });
+  }
 }
 
 /**

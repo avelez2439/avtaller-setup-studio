@@ -4,6 +4,7 @@ import { toWorld } from './geometry';
 import type { Rig } from './rig';
 import type { AppState } from './types';
 import { K } from './rules';
+import { lumenFactor } from './color';
 import { wallBox } from './walls';
 
 /** Reflectancia media de las superficies del cuarto según el estilo. */
@@ -75,7 +76,8 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
   let task = 0;
   for (const it of s.items) {
     const d = product(it.id);
-    const lm = d.lm ?? 0;
+    // Lúmenes con el brillo y el color elegidos.
+    const lm = (d.lm ?? 0) * lumenFactor(it);
     if (d.kind === 'ceil') {
       const dx = point.x - 0;
       const dz = point.z - 0;
@@ -94,7 +96,7 @@ export function workLux(s: AppState, rig: Rig | null): LightCalc {
     } else if (d.kind === 'led' || d.kind === 'backlight') {
       flux += lm * (d.n ?? 1);
     } else if (d.kind === 'lightbar') {
-      task = Math.max(task, d.lux ?? 0);
+      task = Math.max(task, (d.lux ?? 0) * lumenFactor(it));
     } else if (d.kind === 'opening' && (d.style !== 'door' || it.id === 'op-puerta-v')) {
       // Luz natural por el vidrio: aporta al ambiente por interreflexión.
       const b = wallBox(s, it);

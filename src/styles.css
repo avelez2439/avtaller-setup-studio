@@ -441,3 +441,11 @@ body.walking .kpis,body.walking .hint{display:none}
 .mat:hover{border-color:var(--fg)}
 .mat[aria-pressed="true"]{border-color:var(--orange);box-shadow:0 0 0 2px var(--orange)}
 .hint-surf{margin:4px 0 0}
+
+/* Fila de familias del catálogo: flechas para deslizarla con el mouse */
+.famwrap{position:relative}
+.famnav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
+  background:var(--raise);color:var(--fg);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.famnav.l{left:-4px}.famnav.r{right:-4px}
+.famnav:hover{border-color:var(--fg)}
+@media (max-width:900px){.famnav{display:none}}

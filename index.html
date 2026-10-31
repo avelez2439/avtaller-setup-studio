@@ -111,7 +111,11 @@
       </div>
       <section class="tp" id="pn-cat">
         <input id="q" type="search" placeholder="Buscar producto o marca" aria-label="Buscar en el catálogo">
-        <div class="fams" id="fams"></div>
+        <div class="famwrap">
+          <button class="famnav l" id="famL" aria-label="Familias anteriores" hidden>‹</button>
+          <div class="fams" id="fams"></div>
+          <button class="famnav r" id="famR" aria-label="Más familias" hidden>›</button>
+        </div>
         <div class="cat" id="cat"></div>
       </section>
       <section class="tp" id="pn-val" hidden>

@@ -104,6 +104,21 @@ export function renderFams(s: AppState, a: UiActions) {
   const el = $('fams');
   el.innerHTML = keys.map((f) => `<button class="fam" data-f="${f}" aria-pressed="${f === s.fam}">${f === 'all' ? 'Todo' : FAMS[f as FamKey]}</button>`).join('');
   el.querySelectorAll<HTMLButtonElement>('.fam').forEach((b) => (b.onclick = () => a.setFam(b.dataset.f as AppState['fam'])));
+  // La fila se desliza: con flechas, con la rueda del mouse o arrastrando; la familia elegida queda a la vista.
+  const L = $('famL'), R = $('famR');
+  const upd = () => { L.hidden = el.scrollLeft < 4; R.hidden = el.scrollLeft + el.clientWidth > el.scrollWidth - 4; };
+  if (!el.dataset.nav) {
+    el.dataset.nav = '1';
+    const step = () => Math.max(120, el.clientWidth * 0.7);
+    L.onclick = () => el.scrollBy({ left: -step(), behavior: 'smooth' });
+    R.onclick = () => el.scrollBy({ left: step(), behavior: 'smooth' });
+    el.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    el.addEventListener('scroll', upd, { passive: true });
+    new ResizeObserver(upd).observe(el);
+  }
+  const cur = el.querySelector<HTMLElement>('.fam[aria-pressed="true"]');
+  if (cur && (cur.offsetLeft < el.scrollLeft || cur.offsetLeft + cur.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = cur.offsetLeft - 24;
+  requestAnimationFrame(upd);
 }
 
 export function renderCatalog(s: AppState, a: UiActions) {

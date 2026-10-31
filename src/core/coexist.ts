@@ -1,5 +1,6 @@
 import { product } from '../data/catalog';
-import type { AppState, Kind, Placed } from './types';
+import type { AppState, Kind, Placed, Wall } from './types';
+import { wallFrame } from './geometry';
 import { panelBox, wallBox, wallLength } from './walls';
 
 /* ------------------------------------------------------------------ *
@@ -140,22 +141,19 @@ export function wallSpan(s: Pick<AppState, 'room'>, it: Placed): Span | null {
 const AGAINST = 0.12;
 
 /** Muebles de piso recostados contra un muro (bibliotecas, equipos), como tramos de ese muro (de 0 a su altura). */
-export function floorSpans(s: Pick<AppState, 'room' | 'items'>, wall: 'back' | 'left', outline: (it: Placed) => { x: number; z: number }[]): Span[] {
-  const R = s.room;
+export function floorSpans(s: Pick<AppState, 'room' | 'items'>, wall: Wall, outline: (it: Placed) => { x: number; z: number }[]): Span[] {
+  const f = wallFrame(s.room, wall);
   const out: Span[] = [];
   for (const it of s.items) {
     const d = product(it.id);
     // Escritorios, sillas, cockpits y lámparas dejan pasar un panel detrás (van separados del muro).
     if (d.mount !== 'floor' || !d.dims || ['rug', 'desk', 'chair', 'cockpit', 'lamp'].includes(d.kind)) continue;
     const pts = outline(it);
-    if (wall === 'back') {
-      if (Math.min(...pts.map((p) => p.z)) > -R.l / 2 + AGAINST) continue;
-      out.push({ a0: Math.min(...pts.map((p) => p.x)), a1: Math.max(...pts.map((p) => p.x)), y0: 0, y1: d.dims[2], it });
-    } else {
-      if (Math.min(...pts.map((p) => p.x)) > -R.w / 2 + AGAINST) continue;
-      // En el muro izquierdo, w crece hacia +z.
-      out.push({ a0: Math.min(...pts.map((p) => p.z)), a1: Math.max(...pts.map((p) => p.z)), y0: 0, y1: d.dims[2], it });
-    }
+    // Distancia al muro (hacia adentro) y posición a lo largo de él.
+    const dist = Math.min(...pts.map((p) => (p.x - f.o.x) * f.n.x + (p.z - f.o.z) * f.n.z));
+    if (dist > AGAINST) continue;
+    const along = pts.map((p) => (p.x - f.o.x) * f.u.x + (p.z - f.o.z) * f.u.z);
+    out.push({ a0: Math.min(...along), a1: Math.max(...along), y0: 0, y1: d.dims[2], it });
   }
   return out;
 }

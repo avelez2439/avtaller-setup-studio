@@ -60,3 +60,28 @@ export const snapTo = (v: number, step: number) => Math.round(v / step) * step;
 
 /** Normaliza un ángulo a [0, 360). */
 export const norm360 = (a: number) => ((a % 360) + 360) % 360;
+
+/**
+ * Marco de un muro: origen o (centro del muro a ras de piso, cara interior), dirección u en la que
+ * crece la posición w a lo largo del muro, normal n hacia el cuarto y largo. rotY gira un grupo para
+ * que su +z local sea n; sign indica si su +x local va en el sentido de u (1) o al revés (−1).
+ * Fondo y frontal: w crece hacia +x; izquierdo y derecho: w crece hacia +z.
+ */
+export interface WallFrame { o: V2; u: V2; n: V2; len: number; rotY: number; sign: 1 | -1 }
+
+export const WALLS = ['back', 'right', 'front', 'left'] as const;
+
+export function wallFrame(room: { w: number; l: number }, wall: 'back' | 'left' | 'right' | 'front'): WallFrame {
+  const { w: W, l: L } = room;
+  switch (wall) {
+    case 'left': return { o: { x: -W / 2, z: 0 }, u: { x: 0, z: 1 }, n: { x: 1, z: 0 }, len: L, rotY: Math.PI / 2, sign: -1 };
+    case 'right': return { o: { x: W / 2, z: 0 }, u: { x: 0, z: 1 }, n: { x: -1, z: 0 }, len: L, rotY: -Math.PI / 2, sign: 1 };
+    case 'front': return { o: { x: 0, z: L / 2 }, u: { x: 1, z: 0 }, n: { x: 0, z: -1 }, len: W, rotY: Math.PI, sign: -1 };
+    default: return { o: { x: 0, z: -L / 2 }, u: { x: 1, z: 0 }, n: { x: 0, z: 1 }, len: W, rotY: 0, sign: 1 };
+  }
+}
+
+/** Punto del cuarto a w metros a lo largo del muro y d metros hacia adentro. */
+export function onWall(f: WallFrame, w: number, d = 0): V2 {
+  return { x: f.o.x + f.u.x * w + f.n.x * d, z: f.o.z + f.u.z * w + f.n.z * d };
+}

@@ -1,5 +1,6 @@
 import { product } from '../data/catalog';
-import type { AppState, Placed, Product } from './types';
+import type { AppState, Placed, Product, Wall } from './types';
+import { wallFrame } from './geometry';
 
 /** Medidas mínimas de un panel recortado (m). */
 export const PANEL_MIN = { w: 0.2, h: 0.2 };
@@ -49,7 +50,7 @@ export const isDecor = (d: Product) => d.kind === 'walldecor';
 export const DECOR_Y = 1.6;
 
 /** Largo del muro donde está el objeto (m). */
-export const wallLength = (s: Pick<AppState, 'room'>, it: Placed) => (it.wall === 'left' ? s.room.l : s.room.w);
+export const wallLength = (s: Pick<AppState, 'room'>, it: Placed) => wallFrame(s.room, it.wall ?? 'back').len;
 
 /**
  * Medidas efectivas de un panel de muro: las del catálogo o las recortadas por el usuario,
@@ -134,9 +135,9 @@ export function itemPrice(s: Pick<AppState, 'room'>, it: Placed): number {
  * Tramos del zócalo a lo largo de un muro (m, desde el centro): el muro completo menos
  * lo que ocupan los paneles que arrancan desde el piso. Vacío si el cuarto no lleva zócalo.
  */
-export function zocaloRuns(s: WallState, wall: 'back' | 'left'): [number, number][] {
+export function zocaloRuns(s: WallState, wall: Wall): [number, number][] {
   if (s.noZocalo) return [];
-  const half = (wall === 'left' ? s.room.l : s.room.w) / 2;
+  const half = wallFrame(s.room, wall).len / 2;
   const cuts = (s.items ?? [])
     // Solo los paneles que de verdad llegan al piso (no los que el boiserie recortó por encima).
     .filter((it) => it.wall === wall && it.base === 'piso' && isPanel(product(it.id)) && panelBox(s, it).y0 < ZOCALO_H)

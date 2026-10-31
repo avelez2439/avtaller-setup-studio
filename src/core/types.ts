@@ -16,7 +16,8 @@ export type Kind =
 /** Dónde vive el objeto: piso, sobre el escritorio/cockpit, en un muro o en el cielo raso. */
 export type Mount = 'floor' | 'desk' | 'wall' | 'ceiling';
 export type Tier = 'Entrada' | 'Media' | 'Premium' | 'AV Taller' | 'Cliente';
-export type Wall = 'back' | 'left';
+/** Muros del cuarto: fondo (−z), izquierdo (−x), derecho (+x) y frontal (+z). */
+export type Wall = 'back' | 'left' | 'right' | 'front';
 
 /** Ficha técnica de un producto. Unidades: m, kg, W, lm, lux, BTU/h, USD. */
 export interface Product {

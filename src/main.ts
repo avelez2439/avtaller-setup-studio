@@ -6,6 +6,7 @@ import { computeRig } from './core/rig';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
+import { wallFrame } from './core/geometry';
 import { product } from './data/catalog';
 import { PROFILE_NAMES } from './data/styles';
 import type { AppState, Profile, WallView } from './core/types';
@@ -134,9 +135,9 @@ const actions: UiActions = {
       const p: [number, number] = [sp.x + (dx * Math.cos(r) - dz * Math.sin(r)) * k, sp.z + (dx * Math.sin(r) + dz * Math.cos(r)) * k];
       if (sp.side < 0) it.spL = p; else it.spR = p;
     } else if (d.mount === 'wall') {
-      // En el muro izquierdo, w crece hacia +z.
       const len = d.kind === 'panel' || d.kind === 'walldecor' ? wallBox(s, it).pw : it.len ?? 0.5;
-      it.w = clampAlong(s, it, (it.w ?? 0) + (it.wall === 'back' ? dx : dz), len);
+      const fr = wallFrame(s.room, it.wall ?? 'back');
+      it.w = clampAlong(s, it, (it.w ?? 0) + dx * fr.u.x + dz * fr.u.z, len);
     }
     refresh();
     buzz(collides(s, it) ? 35 : 5);

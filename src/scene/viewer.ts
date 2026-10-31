@@ -13,7 +13,7 @@ import { clampIn, footprint, isDeskAcc, setRotation, walkStart, walkStep } from 
 import { clampAlong, isDecor, isPanel, panelBox, panelRaw, wallBox } from '../core/walls';
 import { floorGizmo, wallGizmo, type Handle } from './gizmo';
 import { ANTHRO } from '../core/rig';
-import { deg, norm360, snapTo, toWorld } from '../core/geometry';
+import { deg, norm360, onWall, snapTo, toWorld, wallFrame } from '../core/geometry';
 import type { Rig } from '../core/rig';
 import type { AppState, Placed } from '../core/types';
 import { buildRoom } from './room';
@@ -514,11 +514,13 @@ export class Viewer {
       const vert = panel || isDecor(d);
       const box = vert ? wallBox(this.s, it) : { pw: it.len ?? d.pw ?? 0.8, ph: d.ph ?? 0.3, y0: R.h - 0.32 - (d.ph ?? 0.3) / 2 };
       const yc = box.y0 + box.ph / 2;
-      const c = it.wall === 'left' ? new THREE.Vector3(-R.w / 2 + 0.05, yc, it.w ?? 0) : new THREE.Vector3(it.w ?? 0, yc, -R.l / 2 + 0.05);
+      const fr = wallFrame(R, it.wall ?? 'back');
+      const p = onWall(fr, it.w ?? 0, 0.05);
+      const c = new THREE.Vector3(p.x, yc, p.z);
       g = wallGizmo(box.pw, box.ph, size(c), panel, vert);
       g.position.copy(c);
-      // En el muro izquierdo, +x del manipulador apunta a +z (sentido de w).
-      g.rotation.y = it.wall === 'left' ? -Math.PI / 2 : 0;
+      // El +x del manipulador apunta en el sentido de w (hacia +x o hacia +z).
+      g.rotation.y = fr.u.x ? 0 : -Math.PI / 2;
     }
     if (g) { this.gizmo = g; this.scene.add(g); }
     this.dirty = true;
@@ -586,8 +588,10 @@ export class Viewer {
       if (h === 'xz' && it.lx == null) Object.assign(it, { lx, lz });
     } else if (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding') {
       kind = 'wall';
-      if (it.wall === 'left') { plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), R.w / 2); U = new THREE.Vector3(0, 0, 1); }
-      else { plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), R.l / 2); U = new THREE.Vector3(1, 0, 0); }
+      const fr = wallFrame(R, it.wall ?? 'back');
+      const n = new THREE.Vector3(fr.n.x, 0, fr.n.z);
+      plane = new THREE.Plane(n, -(fr.o.x * fr.n.x + fr.o.z * fr.n.z));
+      U = new THREE.Vector3(fr.u.x, 0, fr.u.z);
       V = new THREE.Vector3(0, 1, 0);
       center = new THREE.Vector3();
       if (!isPanel(d) && !isDecor(d) && h !== 'w') h = 'w';

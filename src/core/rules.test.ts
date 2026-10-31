@@ -748,3 +748,31 @@ describe('giro de todos los objetos y soportes', () => {
     expect(rule(s, 'arm-count')?.status).toBe('warn');
   });
 });
+
+describe('cuatro muros', () => {
+  it('"Cambiar de muro" recorre fondo, derecho, frontal e izquierdo', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-tonor');
+    p.wall = 'back';
+    const seen = [p.wall];
+    for (let i = 0; i < 4; i++) { rotateItem(s, p); seen.push(p.wall); }
+    expect(seen).toEqual(['back', 'right', 'front', 'left', 'back']);
+  });
+  it('un panel en el muro derecho no queda detrás de una biblioteca recostada en él', () => {
+    const s = newState();
+    const lib = addItem(s, 'lib-avt');
+    // Biblioteca contra el muro derecho, de frente al cuarto.
+    lib.rot = 90; lib.x = s.room.w / 2 - footprint(lib).hw; lib.z = 0;
+    const p = addItem(s, 'acu-tonor');
+    p.wall = 'right'; p.w = 0;
+    expect(wallConflicts(s, p, outline)).toContain(lib);
+  });
+  it('el zócalo se corta en cualquier muro detrás de un panel desde el piso', () => {
+    const s = newState();
+    const p = addItem(s, 'acu-avt');
+    p.wall = 'front'; p.w = 0.3;
+    setPanelBase(s, p, 'piso');
+    const runs = zocaloRuns(s, 'front');
+    expect(runs.some(([a0, a1]) => a0 < 0.3 && a1 > 0.3)).toBe(false);
+  });
+});

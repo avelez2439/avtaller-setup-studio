@@ -1,6 +1,6 @@
 import { itemProduct, product } from '../data/catalog';
 import { PRESETS } from '../data/styles';
-import { aabbHalf, corners, norm360, overlap, toLocal, type V2 } from './geometry';
+import { aabbHalf, corners, norm360, overlap, toLocal, WALLS, type V2 } from './geometry';
 import type { AppState, Placed, Profile } from './types';
 import { DESK_ACC } from './rig';
 import { freeAlong, lampHead, MONITOR_ZONE } from './coexist';
@@ -108,12 +108,11 @@ export function place(s: AppState, it: Placed): void {
     it.wall = d.wall ?? 'back';
     it.w = 0;
     if (d.kind === 'split') { it.wall = 'left'; it.w = R.l / 2 - 0.7; }
-    // Busca el tramo libre más cercano de su muro; si el muro está lleno, prueba el otro.
+    // Busca el tramo libre más cercano de su muro; si está lleno, prueba los demás en orden.
     if (!freeAlong(s, it, outline)) {
       const w0 = it.wall;
-      it.wall = w0 === 'back' ? 'left' : 'back';
-      it.w = 0;
-      if (!freeAlong(s, it, outline)) { it.wall = w0; it.w = 0; }
+      const order = [w0, ...WALLS.filter((x) => x !== w0)];
+      if (!order.slice(1).some((w) => { it.wall = w; it.w = 0; return freeAlong(s, it, outline); })) { it.wall = w0; it.w = 0; }
     }
     return;
   }
@@ -189,7 +188,8 @@ export function canRotate(it: Placed): boolean {
 /** Gira 90° un objeto de piso o de escritorio, o pasa al otro muro uno de pared. */
 export function rotateItem(s: AppState, it: Placed): void {
   const d = product(it.id);
-  if (d.mount === 'wall') { it.wall = it.wall === 'back' ? 'left' : 'back'; it.w = 0; }
+  // Los de pared pasan al siguiente muro: fondo → derecho → frontal → izquierdo.
+  if (d.mount === 'wall') { it.wall = WALLS[(WALLS.indexOf(it.wall ?? 'back') + 1) % 4]; it.w = 0; }
   else turnItem(s, it, d.kind === 'speaker' ? 15 : 90);
 }
 

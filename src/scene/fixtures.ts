@@ -4,6 +4,7 @@ import type { Rig } from '../core/rig';
 import type { AppState, Placed, Product, StyleDef } from '../core/types';
 import { box, cyl, glow, pbr, plain, rbox, screenTex, sphere, tube } from './materials';
 import { group, M } from './models';
+import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
 import { pot, pothos } from './flora';
 import { BOISERIE_H, panelBox, wallBox, zocaloH } from '../core/walls';
@@ -36,14 +37,16 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
   const d = product(it.id);
   const R = s.room;
   const g = group(it.uid, parent);
-  const along = it.wall === 'back' ? R.w : R.l;
-  if (it.wall === 'back') g.position.set(0, 0, -R.l / 2);
-  else { g.position.set(-R.w / 2, 0, 0); g.rotation.y = Math.PI / 2; }
+  // El grupo se pone en la cara interior del muro con su +z hacia el cuarto.
+  const fr = wallFrame(R, it.wall ?? 'back');
+  const along = fr.len;
+  g.position.set(fr.o.x, 0, fr.o.z);
+  g.rotation.y = fr.rotY;
   const inner = new THREE.Group();
   inner.name = 'inner';
   g.add(inner);
-  // En el muro izquierdo el grupo gira 90°: x local = −w equivale a z = w en el cuarto.
-  inner.position.x = it.wall === 'back' ? (it.w ?? 0) : -(it.w ?? 0);
+  // En los muros izquierdo y frontal el +x local va contra el sentido de w.
+  inner.position.x = fr.sign * (it.w ?? 0);
 
   if (d.kind === 'panel') {
     // Medidas recortadas por el usuario (o las de catálogo), limitadas al muro.

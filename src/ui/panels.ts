@@ -64,6 +64,9 @@ function swatches(list: Tone[], cur: string | undefined, attr: string): string {
 }
 const toneName = (list: Tone[], c?: string) => list.find((t) => t.c === c)?.name ?? 'de referencia';
 
+/** Nombres de los muros para la ficha. */
+export const WALL_NAMES: Record<string, string> = { back: 'de fondo', left: 'izquierdo', right: 'derecho', front: 'frontal' };
+
 const tierCls = (t: Tier) => (t === 'AV Taller' ? 'tier avt' : 'tier');
 
 export function renderStyles(s: AppState, a: UiActions) {
@@ -141,7 +144,7 @@ export function renderSelection(s: AppState, a: UiActions) {
   if (!it) { el.hidden = true; return; }
   const d = product(it.id);
   const acc = isDeskAcc(it);
-  const where = acc ? (it.lx != null || it.lrot != null ? 'Sobre el escritorio, ubicado a mano' : 'Sobre el escritorio, en su posición ergonómica') : d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + (it.wall === 'back' ? 'de fondo' : 'lateral') : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
+  const where = acc ? (it.lx != null || it.lrot != null ? 'Sobre el escritorio, ubicado a mano' : 'Sobre el escritorio, en su posición ergonómica') : d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + WALL_NAMES[it.wall ?? 'back'] : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
   const rot = canRotate(it);
   const floor = d.mount === 'floor';
   const g = floor ? wallGaps(s, it) : null;

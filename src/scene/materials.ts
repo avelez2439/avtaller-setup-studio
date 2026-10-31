@@ -41,7 +41,7 @@ export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnes
 
 export type TexKind =
   | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
-  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork';
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc';
 
 /**
  * Tamaño real (m) que cubre una repetición de la textura en u y v.
@@ -56,6 +56,8 @@ export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
   stone: [2.4, 1.2], // caliza en sillares: hiladas de 30 cm, piezas de 40 a 80 cm
   ledge: [1.2, 0.6], // piedra laja: tiras de 4 a 9 cm de alto
   formwork: [2.4, 1.2], // concreto a la vista: tableros de 120 × 60 cm con pasadores
+  oakslat: [0.32, 2.4], // 8 listones de 4 cm × 2,4 m, cada uno con su veta (se reparten al azar)
+  wpc: [0.32, 2.4], // 8 listones de WPC (compuesto de madera y plástico)
   brick: [2.04, 1.04], // ladrillo tolete 24,5 × 5,5 cm con junta de 1 cm
   concrete: [2, 2],
   plaster: [2, 2],
@@ -63,7 +65,7 @@ export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
 };
 
 /** Resolución por tipo: más texeles donde la cámara se acerca (pisos y cubiertas). */
-const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 1024, stone: 1024, ledge: 1024, formwork: 1024, brick: 1024 };
+const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 1024, stone: 1024, ledge: 1024, formwork: 1024, brick: 1024, oakslat: 1024, wpc: 512 };
 
 export const repFor = (kind: TexKind, w: number, h: number): [number, number] => {
   const m = TEX_M[kind] ?? [1, 1];
@@ -312,6 +314,25 @@ function fields(kind: TexKind, size: number): Fields {
           }
           break;
         }
+        case 'oakslat': {
+          // Ocho listones de roble macizo, cada uno con su propia veta (anillos, fibra y poros abiertos),
+          // tono y saturación; la veta corre a lo largo del listón (v).
+          const col = Math.floor(u * 8);
+          const c = frac(u * 8);
+          const g = oakGrain(v, c, SV, SU / 8, col * 7 + 3);
+          const tone = (hash(col, 0, 61) - 0.5) * 0.09;
+          const sat = (hash(col, 1, 61) - 0.5) * 0.08;
+          const knot = fbm(u, v, 8, 1, 2, 63 + col) > 0.83 ? (fbm(u, v, 40, 5, 2, 65) - 0.5) * 0.12 : 0;
+          put(i, tone - g.dark * 0.1 + knot, 0.55 + g.r + (hash(col, 2, 61) - 0.5) * 0.06, g.h, -0.08 + sat, (hash(col, 3, 61) - 0.5) * 0.015);
+          break;
+        }
+        case 'wpc': {
+          // WPC: color parejo, ranurado fino estampado que se repite, brillo satinado de plástico.
+          const groove = Math.pow(Math.sin(u * 8 * 24 * Math.PI) * 0.5 + 0.5, 6);
+          const emb = fbm(u, v, 30, 2, 2, 67);
+          put(i, -groove * 0.03 + (emb - 0.5) * 0.015, 0.42 + groove * 0.05, 0.6 - groove * 0.15 + (emb - 0.5) * 0.05, -0.03);
+          break;
+        }
         case 'ledge': {
           // Piedra laja: tiras apiladas de 4 a 9 cm, de 15 a 45 cm de largo, cada una a su
           // profundidad, cara partida y tonos que van del gris al ocre; sombra honda entre tiras.
@@ -448,7 +469,7 @@ function fields(kind: TexKind, size: number): Fields {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

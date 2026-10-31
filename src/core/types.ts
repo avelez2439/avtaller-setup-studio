@@ -44,6 +44,8 @@ export interface Product {
   // Escritorios y cockpits
   load?: number;
   lift?: boolean;
+  /** Listones en WPC (compuesto de madera y plástico) en lugar de madera. */
+  wpc?: boolean;
   /** Ventana: altura del antepecho (borde inferior) por defecto (m). */
   sill?: number;
   /** Mueble a medida: rango de largo y fondo que se puede pedir (m). */

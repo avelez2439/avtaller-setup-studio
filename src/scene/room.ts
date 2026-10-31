@@ -4,6 +4,7 @@ import { finishesOf, wallFinish } from '../data/styles';
 import { box, glow, pbr, plain, repFor, type TexKind } from './materials';
 import { CEILINGS } from '../data/styles';
 import { PHOT } from './fixtures';
+import { slatMesh } from './slats';
 import { openingsOn, wallPieces, ZOCALO_H, zocaloRuns, type WallRect } from '../core/walls';
 import { onWall, WALLS, wallFrame } from '../core/geometry';
 
@@ -45,7 +46,8 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
       case 'travertine': return pbr('travertine', c, { rep: repFor('travertine', len, R.h), rough: 1, normal: 0.5 });
       case 'microcement': return pbr('microcement', c, { rep: repFor('microcement', len, R.h), rough: 1, normal: 0.4, clearcoat: 0.1 });
       case 'limewash': return pbr('limewash', c, { rep: repFor('limewash', len, R.h), rough: 1, normal: 0.6 });
-      case 'slats': return pbr('felt', '#2a2826', { rep: [len, R.h], rough: 1 });
+      // Fieltro acústico detrás de los listones: fibra fina, sin relieve grueso.
+      case 'slats': return pbr('felt', '#232120', { rep: [len * 4, R.h * 4], rough: 1, normal: 0.35 });
       default: return pbr('plaster', c, { rep: repFor('plaster', len, R.h), rough: 1, normal: dark ? 0.08 : 0.25 });
     }
   };
@@ -106,25 +108,16 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
     const len = wallFrame(R, side).len;
     const sw = 0.045, gap = 0.02, depth = 0.02;
     const n = Math.floor(len / (sw + gap));
-    const geo = new THREE.BoxGeometry(sw, R.h, depth);
-    const mat = pbr('wood', wf.color, { rep: [0.15, R.h / 1.2], rot: Math.PI / 2, rough: 1, normal: 0.6, clearcoat: 0.1 });
-    const inst = new THREE.InstancedMesh(geo, mat, n);
-    const m4 = new THREE.Matrix4();
     const x0 = -((n - 1) * (sw + gap)) / 2;
-    // Sin listones donde hay puertas o ventanas.
+    // Sin listones donde hay puertas o ventanas; roble macizo de AV Taller con veta real.
     const holes = openingsOn(s, side);
     const sign = wallFrame(R, side).sign;
-    let k = 0;
+    const xs: number[] = [];
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (sw + gap);
-      if (holes.some((h) => x > h.a0 - sw && x < h.a1 + sw)) continue;
-      m4.makeTranslation(sign * x, R.h / 2, t / 2 + depth / 2);
-      inst.setMatrixAt(k++, m4);
+      if (!holes.some((h) => x > h.a0 - sw && x < h.a1 + sw)) xs.push(sign * x);
     }
-    inst.count = k;
-    inst.receiveShadow = true;
-    inst.castShadow = false;
-    walls[side].add(inst);
+    if (xs.length) walls[side].add(slatMesh(xs, sw, R.h, depth, 0, t / 2 + depth / 2, wf.color));
   }
 
   // Zócalo de 8 cm con bisel, cortado donde un panel arranca desde el piso.

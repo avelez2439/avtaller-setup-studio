@@ -7,6 +7,7 @@ import { group, M } from './models';
 import { CEILINGS } from '../data/styles';
 import { wallFrame } from '../core/geometry';
 import { buildDeskAcc } from './desk';
+import { slatMesh } from './slats';
 import { pot, pothos } from './flora';
 import { BOISERIE_H, openingsOn, panelBox, wallBox, wallPieces, zocaloH } from '../core/walls';
 import { spansOverlap, wallSpan } from '../core/coexist';
@@ -57,15 +58,10 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       box(pw, ph, 0.012, M.felt(it.tone2 ?? '#1d1c1b'), 0, y0 + ph / 2, 0.006, inner);
       const sw = 0.027, gap = 0.013;
       const n = Math.max(1, Math.round(pw / (sw + gap)));
-      const woodC = it.tone ?? (d.brand === 'AV Taller' ? (st.key === 'motor' ? '#7a5236' : '#b98a5c') : '#9c7650');
-      const geo = new THREE.BoxGeometry(sw, ph, 0.02);
-      const mat = pbr('wood', woodC, { rep: [0.12, ph / 1.2], rot: Math.PI / 2, rough: 1, normal: 0.6, clearcoat: 0.15 });
-      const inst = new THREE.InstancedMesh(geo, mat, n);
-      const m4 = new THREE.Matrix4();
+      // Roble o chapa real: veta distinta en cada listón. WPC: color parejo y ranurado repetido.
+      const woodC = it.tone ?? (d.wpc ? '#7b5f4a' : d.brand === 'AV Taller' ? (st.key === 'motor' ? '#7a5236' : '#b98a5c') : '#9c7650');
       const x0 = -((n - 1) * (sw + gap)) / 2;
-      for (let i = 0; i < n; i++) { m4.makeTranslation(x0 + i * (sw + gap), y0 + ph / 2, 0.022); inst.setMatrixAt(i, m4); }
-      inst.castShadow = inst.receiveShadow = true;
-      inner.add(inst);
+      inner.add(slatMesh(Array.from({ length: n }, (_, i) => x0 + i * (sw + gap)), sw, ph, 0.02, y0, 0.022, woodC, !!d.wpc));
     } else {
       // Espuma en cuñas: módulos de 30 × 30 cm alternando orientación.
       // Módulos de 30 cm: se recorta en número entero de módulos.

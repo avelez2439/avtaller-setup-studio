@@ -20,6 +20,7 @@ import { buildRoom } from './room';
 import { buildFloorItem, group } from './models';
 import { buildCeilingItem, buildRig, buildWallItem, PHOT } from './fixtures';
 import { buildDims } from './dims';
+import { moveChain, setHinge, startChain } from '../core/screens';
 import { box, plain } from './materials';
 import { dolly, frameDistance, look, lookQuat, orbit, pan, stepTween, type Tween } from './nav';
 
@@ -39,7 +40,7 @@ export interface ViewerEvents {
 interface HDrag {
   h: Handle;
   it: Placed;
-  kind: 'floor' | 'desk' | 'wall' | 'spk';
+  kind: 'floor' | 'desk' | 'wall' | 'spk' | 'mon';
   plane: THREE.Plane;
   p0: THREE.Vector3;
   center: THREE.Vector3;
@@ -508,6 +509,16 @@ export class Viewer {
       g = floorGizmo(Math.hypot(dm[0], dm[1]) / 2, size(c));
       g.position.copy(c);
       g.rotation.y = THREE.MathUtils.degToRad(it.rot);
+    } else if (d.kind === 'monitor' && this.rig?.isDesk) {
+      const m = this.monitorOf(it);
+      if (!m) return;
+      const w = toWorld(this.rig.host, m.cx, m.cz);
+      const c = new THREE.Vector3(w.x, this.rig.top + 0.006, w.z);
+      g = floorGizmo(m.anchor ? Math.min(0.35, m.p.w / 2) : 0.12, size(c) * 0.7);
+      // Las laterales no se mueven por ejes: se arrastran con la cadena y giran sobre su bisagra.
+      if (!m.anchor) g.children.filter((o) => o.userData.h === 'x' || o.userData.h === 'z').forEach((o) => g!.remove(o));
+      g.position.copy(c);
+      g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
     } else if (d.kind === 'speaker' && this.rig?.isDesk) {
       const sp = this.speakerOf();
       if (!sp) return;
@@ -542,6 +553,25 @@ export class Viewer {
     this.dirty = true;
   }
 
+  /**
+   * Pantalla elegida de la cadena (de este monitor): índice, si es la ancla, y el punto donde se
+   * pone el manipulador (centro de la ancla o la bisagra de la lateral, local al escritorio).
+   */
+  private monitorOf(it: Placed) {
+    const r = this.rig;
+    if (!r) return null;
+    const own = r.panels.map((p, i) => ({ p, i })).filter((x) => x.p.uid === it.uid);
+    if (!own.length) return null;
+    const pick = own.find((x) => x.i === this.s.selPanel) ?? own.find((x) => x.i === r.anchor) ?? own[0];
+    const { p, i } = pick;
+    const anchor = i === r.anchor;
+    // Bisagra: el borde que toca a la vecina hacia la ancla.
+    const sgn = i > r.anchor ? -1 : 1;
+    const cx = anchor ? p.x : p.x + sgn * Math.cos(p.yaw) * (p.w / 2);
+    const cz = anchor ? p.z : p.z - sgn * Math.sin(p.yaw) * (p.w / 2);
+    return { p, i, anchor, cx, cz };
+  }
+
   /** Parlante seleccionado del par (el izquierdo si no se ha tocado ninguno). */
   private speakerOf() {
     const sps = this.rig?.speakers ?? [];
@@ -573,6 +603,20 @@ export class Viewer {
       center = new THREE.Vector3(it.x, 0, it.z);
       U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
       V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+    } else if (d.kind === 'monitor' && this.rig?.isDesk) {
+      const host = startChain(this.s);
+      const m = this.monitorOf(it);
+      if (!host?.chain || !m) return false;
+      kind = 'mon';
+      const r = THREE.MathUtils.degToRad(this.rig.host.rot);
+      plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.rig.top);
+      const w = toWorld(this.rig.host, m.cx, m.cz);
+      center = new THREE.Vector3(w.x, this.rig.top, w.z);
+      U = new THREE.Vector3(Math.cos(r), 0, -Math.sin(r));
+      V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
+      lx = host.chain.x;
+      lz = host.chain.z;
+      lrot = m.anchor ? host.chain.yaw : host.chain.hinges[m.i] ?? 0;
     } else if (d.kind === 'speaker' && this.rig?.isDesk) {
       const sp = this.speakerOf();
       if (!sp) return false;
@@ -638,7 +682,7 @@ export class Viewer {
     dr.moved = true;
     const { it, start: s0, h } = dr;
     const snap = this.s.snap;
-    const step = dr.kind === 'desk' || dr.kind === 'spk' ? 0.01 : snap ? 0.05 : 0.01;
+    const step = dr.kind === 'desk' || dr.kind === 'spk' || dr.kind === 'mon' ? 0.01 : snap ? 0.05 : 0.01;
     const sn = (v: number) => snapTo(v, step);
     const du = sn(dv3.dot(dr.U));
     const dv = sn(dv3.dot(dr.V));
@@ -649,6 +693,16 @@ export class Viewer {
       let dd = deg(a - dr.a0);
       dd = snapTo(dd, snap ? 15 : 1);
       if (dr.kind === 'floor') { setRotation(this.s, it, s0.rot + dd); tip = `${Math.round(it.rot)}°`; }
+      else if (dr.kind === 'mon') {
+        // Ancla: gira toda la cadena. Lateral: su bisagra, de 5° en 5° con imán.
+        const m = this.monitorOf(it);
+        const host = this.rig?.host;
+        if (m && host?.chain) {
+          const da = snapTo(deg(a - dr.a0), snap ? 5 : 1);
+          if (m.anchor) { host.chain.yaw = s0.lrot + da; tip = `${Math.round(host.chain.yaw)}°`; }
+          else { setHinge(this.s, m.i, s0.lrot + (m.i > (this.rig?.anchor ?? 0) ? -da : da)); tip = `bisagra ${Math.round(host.chain.hinges[m.i])}°`; }
+        }
+      }
       else if (dr.kind === 'spk') {
         // Giro respecto a la dirección del oído; con imán vuelve a 0° (apuntando al oído).
         const v = ((((s0.lrot + dd) % 360) + 540) % 360) - 180;
@@ -664,6 +718,11 @@ export class Viewer {
       // Movimiento libre: el borde de la huella queda a múltiplos de 5 cm de los muros.
       if (h === 'xz') this.snapItem(it);
       clampIn(this.s, it);
+      tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
+    } else if (dr.kind === 'mon') {
+      const mu = h === 'z' ? 0 : du;
+      const mv = h === 'x' ? 0 : dv;
+      moveChain(this.s, s0.lx + mu, s0.lz + mv);
       tip = h === 'x' ? cmTxt(mu) : h === 'z' ? cmTxt(mv) : `${cmTxt(mu)} · ${cmTxt(mv)}`;
     } else if (dr.kind === 'spk') {
       const mu = h === 'z' ? 0 : du;
@@ -748,8 +807,11 @@ export class Viewer {
       if (!(h.object as THREE.Mesh).isMesh && !(h.object as THREE.InstancedMesh).isInstancedMesh) continue;
       let o: THREE.Object3D | null = h.object;
       let side: -1 | 1 | undefined;
-      while (o && o.userData.uid == null) { if (o.userData.side) side = o.userData.side; o = o.parent; }
+      let panel: number | undefined;
+      while (o && o.userData.uid == null) { if (o.userData.side) side = o.userData.side; if (o.userData.panel != null) panel = o.userData.panel; o = o.parent; }
       if (o) {
+        // Pantallas: recuerda cuál de la cadena se tocó.
+        if (panel != null && panel !== this.s.selPanel) { this.s.selPanel = panel; if (o.userData.uid === this.s.sel) this.updateSelection(); }
         // Parlantes: recuerda cuál del par se tocó.
         if (side && side !== this.s.selSide) { this.s.selSide = side; if (o.userData.uid === this.s.sel) this.updateSelection(); }
         return o.userData.uid as number;
@@ -797,7 +859,7 @@ export class Viewer {
       const it = this.s.items.find((i) => i.uid === uid);
       if (!it) return false;
       const d = product(it.id);
-      const ok = d.mount === 'floor' || isDeskAcc(it) || (d.kind === 'speaker' && !!this.rig?.isDesk) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+      const ok = d.mount === 'floor' || isDeskAcc(it) || ((d.kind === 'speaker' || d.kind === 'monitor') && !!this.rig?.isDesk) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
       if (!ok || !this.startHandle(d.mount === 'wall' ? 'wv' : 'xz', it)) return false;
       capture(e.pointerId);
       return true;

@@ -19,7 +19,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Interfaz con el espacio primero: 3D a pantalla completa, riel y paneles flotantes, perfil en menú, ficha compacta y catálogo con botón + | Hecho |
 | 31 oct | Giro en todos los objetos (parlantes uno por uno, luces de techo) y brazos de monitor que pasan por detrás del arco; pantallas sin brazo sobre su base | Hecho |
 | 31 oct | Cuatro muros con corte según la cámara: ocultos, corte a 30 cm o transparentes, a elección del usuario | Hecho |
-| Próximo | Pantallas con imán entre sus costados (cadena con bisagras) y objetos en los cuatro muros | Por definir |
+| 31 oct | Objetos en los cuatro muros; puertas, ventanas y puertas-ventana; techo con cuatro acabados; pantallas con imán y bisagras | Hecho |
 | Próximo | Fase 5 (parte 2): menos aspecto de juguete en el resto de objetos (parlantes, lámparas, accesorios) y ajuste de luz y sombras | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace; exportar el presupuesto como imagen o PDF | Pendiente |

@@ -457,6 +457,8 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
     const pg = new THREE.Group();
     pg.position.set(p.x, p.y, p.z);
     pg.rotation.y = p.yaw;
+    // Cada pantalla de la cadena se selecciona por separado.
+    pg.userData.panel = i;
     g.add(pg);
     monitorPanel(p.d, pg, p.w, p.h, kind);
     if (rig.mountKind === 'base' || (rig.mountKind === 'brazo' && i >= armCap)) {

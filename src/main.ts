@@ -3,6 +3,7 @@ import { addItem, anchorToWall, clampIn, collides, footprint, isDeskAcc, loadPre
 import { clampAlong, clampBoiserie, panelRaw, setPanelBase, wallBox } from './core/walls';
 import { keepBothLabel, replaceWith, rivalsOf } from './core/coexist';
 import { computeRig } from './core/rig';
+import { moveChain, resetChain, setHinge, startChain, turnScreen } from './core/screens';
 import { analyze } from './core/rules';
 import { ANTHRO } from './core/rig';
 import { n1 } from './core/format';
@@ -101,7 +102,8 @@ const actions: UiActions = {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
     if (isDeskAcc(it) && it.lx == null) pinDeskAcc(it);
-    turnItem(s, it, d);
+    if (product(it.id).kind === 'monitor') turnScreen(s, selPanelOf(it), d);
+    else turnItem(s, it, d);
     refresh();
     buzz(8);
   },
@@ -125,6 +127,12 @@ const actions: UiActions = {
       const k = 0.01 / step;
       it.lx = (it.lx ?? 0) + (dx * Math.cos(r) - dz * Math.sin(r)) * k;
       it.lz = (it.lz ?? 0) + (dx * Math.sin(r) + dz * Math.cos(r)) * k;
+    } else if (d.kind === 'monitor') {
+      // La cadena de pantallas se mueve completa, 1 cm en los ejes del tablero.
+      const host = startChain(s);
+      const r = ((host?.rot ?? 0) * Math.PI) / 180;
+      const k = 0.01 / step;
+      if (host?.chain) moveChain(s, host.chain.x + (dx * Math.cos(r) - dz * Math.sin(r)) * k, host.chain.z + (dx * Math.sin(r) + dz * Math.cos(r)) * k);
     } else if (d.kind === 'speaker') {
       // Parlante elegido del par: se fija donde está y se mueve 1 cm en los ejes del tablero.
       const rig = computeRig(s);
@@ -233,7 +241,28 @@ const actions: UiActions = {
     refresh();
   },
   focus(uid) { viewer.focus(uid); },
-  rotate(uid) { const it = s.items.find((i) => i.uid === uid); if (it) { rotateItem(s, it); refresh(); } },
+  rotate(uid) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    // Pantallas: 5° por toque (la ancla gira la cadena; las laterales, su bisagra).
+    if (product(it.id).kind === 'monitor') turnScreen(s, selPanelOf(it), 5);
+    else rotateItem(s, it);
+    refresh();
+  },
+  resetScreens() { resetChain(s); refresh(); },
+  setHinge(uid, a) {
+    const it = s.items.find((i) => i.uid === uid);
+    if (!it) return;
+    setHinge(s, selPanelOf(it), a);
+    refresh();
+  },
+  setPanelSel(i) {
+    // Elegir una pantalla de la cadena selecciona también el monitor al que pertenece.
+    const p = computeRig(s)?.panels[i];
+    s.selPanel = i;
+    if (p) s.sel = p.uid;
+    viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
+  },
   place(uid, fromLeft, fromBack, rot) {
     const it = s.items.find((i) => i.uid === uid);
     if (!it) return;
@@ -265,6 +294,14 @@ const actions: UiActions = {
     store.set('avt-tab', t);
   },
 };
+
+/** Pantalla elegida de un monitor: la tocada si es de él, si no la ancla o la primera de él. */
+function selPanelOf(it: AppState['items'][number]): number {
+  const r = computeRig(s);
+  if (!r) return 0;
+  const own = r.panels.map((p, i) => ({ p, i })).filter((x) => x.p.uid === it.uid).map((x) => x.i);
+  return own.includes(s.selPanel ?? -1) ? (s.selPanel as number) : own.includes(r.anchor) ? r.anchor : own[0] ?? 0;
+}
 
 /** Fija la posición actual (la ergonómica) de un accesorio antes de moverlo a mano. */
 function pinDeskAcc(it: AppState['items'][number]) {

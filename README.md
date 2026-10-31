@@ -31,6 +31,10 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - **Convivencia de objetos**: al agregar algo que ya existe (tapete, silla, teclado, escritorio…) pregunta *Reemplazar* (conserva el lugar, la posición a mano y el tono), *Conservar ambos* o *Cancelar*. Los tapetes se apilan (el último queda encima) y cada objeto se apoya sobre el tapete más alto que tenga debajo. Lo automático del escritorio se corre al lugar libre más cercano si choca con la repisa, las bases de pantalla, los parlantes o algo ubicado a mano. Los paneles nuevos buscan un tramo libre del muro (sin quedar detrás de bibliotecas) y la cabeza de la lámpara de pie no puede quedar sobre las pantallas. Reglas que avisan cuando algo queda tapado o encimado.
 - **Tonos**: madera, fieltro y pintura por objeto (paneles, boiserie, tapetes y piezas AV Taller) y para el piso, el muro de fondo y la pintura de muros.
 - **Interfaz con el espacio primero**: en pantallas grandes el 3D ocupa toda la ventana; riel de herramientas a la izquierda (Catálogo, Espacio, Validar, Presupuesto) con paneles flotantes que se abren a pedido, perfil en un menú, vistas arriba al centro, indicadores en píldoras y ficha del objeto compacta con los ajustes plegados. La ayuda de navegación queda tras el botón «?».
+- **Pantallas con imán y bisagras**: la pantalla principal se arrastra y gira con toda la cadena; las demás quedan pegadas por el costado y solo giran sobre su bisagra (5° con imán, o el ángulo escrito en la ficha). Los brazos, bases y parlantes siguen a la cadena; un botón vuelve al arco automático hacia el ojo.
+- **Puertas, ventanas y puertas-ventana** que abren el muro de verdad (también en el corte a 30 cm): ancho, alto y antepecho editables, carpintería, vidrio, alféizar, arco de giro y luz natural que entra. Reglas de contraluz o reflejos según dónde quede la ventana respecto a la pantalla, y de puerta bloqueada.
+- **Techo** liso, en listones de madera, en concreto a la vista o con buña perimetral y luz indirecta; se ve desde adentro y cuenta en la iluminación.
+- **Objetos en los cuatro muros**: paneles, boiserie, decoración, puertas y ventanas en fondo, derecho, frontal e izquierdo.
 - **Cuatro muros con corte según la cámara**: los muros que quedan entre la cámara y el espacio se ven *ocultos*, *cortados a 30 cm* (con canto de corte, como una planta-corte) o *transparentes*, a elección del usuario (Espacio › Herramientas o el botón junto a las vistas). Al girar el modelo aparecen los muros de atrás; en Vista del usuario y Recorrer los cuatro quedan completos.
 - **Sillas por referencia**: Aeron (malla Pellicle con marco, PostureFit y base curva), Embody (columna con costillas y matriz de píxeles), Gesture (tapizada, carcasa trasera y brazos 360°), ergonómica con cabecero y básica de malla; bases con rodachinas encapuchadas y fuelle.
 - **Plantas realistas**: hojas con silueta, nervaduras y perforaciones (monstera, ficus lyrata, zamioculca, pothos colgante), curvadas en la vena y caídas en la punta; materas de revolución con tierra y piedras.
@@ -42,7 +46,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Modo de calidad rápida para celulares.
 
 **Precisión**
-- Fuente (ficha o tienda) en 81 de 107 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
+- Fuente (ficha o tienda) en 81 de 113 productos, incluido el equipo de @matdilisio (LG UltraGear 45" OLED, KARLBY/UPPSPEL, Edifier QR65, Mode SixtyFive, Lofree Hyzen, Meirro, Vestaboard, BALOLO): UPLIFT V3, Aeron, Embody, Gesture, LG 27GP850, Odyssey G5 y G9, ViewFinity S9, Studio Display, UltraSharp, Ergotron LX, MX Keys S, MX Master 3S, Keychron Q1 Max, Grovemade, Oakywood, Orbitkey, ScreenBar Halo, Hue Play, Dyson Solarcycle, Anglepoise, Audioengine, KEF LSX II, APC, Midea, Tolomeo…
 - Rotación libre en grados y choques exactos entre huellas rotadas (teorema del eje separador).
 - Posición numérica: distancia libre a los muros izquierdo y de fondo, y giro; imán de 5 cm y 15°.
 - Cotas en 3D: cuarto, objeto seleccionado, distancias a muros, altura del ojo y distancia ojo–pantalla.
@@ -54,7 +58,7 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 - Iluminación por geometría: panel cenital lambertiano, lámparas como fuentes puntuales, lámpara de escritorio con haz de 50°, luz de fondo detrás de la pantalla, componente reflejada y luz de tarea regulable.
 
 **Negocio**
-- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 107 productos en 14 familias.
+- Seis perfiles precargados (Simracing, Gamer, Oficina, Estudio, **Urbano oscuro** —el setup *Moody Urban Jungle* de @matdilisio— y **Creador**, su setup actual), 8 estilos, 6 pisos, 8 muros de fondo y catálogo de 113 productos en 15 familias.
 - Productos elegidos a partir de los referentes de setups elegantes: ver [docs/REFERENTES.md](docs/REFERENTES.md).
 - Presupuesto en USD o COP, agrupado por familia, con participación de AV Taller y lista para copiar.
 

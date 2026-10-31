@@ -1,6 +1,7 @@
 import { CATALOG, FAMS, itemProduct, product } from '../data/catalog';
 import { ACCENTS, CEILINGS, FLOORS, PROFILE_NAMES, STYLES, styleOf } from '../data/styles';
 import { budget } from '../core/rules';
+import { computeRig, type Rig } from '../core/rig';
 import { canRotate, isDeskAcc, wallGaps } from '../core/layout';
 import { BOISERIE_H, CUSTOM_FIXED, itemPrice, panelBox, panelRaw, toFloor, wallBox } from '../core/walls';
 import { accentTones, floorTones, PAINT, tonesFor, type Tone } from '../data/tones';
@@ -39,6 +40,12 @@ export interface UiActions {
   setPanel(uid: number, pw: number, ph: number, y: number): void;
   /** Panel sobre el zócalo o desde el piso. */
   setPanelBase(uid: number, base: 'zocalo' | 'piso'): void;
+  /** Vuelve las pantallas al arco automático. */
+  resetScreens(): void;
+  /** Ángulo de la bisagra de la pantalla elegida (°). */
+  setHinge(uid: number, a: number): void;
+  /** Elige la pantalla de la cadena. */
+  setPanelSel(i: number): void;
   /** Elige cuál parlante del par se mueve (−1 izquierdo, 1 derecho). */
   setSide(side: -1 | 1): void;
   /** Devuelve los parlantes a su posición automática. */
@@ -154,7 +161,8 @@ export function renderSelection(s: AppState, a: UiActions) {
   const d = product(it.id);
   const acc = isDeskAcc(it);
   const where = acc ? (it.lx != null || it.lrot != null ? 'Sobre el escritorio, ubicado a mano' : 'Sobre el escritorio, en su posición ergonómica') : d.mount === 'desk' ? 'Se ubica sola sobre el escritorio o cockpit, según la ergonomía' : d.mount === 'wall' ? 'Muro ' + WALL_NAMES[it.wall ?? 'back'] : d.mount === 'ceiling' ? 'Cielo raso, centrado' : 'Piso';
-  const rot = canRotate(it);
+  const rig = d.kind === 'monitor' ? computeRig(s) : null;
+  const rot = canRotate(it) || !!rig?.isDesk;
   const floor = d.mount === 'floor';
   const g = floor ? wallGaps(s, it) : null;
   const dd = itemProduct(it).dims;
@@ -175,9 +183,10 @@ export function renderSelection(s: AppState, a: UiActions) {
     <div class="note">${dims}${where}</div>`;
   el.innerHTML = `<div class="sc-head"><div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
     <h3>${esc(d.name)}</h3><div class="sc-price">${priceText(s, { price: itemPrice(s, it), est: d.est })}</div></div>
-    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : d.kind === 'speaker' ? 'Girar 15°' : 'Girar 90°'}</button>` : ''}
+    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : d.kind === 'speaker' ? 'Girar 15°' : d.kind === 'monitor' ? 'Girar 5°' : 'Girar 90°'}</button>` : ''}
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn danger" id="sDel">Quitar</button></div>
+    ${rig?.isDesk ? screenHtml(s, it, rig) : ''}
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
   const det = el.querySelector('details') as HTMLDetailsElement;
   det.ontoggle = () => { moreOpen = det.open; };
@@ -195,6 +204,9 @@ export function renderSelection(s: AppState, a: UiActions) {
     ['pnW', 'pnH', 'pnY'].forEach((id) => $(id).addEventListener('change', apply));
     el.querySelectorAll<HTMLButtonElement>('[data-base]').forEach((b) => (b.onclick = () => a.setPanelBase(it.uid, b.dataset.base as 'piso')));
   }
+  el.querySelectorAll<HTMLButtonElement>('[data-pn]').forEach((b) => (b.onclick = () => a.setPanelSel(Number(b.dataset.pn))));
+  el.querySelector<HTMLButtonElement>('#scAuto')?.addEventListener('click', () => a.resetScreens());
+  el.querySelector<HTMLInputElement>('#scHinge')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (!Number.isNaN(v)) a.setHinge(it.uid, v); });
   el.querySelectorAll<HTMLButtonElement>('[data-side]').forEach((b) => (b.onclick = () => a.setSide(Number(b.dataset.side) as -1 | 1)));
   el.querySelector<HTMLButtonElement>('#spReset')?.addEventListener('click', () => a.resetSpeakers(it.uid));
   if (d.custom) {
@@ -363,6 +375,24 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
     };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
   });
+}
+
+/**
+ * Pantallas como cadena con bisagras: cuál está elegida, si es la principal (mueve y gira toda la
+ * cadena) o una lateral (gira sobre su bisagra), y volver al arco automático.
+ */
+function screenHtml(s: AppState, it: AppState['items'][number], r: Rig): string {
+  const own = r.panels.map((p, i) => ({ p, i })).filter((x) => x.p.uid === it.uid).map((x) => x.i);
+  const cur = own.includes(s.selPanel ?? -1) ? (s.selPanel as number) : own.includes(r.anchor) ? r.anchor : own[0];
+  const n = r.panels.length;
+  const hinge = r.host.chain?.hinges[cur] ?? (cur > r.anchor ? (r.panels[cur - 1].yaw - r.panels[cur].yaw) * 57.2958 : cur < r.anchor ? (r.panels[cur].yaw - r.panels[cur + 1].yaw) * 57.2958 : 0);
+  const chips = n > 1 ? `<div class="pbase" role="group" aria-label="Pantalla">${r.panels.map((_, i) => `<button class="btn" data-pn="${i}" aria-pressed="${i === cur}">${i === r.anchor ? 'Principal' : i < r.anchor ? 'Izq.' + (r.anchor - i > 1 ? ' ' + (r.anchor - i) : '') : 'Der.' + (i - r.anchor > 1 ? ' ' + (i - r.anchor) : '')}</button>`).join('')}</div>` : '';
+  return `${chips}
+    ${cur === r.anchor
+      ? `<div class="note">${n > 1 ? 'Principal: arrastra para mover toda la cadena; el anillo la gira completa.' : 'Arrastra para moverla; el anillo la gira.'}</div>`
+      : `<div class="posgrid two"><div class="field"><label for="scHinge">Bisagra (°)</label><input id="scHinge" type="number" step="5" min="-20" max="80" value="${Math.round(hinge)}"></div></div>
+        <div class="note">Pegada a su vecina: el anillo la gira sobre la bisagra (5° con imán). Arrastrarla mueve toda la cadena.</div>`}
+    ${r.chained ? '<div class="row"><button class="btn" id="scAuto">Arco automático hacia el ojo</button></div>' : ''}`;
 }
 
 /** Campos de un mueble a medida: largo y fondo dentro de su rango de fabricación, y de muro a muro. */

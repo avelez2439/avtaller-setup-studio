@@ -83,6 +83,37 @@ export interface Panel {
   span: number;
 }
 
+/** Junta entre pantallas vecinas (marcos que se tocan, m). */
+export const BEZEL = 0.01;
+const rightOf = (yaw: number) => ({ x: Math.cos(yaw), z: -Math.sin(yaw) });
+
+/**
+ * Cadena de pantallas con bisagras: la ancla queda donde dice la cadena y cada vecina se pega a su
+ * costado y gira sobre la junta. Las de la derecha giran hacia el usuario restando el ángulo y las
+ * de la izquierda sumándolo. Devuelve x, z y giro (rad) de cada pantalla.
+ */
+export function chainLayout(ws: number[], k: number, ch: { x: number; z: number; yaw: number; hinges: number[] }) {
+  const P: { x: number; z: number; yaw: number }[] = [];
+  P[k] = { x: ch.x, z: ch.z, yaw: (ch.yaw * Math.PI) / 180 };
+  for (let i = k + 1; i < ws.length; i++) {
+    const p = P[i - 1];
+    const r0 = rightOf(p.yaw);
+    const ex = p.x + r0.x * (ws[i - 1] / 2 + BEZEL / 2), ez = p.z + r0.z * (ws[i - 1] / 2 + BEZEL / 2);
+    const yaw = p.yaw - ((ch.hinges[i] ?? 0) * Math.PI) / 180;
+    const r = rightOf(yaw);
+    P[i] = { x: ex + r.x * (ws[i] / 2 + BEZEL / 2), z: ez + r.z * (ws[i] / 2 + BEZEL / 2), yaw };
+  }
+  for (let i = k - 1; i >= 0; i--) {
+    const p = P[i + 1];
+    const r0 = rightOf(p.yaw);
+    const ex = p.x - r0.x * (ws[i + 1] / 2 + BEZEL / 2), ez = p.z - r0.z * (ws[i + 1] / 2 + BEZEL / 2);
+    const yaw = p.yaw + ((ch.hinges[i] ?? 0) * Math.PI) / 180;
+    const r = rightOf(yaw);
+    P[i] = { x: ex - r.x * (ws[i] / 2 + BEZEL / 2), z: ez - r.z * (ws[i] / 2 + BEZEL / 2), yaw };
+  }
+  return P;
+}
+
 /** Ángulo máximo de un parlante respecto al eje de la vista sobre un escritorio (rad, 50°). */
 const SPK_MAX = (50 * Math.PI) / 180;
 
@@ -114,6 +145,10 @@ export interface Rig {
   /** Distancia ojo–pantalla real (m). */
   dist: number;
   panels: Panel[];
+  /** Índice de la pantalla ancla de la cadena (la dominante o la del centro). */
+  anchor: number;
+  /** Las pantallas están ubicadas a mano (cadena con bisagras) y no en el arco automático. */
+  chained: boolean;
   /** Ángulo horizontal total de las pantallas (grados). */
   fov: number;
   /** Diferencia borde superior de pantalla – ojo (m, negativo = debajo). */
@@ -255,6 +290,16 @@ export function computeRig(s: AppState): Rig | null {
     topY = Math.max(topY, cy + h / 2);
     panels.push({ uid: m.uid, d, x: eye.x + dist * Math.sin(c), y: cy, z: eye.z - dist * Math.cos(c), yaw: -c, w, h, span: panelSpan(d, dist) });
   });
+  // Pantalla ancla: la dominante o la del centro.
+  const anchor = main ? k : Math.floor(items.length / 2);
+  // Ubicadas a mano: la cadena reemplaza el arco (la altura sigue siendo la ergonómica).
+  const ch = isDesk ? host.chain : undefined;
+  const chained = !!ch && panels.length > 0;
+  if (ch && panels.length) {
+    const P = chainLayout(panels.map((p) => p.w), anchor, ch);
+    panels.forEach((p, i) => Object.assign(p, P[i]));
+    dist = Math.hypot(panels[anchor].x - eye.x, panels[anchor].z - eye.z);
+  }
   const fov = deg(panels.reduce((t, p) => t + p.span, 0));
 
   // Parlantes: triángulo estéreo a ±30° del eje, justo detrás del arco de pantallas.
@@ -323,7 +368,7 @@ export function computeRig(s: AppState): Rig | null {
   const kbAcc = acc.find((a) => a.d.kind === 'keyboard');
 
   return {
-    host, hd, isDesk, top, seatH, eye, dist, panels, fov,
+    host, hd, isDesk, top, seatH, eye, dist, panels, anchor, chained, fov,
     topVsEye: panels.length ? topY - eye.y : 0,
     idealDesk, idealSeat, hasArm,
     mountKind: isDesk ? (hasArm ? 'brazo' : 'base') : 'cockpit',

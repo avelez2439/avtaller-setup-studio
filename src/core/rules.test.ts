@@ -3,7 +3,8 @@ import { CATALOG } from '../data/catalog';
 import { PRESETS } from '../data/styles';
 import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem } from './layout';
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
-import { computeRig, ERGO } from './rig';
+import { BEZEL, computeRig, ERGO } from './rig';
+import { moveChain, resetChain, setHinge, startChain, turnScreen } from './screens';
 import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, wallPieces, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
 import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
@@ -852,5 +853,67 @@ describe('techo', () => {
     expect(roomReflectance(s)).toBeLessThan(rho0);
     s.ceiling = 'buna';
     expect(workLux(s, computeRig(s)).indirect).toBeGreaterThan(base.indirect);
+  });
+});
+
+describe('pantallas con imán y bisagras', () => {
+  const setup = () => {
+    const s = newState();
+    addItem(s, 'desk-uplift');
+    for (let i = 0; i < 3; i++) addItem(s, 'mon-27');
+    return s;
+  };
+  it('pasar a manual conserva el arco automático', () => {
+    const s = setup();
+    const a = computeRig(s)!.panels.map((p) => ({ ...p }));
+    startChain(s);
+    const b = computeRig(s)!;
+    expect(b.chained).toBe(true);
+    b.panels.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(a[i].x, 2);
+      expect(p.z).toBeCloseTo(a[i].z, 2);
+      expect(p.yaw).toBeCloseTo(a[i].yaw, 2);
+    });
+  });
+  it('los costados quedan pegados: los bordes vecinos coinciden con la junta', () => {
+    const s = setup();
+    startChain(s);
+    setHinge(s, 2, 45);
+    const P = computeRig(s)!.panels;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      const ea = { x: a.x + Math.cos(a.yaw) * a.w / 2, z: a.z - Math.sin(a.yaw) * a.w / 2 };
+      const eb = { x: b.x - Math.cos(b.yaw) * b.w / 2, z: b.z + Math.sin(b.yaw) * b.w / 2 };
+      expect(Math.hypot(ea.x - eb.x, ea.z - eb.z)).toBeLessThan(BEZEL + 1e-9);
+    }
+  });
+  it('girar una lateral solo cambia su bisagra; girar la ancla mueve toda la cadena', () => {
+    const s = setup();
+    startChain(s);
+    const r0 = computeRig(s)!;
+    turnScreen(s, 2, -15);
+    const r1 = computeRig(s)!;
+    expect(r1.panels[0].x).toBeCloseTo(r0.panels[0].x, 9);
+    expect(r1.panels[2].yaw).toBeCloseTo(r0.panels[2].yaw - (15 * Math.PI) / 180, 6);
+    turnScreen(s, r1.anchor, 10);
+    const r2 = computeRig(s)!;
+    for (let i = 0; i < 3; i++) expect(r2.panels[i].yaw).toBeCloseTo(r1.panels[i].yaw + (10 * Math.PI) / 180, 6);
+  });
+  it('mover la cadena la lleva completa y no saca el ancla del tablero', () => {
+    const s = setup();
+    startChain(s);
+    const r0 = computeRig(s)!;
+    moveChain(s, r0.panels[r0.anchor].x + 0.2, r0.panels[r0.anchor].z);
+    const r1 = computeRig(s)!;
+    r1.panels.forEach((p, i) => expect(p.x - r0.panels[i].x).toBeCloseTo(0.2, 6));
+    moveChain(s, 9, 9);
+    const r2 = computeRig(s)!;
+    expect(Math.abs(r2.panels[r2.anchor].x)).toBeLessThanOrEqual(r2.hd.dims![0] / 2);
+  });
+  it('volver al arco automático', () => {
+    const s = setup();
+    startChain(s);
+    resetChain(s);
+    expect(computeRig(s)!.chained).toBe(false);
   });
 });

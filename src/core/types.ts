@@ -134,6 +134,11 @@ export interface Placed {
   /** Giro a mano de cada parlante respecto a la dirección del oído (°). */
   spLr?: number;
   spRr?: number;
+  /**
+   * Escritorio con pantallas ubicadas a mano (cadena con bisagras): centro (m, local) y giro (°)
+   * de la pantalla ancla, y el ángulo de cada bisagra respecto a la vecina hacia el ancla (°).
+   */
+  chain?: { x: number; z: number; yaw: number; hinges: number[] };
   /** Puerta: abre hacia el otro lado (bisagra al lado contrario). */
   flip?: boolean;
   /** Mueble a medida: largo y fondo elegidos (m). */
@@ -202,6 +207,8 @@ export interface AppState {
   ceiling?: CeilingKind;
   /** Cómo se ven los muros que quedan entre la cámara y el espacio. */
   wallView?: WallView;
+  /** Pantalla seleccionada (índice en la cadena de pantallas). */
+  selPanel?: number;
   /** Parlante seleccionado del par (−1 izquierdo, 1 derecho). */
   selSide?: -1 | 1;
   /** Sin zócalo (guardaescobas) en los muros; por defecto sí lleva. */

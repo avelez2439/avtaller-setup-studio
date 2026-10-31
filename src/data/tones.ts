@@ -48,6 +48,7 @@ export interface ToneSlot { key: 'tone' | 'tone2'; label: string; list: Tone[] }
 /** Tonos que se pueden elegir para un producto (vacío si no tiene). */
 export function tonesFor(d: Product): ToneSlot[] {
   if (d.kind === 'panel' && d.style === 'slat') return [{ key: 'tone', label: 'Madera', list: WOOD }, { key: 'tone2', label: 'Fondo de fieltro', list: FELT }];
+  if (d.kind === 'panel' && d.style === 'hex') return [{ key: 'tone', label: 'Color', list: FELT }, { key: 'tone2', label: 'Hexágonos de acento', list: FELT }];
   if (d.kind === 'panel') return [{ key: 'tone', label: 'Color', list: FELT }];
   if (d.kind === 'molding') return [{ key: 'tone', label: 'Pintura', list: PAINT }];
   if (d.kind === 'deskmat') return [{ key: 'tone', label: 'Color', list: FELT }];

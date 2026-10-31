@@ -15,6 +15,8 @@ export const STYLES: StyleDef[] = [
 export const FLOORS: Record<FloorKind, { name: string; color: string; rho: number }> = {
   planks: { name: 'Duela de roble', color: '#a3896c', rho: 0.3 },
   chevron: { name: 'Espiga húngara en roble', color: '#b39773', rho: 0.33 },
+  porc120: { name: 'Porcelanato 120 × 120 tipo piedra', color: '#cfc8bb', rho: 0.5 },
+  porc60: { name: 'Porcelanato 60 × 120 tipo cemento', color: '#a8a49c', rho: 0.38 },
   microcement: { name: 'Microcemento', color: '#b4ada2', rho: 0.4 },
   travertine: { name: 'Travertino 120 × 60', color: '#d6cab5', rho: 0.5 },
   concrete: { name: 'Concreto pulido', color: '#8f8c86', rho: 0.25 },

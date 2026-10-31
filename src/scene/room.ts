@@ -26,8 +26,9 @@ export function buildRoom(s: AppState, st: StyleDef): THREE.Group {
   const wood = fk === 'planks' || fk === 'chevron';
   const floorM = pbr(fk, f.floorC, {
     rep: repFor(fk, R.w, R.l), rough: 1,
-    normal: wood ? 0.7 : fk === 'travertine' ? 0.6 : 0.45,
-    clearcoat: wood ? 0.12 : fk === 'microcement' ? 0.2 : 0,
+    normal: wood ? 0.7 : fk === 'travertine' ? 0.6 : fk.startsWith('porc') ? 0.3 : 0.45,
+    // Porcelanato satinado: refleja suave las luces y la ventana.
+    clearcoat: wood ? 0.12 : fk === 'microcement' ? 0.2 : fk.startsWith('porc') ? 0.35 : 0,
   });
   const fl = box(R.w, 0.05, R.l, floorM, 0, -0.025, 0, g);
   fl.castShadow = false;

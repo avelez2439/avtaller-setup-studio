@@ -13,7 +13,7 @@ import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wal
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lighting';
-import { finishesOf, styleOf, wallFinish } from '../data/styles';
+import { finishesOf, FLOORS, styleOf, wallFinish } from '../data/styles';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
 
@@ -1030,5 +1030,34 @@ describe('hora del día', () => {
     expect(day).toBeGreaterThan(0);
     expect(workLux(s, computeRig(s)).daylight).toBe(0);
     expect(dayFactor(-10)).toBe(0);
+  });
+});
+
+describe('fieltro PET y pisos de gran formato', () => {
+  it('los paneles de fieltro PET tienen absorción por banda, precio estimado y medidas', () => {
+    for (const id of ['acu-pet-hex', 'acu-pet-groove']) {
+      const d = product(id);
+      expect(d.bands?.length).toBe(6);
+      expect(d.est).toBe(true);
+      expect((d.pw ?? 0) * (d.ph ?? 0)).toBeGreaterThan(0);
+    }
+    // Por defecto, el mosaico de hexágonos cabe en un solo paquete de 24.
+    const h = product('acu-pet-hex');
+    expect((h.pw ?? 0) * (h.ph ?? 0)).toBeLessThanOrEqual(h.area ?? 0);
+  });
+  it('un muro de fieltro PET baja la reverberación', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const before = reverb(s);
+    addItem(s, 'acu-pet-groove');
+    expect(reverb(s)).toBeLessThan(before);
+  });
+  it('el porcelanato es un piso duro: reverbera más que la madera', () => {
+    const s = newState();
+    s.floor = 'planks';
+    const wood = reverb(s);
+    s.floor = 'porc120';
+    expect(reverb(s)).toBeGreaterThanOrEqual(wood);
+    expect(FLOORS.porc120.rho).toBeGreaterThan(FLOORS.porc60.rho);
   });
 });

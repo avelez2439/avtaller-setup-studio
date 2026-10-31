@@ -96,7 +96,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
+  style?: 'foam' | 'slat' | 'hex' | 'groove' | 'grid' | 'lib' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
   pw?: number;
   ph?: number;
   // Acústica
@@ -170,7 +170,7 @@ export type Profile = 'sim' | 'gamer' | 'office' | 'studio' | 'moody' | 'creator
 export interface Room { w: number; l: number; h: number }
 
 /** Acabados de piso disponibles. */
-export type FloorKind = 'planks' | 'chevron' | 'microcement' | 'travertine' | 'concrete' | 'rubber';
+export type FloorKind = 'planks' | 'chevron' | 'porc120' | 'porc60' | 'microcement' | 'travertine' | 'concrete' | 'rubber';
 /** Acabados del muro de fondo (acento). `plain` = mismo pañete pintado de los demás muros. */
 export type AccentKind = 'plain' | 'stone' | 'ledge' | 'brick' | 'formwork' | 'panel' | 'slats' | 'limewash' | 'travertine' | 'microcement';
 

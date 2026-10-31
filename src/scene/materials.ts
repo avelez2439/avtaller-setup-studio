@@ -41,15 +41,17 @@ export interface TexSet { map: THREE.Texture; normalMap: THREE.Texture; roughnes
 
 export type TexKind =
   | 'wood' | 'planks' | 'chevron' | 'brick' | 'stone' | 'concrete' | 'microcement' | 'travertine' | 'limewash'
-  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc' | 'foam';
+  | 'plaster' | 'fabric' | 'felt' | 'leather' | 'brushed' | 'rubber' | 'panel' | 'carpet' | 'ledge' | 'formwork' | 'oakslat' | 'wpc' | 'foam' | 'porc120' | 'porc60';
 
 /**
  * Tamaño real (m) que cubre una repetición de la textura en u y v.
  * Sirve para calcular las repeticiones de piso y muros: rep = medida / TEX_M.
  */
 export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
-  planks: [2.4, 1.2], // 6 tablas de 20 cm, de 0,6 a 1,6 m de largo
-  chevron: [1.6, 1.6], // espiga húngara: 4 columnas de 40 cm, tabla de 9,4 × 56,6 cm a 45°
+  planks: [4.8, 2.4], // 12 hiladas de tablas de 20 cm, de 1,6 a 2,4 m de largo (casi sin repetición)
+  chevron: [3.2, 3.2], // espiga húngara: 8 columnas de 40 cm, tabla de 9,4 × 56,6 cm a 45°
+  porc120: [2.4, 2.4], // porcelanato 120 × 120 tipo piedra, junta de 2 mm
+  porc60: [2.4, 1.8], // porcelanato 60 × 120 tipo cemento, trabado a un tercio
   microcement: [2, 2],
   travertine: [2.4, 1.2], // placas de 120 × 60 cm
   limewash: [3, 3],
@@ -66,7 +68,7 @@ export const TEX_M: Partial<Record<TexKind, [number, number]>> = {
 };
 
 /** Resolución por tipo: más texeles donde la cámara se acerca (pisos y cubiertas). */
-const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 1024, chevron: 1024, wood: 1024, travertine: 1024, stone: 1024, ledge: 1024, formwork: 1024, brick: 1024, oakslat: 1024, wpc: 512 };
+const TEX_SIZE: Partial<Record<TexKind, number>> = { planks: 2048, chevron: 2048, porc120: 1024, porc60: 1024, wood: 1024, travertine: 1024, stone: 1024, ledge: 1024, formwork: 1024, brick: 1024, oakslat: 1024, wpc: 512 };
 
 export const repFor = (kind: TexKind, w: number, h: number): [number, number] => {
   const m = TEX_M[kind] ?? [1, 1];
@@ -166,7 +168,7 @@ function fields(kind: TexKind, size: number): Fields {
   const pv = SV / N;
 
   // Cortes de las tablas de la duela: 2 o 3 tablas por hilada, juntas desfasadas.
-  const plankRows = 6;
+  const plankRows = 12;
   const cuts: number[][] = [];
   if (kind === 'planks') {
     for (let r = 0; r < plankRows; r++) {
@@ -232,8 +234,9 @@ function fields(kind: TexKind, size: number): Fields {
           const lv = v * plankRows - r;
           const id = r * 7 + j;
           const g = oakGrain(a, lv, lenM, SV / plankRows, id * 3 + 2);
-          const tone = (hash(id, 0, 11) - 0.5) * 0.07;
-          const sat = (hash(id, 1, 11) - 0.5) * 0.06;
+          // Cada tabla con su tono; algunas con veta mineral oscura o albura más clara.
+          const tone = (hash(id, 0, 11) - 0.5) * 0.1 + (hash(id, 4, 11) > 0.9 ? 0.05 : 0) - (hash(id, 5, 11) > 0.93 ? 0.06 * smooth(0.3, 0.7, fbm(a, lv, 3, 1, 2, id)) : 0);
+          const sat = (hash(id, 1, 11) - 0.5) * 0.08;
           const hue = (hash(id, 2, 11) - 0.5) * 0.014;
           // Microbisel de 1,5 mm en las cuatro aristas de cada tabla.
           const dEdge = Math.min(Math.min(lv, 1 - lv) * SV / plankRows, Math.min(a, 1 - a) * lenM);
@@ -243,8 +246,8 @@ function fields(kind: TexKind, size: number): Fields {
         }
         case 'chevron': {
           // Espiga húngara: 4 columnas, tablas a 45° alternando sentido por columna.
-          const cols = 4;
-          const rows = 12;
+          const cols = 8;
+          const rows = 24;
           const X = u * cols;
           const c = Math.floor(X);
           const lx = X - c;
@@ -325,6 +328,33 @@ function fields(kind: TexKind, size: number): Fields {
           const sat = (hash(col, 1, 61) - 0.5) * 0.08;
           const knot = fbm(u, v, 8, 1, 2, 63 + col) > 0.83 ? (fbm(u, v, 40, 5, 2, 65) - 0.5) * 0.12 : 0;
           put(i, tone - g.dark * 0.1 + knot, 0.55 + g.r + (hash(col, 2, 61) - 0.5) * 0.06, g.h, -0.08 + sat, (hash(col, 3, 61) - 0.5) * 0.015);
+          break;
+        }
+        case 'porc120':
+        case 'porc60': {
+          // Porcelanato gran formato: 120 × 120 en retícula (tipo piedra, con vetas suaves) o 60 × 120
+          // trabado a un tercio (tipo cemento, con nubes); junta de 2 mm y canto rectificado.
+          const big = kind === 'porc120';
+          const rows = big ? 2 : 3;
+          const r = Math.floor(v * rows);
+          const cols = 2;
+          const off = big ? 0 : r / 3;
+          const X = frac(u + off / cols) * cols;
+          const c = Math.floor(X);
+          const lu = X - c;
+          const lv = v * rows - r;
+          const d = Math.min(Math.min(lu, 1 - lu) * (SU / cols), Math.min(lv, 1 - lv) * (SV / rows));
+          const id = r * 5 + c;
+          const cloud = fbm(u + id * 0.37, v, 3, 3, 5, 181 + id);
+          const fine = fbm(u, v, 300, 300, 1, 183);
+          // Vetas finas y quebradas (deformadas por otro ruido), no bandas anchas.
+          const warp = big ? fbm(u, v, 8, 8, 3, 189) * 0.12 : 0;
+          const vein = big ? Math.pow(1 - Math.abs(fbm(u + id * 0.71 + warp, v + warp, 5, 5, 4, 185) - 0.5) * 2, 70) : 0;
+          if (d < 0.001) put(i, -0.12, 0.8, 0.2, -0.04);
+          else {
+            const bev = 1 - smooth(0.001, 0.0025, d);
+            put(i, (cloud - 0.5) * (big ? 0.06 : 0.09) + (fine - 0.5) * 0.025 - vein * 0.05 - bev * 0.05 + (hash(id, 0, 187) - 0.5) * 0.02, 0.32 + (cloud - 0.5) * 0.1 + bev * 0.2, 0.6 - bev * 0.4 + (fine - 0.5) * 0.04, -0.02);
+          }
           break;
         }
         case 'foam': {
@@ -441,15 +471,24 @@ function fields(kind: TexKind, size: number): Fields {
           put(i, (n - 0.5) * amp * 2 - (kind === 'concrete' && pores > 0.8 ? 0.05 : 0), kind === 'rubber' ? 0.92 : kind === 'plaster' ? 0.9 : 0.8 + (n - 0.5) * 0.2, n * 0.7 + pores * 0.3);
           break;
         }
-        case 'fabric':
-        case 'carpet':
         case 'felt': {
+          // Fieltro (lana o PET): fibras finas entrecruzadas y moteado suave, sin trama.
+          const fine = fbm(u, v, 220, 220, 3, 15);
+          const fib1 = fbm(u, v, 420, 60, 2, 16);
+          const fib2 = fbm(u, v, 60, 420, 2, 17);
+          const mott = fbm(u, v, 8, 8, 3, 18);
+          const f = fine * 0.5 + (fib1 + fib2) * 0.25;
+          put(i, (f - 0.5) * 0.07 + (mott - 0.5) * 0.04, 0.97, 0.5 + (f - 0.5) * 0.6);
+          break;
+        }
+        case 'fabric':
+        case 'carpet': {
           const f = kind === 'fabric' ? 128 : 64;
           const warpT = Math.sin(u * f * Math.PI * 2) * 0.5 + 0.5;
           const weftT = Math.sin(v * f * Math.PI * 2) * 0.5 + 0.5;
           const n = fbm(u, v, 64, 64, 3, 15);
-          const weave = kind === 'felt' ? n : (((Math.floor(u * f) + Math.floor(v * f)) % 2 ? warpT : weftT) * 0.6 + n * 0.4);
-          put(i, (weave - 0.5) * (kind === 'felt' ? 0.05 : 0.09), 0.95, weave);
+          const weave = ((Math.floor(u * f) + Math.floor(v * f)) % 2 ? warpT : weftT) * 0.6 + n * 0.4;
+          put(i, (weave - 0.5) * 0.09, 0.95, weave);
           break;
         }
         case 'leather': {
@@ -478,7 +517,7 @@ function fields(kind: TexKind, size: number): Fields {
   }
 
   // Normal map por diferencias finitas (Sobel) del mapa de alturas.
-  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, foam: 2.5, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
+  const strength = ({ wood: 1.2, planks: 3, chevron: 3, brick: 5, stone: 3, ledge: 7, formwork: 2.5, oakslat: 2.2, wpc: 1.2, foam: 2.5, porc120: 1.2, porc60: 1.2, concrete: 2, microcement: 1.2, travertine: 3, limewash: 1.6, plaster: 1.5, fabric: 2.5, carpet: 3, felt: 1.5, leather: 2, brushed: 0.6, rubber: 1, panel: 6 } as Record<TexKind, number>)[kind];
   const nrm = new Uint8ClampedArray(N * N * 4);
   const H = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

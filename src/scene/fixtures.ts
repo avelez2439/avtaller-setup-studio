@@ -63,6 +63,48 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
       const woodC = it.tone ?? (d.wpc ? '#7b5f4a' : d.brand === 'AV Taller' ? (st.key === 'motor' ? '#7a5236' : '#b98a5c') : '#9c7650');
       const x0 = -((n - 1) * (sw + gap)) / 2;
       inner.add(slatMesh(Array.from({ length: n }, (_, i) => x0 + i * (sw + gap)), sw, ph, 0.02, y0, 0.022, woodC, !!d.wpc));
+    } else if (d.style === 'hex') {
+      // Hexágonos de fieltro PET de 30 × 26 cm, canto biselado, junta de 4 mm, en panal; con
+      // un segundo color, uno de cada cuatro queda de acento.
+      const F = 0.26, R = F / Math.sqrt(3);
+      const c1 = it.tone ?? '#6b6966';
+      const geo = new THREE.CylinderGeometry(R * 0.985 - 0.006, R * 0.985, 0.009, 6);
+      geo.rotateX(Math.PI / 2);
+      geo.rotateZ(Math.PI / 6);
+      const pts: [number, number][] = [];
+      const cols = Math.max(1, Math.floor((pw - 2 * R) / (1.5 * R)) + 1);
+      for (let c = 0; c < cols; c++) {
+        const x = -pw / 2 + R + c * 1.5 * R;
+        for (let y = y0 + F / 2 + (c % 2) * F / 2; y + F / 2 <= y0 + ph + 1e-6; y += F) pts.push([x, y]);
+      }
+      const acc = (i: number) => !!it.tone2 && ((i * 7 + Math.floor(i / 3)) % 4 === 0);
+      for (const [cc, pick] of [[c1, false], [it.tone2 ?? c1, true]] as const) {
+        const sel = pts.filter((_, i) => acc(i) === pick);
+        if (!sel.length) continue;
+        const inst = new THREE.InstancedMesh(geo, pbr('felt', cc, { rep: [1.5, 1.5], rough: 1, normal: 0.6, sheen: 0.4 }), sel.length);
+        const m4 = new THREE.Matrix4();
+        sel.forEach(([x, y], i) => { m4.makeTranslation(x, y, 0.0045); inst.setMatrixAt(i, m4); });
+        inst.castShadow = inst.receiveShadow = true;
+        inner.add(inst);
+      }
+    } else if (d.style === 'groove') {
+      // Fieltro PET de 12 mm con ranuras en V cada 4 cm (2 cm de ancho al frente, 6 mm de hondo).
+      const c1 = it.tone ?? '#5f5d59';
+      const n = Math.max(1, Math.round(pw / 0.04));
+      const geo = new THREE.PlaneGeometry(pw, ph, n * 8, 1);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const u = ((p.getX(i) + pw / 2) / 0.04) % 1;
+        const dV = Math.abs(u - 0.5) * 0.04;
+        p.setZ(i, dV < 0.006 ? 0.012 - (0.006 - dV) : 0.012);
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, pbr('felt', c1, { rep: [pw * 5, ph * 5], rough: 1, normal: 0.3, sheen: 0.4, side: THREE.DoubleSide }));
+      m.position.y = y0 + ph / 2;
+      m.castShadow = m.receiveShadow = true;
+      inner.add(m);
+      // Cantos del tablero.
+      box(pw, ph, 0.006, pbr('felt', c1, { rep: [pw * 5, ph * 5], rough: 1 }), 0, y0 + ph / 2, 0.003, inner);
     } else {
       // Espuma en cuñas: módulos de 30 × 30 cm alternando orientación.
       // Módulos de 30 cm: se recorta en número entero de módulos.

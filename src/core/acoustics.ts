@@ -49,7 +49,7 @@ export function reverbBands(s: AppState): number[] {
   const V = floor * R.h;
   const S = 2 * floor + 2 * (R.w + R.l) * R.h;
 
-  const floorA = ({ planks: ALPHA.woodFloor, chevron: ALPHA.woodFloor, rubber: ALPHA.rubber, travertine: ALPHA.stoneFloor, microcement: ALPHA.concrete, concrete: ALPHA.concrete })[f.floor];
+  const floorA = ({ planks: ALPHA.woodFloor, chevron: ALPHA.woodFloor, rubber: ALPHA.rubber, travertine: ALPHA.stoneFloor, porc120: ALPHA.stoneFloor, porc60: ALPHA.stoneFloor, microcement: ALPHA.concrete, concrete: ALPHA.concrete })[f.floor];
   const wallA = (k: AccentKind) => ({ brick: ALPHA.brick, stone: ALPHA.stone, ledge: ALPHA.stone, formwork: ALPHA.concrete, travertine: ALPHA.stone, panel: ALPHA.woodPanel, slats: ALPHA.slatsFelt, microcement: ALPHA.concrete, limewash: ALPHA.plaster, plain: ALPHA.plaster })[k];
   let A = BANDS.map(() => 0);
   A = add(A, floorA, floor);

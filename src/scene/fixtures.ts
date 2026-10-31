@@ -172,6 +172,7 @@ export function buildWallItem(s: AppState, it: Placed, parent: THREE.Object3D, s
     if (d.style === 'vestaboard') vestaboard(b.pw, b.ph, dec);
     else if (d.style === 'wallshelf') wallShelf(b.pw, b.ph, dec, st, it.tone);
     else if (d.style === 'donut') donut(b.pw, d.lm ?? 400, dec);
+    else if (d.style === 'eket') eket(b.pw, b.ph, dec, it.tone);
     it.len = b.pw;
   } else if (d.kind === 'split') {
     const pw = d.pw ?? 0.8;
@@ -467,6 +468,28 @@ function wallShelf(pw: number, ph: number, g: THREE.Group, st: StyleDef, tone?: 
   rbox(pw, t, dp, 0.003, M.walnut(pw, tone), 0, t / 2, dp / 2, g);
   // Soportes ocultos: solo se ve la tabla flotante con su decoración.
   wallShelfDecor(g, pw, t, dp, Math.max(0.12, ph - t + 0.03), Math.round(pw * 1000), modernPalette(st));
+}
+
+/**
+ * EKET: cubo de 35 cm colgado de su riel, con cantos frontales suavizados y la puerta embutida
+ * (apertura a presión, sin manija). Nogal con la veta horizontal en la puerta o blanco mate.
+ */
+function eket(pw: number, ph: number, g: THREE.Group, tone?: string) {
+  const col = tone ?? '#8a5f3e';
+  const white = col === '#f2f0eb';
+  const m = white ? plain(col, { rough: 0.55 }) : pbr('wood', col, { rep: [pw / 0.5, 0.4], rough: 1, normal: 0.5, clearcoat: 0.25 });
+  const mDoor = white ? m : pbr('wood', col, { rep: [pw / 0.5, 0.4], rot: 0, rough: 1, normal: 0.5, clearcoat: 0.25 });
+  const dp = 0.35;
+  const t = 0.018;
+  // Riel de suspensión oculto detrás.
+  box(pw * 0.9, 0.03, 0.01, plain('#9a9a9a', { rough: 0.4, metal: 0.8 }), 0, ph - 0.05, 0.005, g);
+  // Caja: costados, techo, piso y fondo.
+  // Cantos frontales suavizados, como el inglete del EKET.
+  for (const sx of [-1, 1]) rbox(t, ph, dp, 0.005, m, sx * (pw / 2 - t / 2), ph / 2, dp / 2, g);
+  for (const yy of [t / 2, ph - t / 2]) rbox(pw - 2 * t + 0.004, t, dp, 0.005, m, 0, yy, dp / 2, g);
+  box(pw - 2 * t, ph - 2 * t, 0.006, m, 0, ph / 2, 0.012, g);
+  // Puerta embutida 3 mm con junta de 2 mm.
+  rbox(pw - 2 * t - 0.004, ph - 2 * t - 0.004, t, 0.001, mDoor, 0, ph / 2, dp - t / 2 - 0.003, g);
 }
 
 /** Lámpara de pared en anillo de vidrio opal (VARMBLIXT). */

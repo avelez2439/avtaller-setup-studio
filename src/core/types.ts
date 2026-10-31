@@ -98,7 +98,7 @@ export interface Product {
   lm?: number;
   // Muro
   wall?: Wall;
-  style?: 'foam' | 'slat' | 'hex' | 'groove' | 'grid' | 'lib' | 'alex' | 'fjallbo' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
+  style?: 'foam' | 'slat' | 'hex' | 'groove' | 'grid' | 'lib' | 'alex' | 'fjallbo' | 'eket' | 'strip' | 'deskstrip' | 'go' | 'fado' | 'streamdeck' | 'headphones' | 'monstera' | 'ficus' | 'vestaboard' | 'wallshelf' | 'donut' | 'steel' | 'float' | 'drawers' | 'laser' | 'mfp' | 'tank' | 'door' | 'window' | 'french' | 'slider';
   pw?: number;
   ph?: number;
   // Acústica

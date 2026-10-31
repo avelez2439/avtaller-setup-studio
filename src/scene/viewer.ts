@@ -463,8 +463,6 @@ export class Viewer {
       const w = toWorld(this.rig.host, sp.x, sp.z);
       const c = new THREE.Vector3(w.x, sp.y + 0.004, w.z);
       g = floorGizmo(Math.max(sp.w, sp.dp) / 2, size(c) * 0.6);
-      // Sin anillo de giro: el parlante siempre apunta al oído.
-      g.children.filter((o) => o.userData.h === 'rot').forEach((o) => g!.remove(o));
       g.position.copy(c);
       g.rotation.y = THREE.MathUtils.degToRad(this.rig.host.rot);
     } else if (isDeskAcc(it) && this.rig) {
@@ -523,7 +521,7 @@ export class Viewer {
       V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
     } else if (d.kind === 'speaker' && this.rig?.isDesk) {
       const sp = this.speakerOf();
-      if (!sp || h === 'rot') return false;
+      if (!sp) return false;
       kind = 'spk';
       const r = THREE.MathUtils.degToRad(this.rig.host.rot);
       plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -sp.y);
@@ -533,6 +531,7 @@ export class Viewer {
       V = new THREE.Vector3(Math.sin(r), 0, Math.cos(r));
       lx = sp.x;
       lz = sp.z;
+      lrot = ((this.s.selSide ?? -1) < 0 ? it.spLr : it.spRr) ?? 0;
     } else if (isDeskAcc(it) && this.rig) {
       kind = 'desk';
       const a = this.rig.acc.find((x) => x.uid === it.uid);
@@ -594,6 +593,12 @@ export class Viewer {
       let dd = deg(a - dr.a0);
       dd = snapTo(dd, snap ? 15 : 1);
       if (dr.kind === 'floor') { setRotation(this.s, it, s0.rot + dd); tip = `${Math.round(it.rot)}°`; }
+      else if (dr.kind === 'spk') {
+        // Giro respecto a la dirección del oído; con imán vuelve a 0° (apuntando al oído).
+        const v = ((((s0.lrot + dd) % 360) + 540) % 360) - 180;
+        if ((this.s.selSide ?? -1) < 0) it.spLr = v; else it.spRr = v;
+        tip = Math.round(v) === 0 ? 'hacia el oído' : `${Math.round(v)}° del oído`;
+      }
       else { it.lrot = norm360(s0.lrot + dd); Object.assign(it, { lx: it.lx ?? s0.lx, lz: it.lz ?? s0.lz }); tip = `${Math.round(it.lrot)}°`; }
     } else if (dr.kind === 'floor') {
       const mu = h === 'z' ? 0 : du;

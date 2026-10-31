@@ -175,6 +175,7 @@ export function computeRig(s: AppState): Rig | null {
   const mons = att.filter((i) => product(i.id).kind === 'monitor');
   const arms = att.filter((i) => product(i.id).kind === 'arm');
   const hasArm = isDesk && arms.length > 0;
+  const armCap = arms.reduce((t, a) => t + (product(a.id).arms ?? 1), 0);
   const chair = s.items.map((i) => product(i.id)).find((d) => d.kind === 'chair');
   const first = (k: Product['kind']) => att.find((i) => product(i.id).kind === k);
   const kbIt = isDesk ? first('keyboard') : undefined;
@@ -243,8 +244,10 @@ export function computeRig(s: AppState): Rig | null {
     if (isDesk) {
       const wantBottom = eye.y - ERGO.topBelowEye - h - top;
       // Sobre una repisa, la base de la pantalla arranca a la altura de la repisa.
-      const lo = hasArm ? 0 : (d.standMin ?? 0.08) + riserH;
-      const hi = hasArm ? Math.max(...arms.map((a) => product(a.id).liftMax ?? 0.45)) : (d.standMax ?? 0.2) + riserH;
+      // Las pantallas que no alcanzan los brazos usan su propia base.
+      const armed = hasArm && i < armCap;
+      const lo = armed ? 0 : (d.standMin ?? 0.08) + riserH;
+      const hi = armed ? Math.max(...arms.map((a) => product(a.id).liftMax ?? 0.45)) : (d.standMax ?? 0.2) + riserH;
       cy = top + Math.min(hi, Math.max(lo, wantBottom)) + h / 2;
     } else {
       cy = eye.y - 0.04;
@@ -309,7 +312,8 @@ export function computeRig(s: AppState): Rig | null {
         }
       }
       const a = Math.atan2(x - eye.x, eye.z - sz);
-      speakers.push({ x, y: sy + standH, z: sz, yaw: -a, angle: Math.abs(deg(a)), stand: standH, side: sgn, manual: !!(isDesk && man), w: sw, dp: sdp, h: sh });
+      const turn = ((isDesk ? (sgn < 0 ? spkIt.spLr : spkIt.spRr) : 0) ?? 0) * Math.PI / 180;
+      speakers.push({ x, y: sy + standH, z: sz, yaw: -a + turn, angle: Math.abs(deg(a)), stand: standH, side: sgn, manual: !!(isDesk && man), w: sw, dp: sdp, h: sh });
     }
   }
   const spkClash = isDesk ? speakers.filter((sp) => spkHitsPanel({ x: sp.x, z: sp.z, w: sp.w, dp: sp.dp, y0: sp.y, y1: sp.y + sp.h }, panels)).map((sp) => sp.side) : [];

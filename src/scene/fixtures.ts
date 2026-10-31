@@ -230,6 +230,7 @@ function donut(pw: number, lm: number, g: THREE.Group) {
 export function buildCeilingItem(s: AppState, it: Placed, parent: THREE.Object3D): THREE.Group {
   const d = product(it.id);
   const g = group(it.uid, parent);
+  g.rotation.y = (it.rot * Math.PI) / 180;
   const h = s.room.h;
   rbox(0.6, 0.025, 0.6, 0.008, plain('#f2f0ea', { rough: 0.5 }), 0, h - 0.0125, 0, g).castShadow = false;
   box(0.56, 0.002, 0.56, glow('#fff6e8', 4), 0, h - 0.026, 0, g);
@@ -300,6 +301,8 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
   const gOf = (uid: number) => { let g = groups.get(uid); if (!g) { g = group(uid, hostG); groups.set(uid, g); } return g; };
 
   const arms = s.items.filter((i) => product(i.id).kind === 'arm');
+  /** Pantallas que alcanzan los brazos; las que sobran llevan su propia base. */
+  const armCap = arms.reduce((t, a) => t + (product(a.id).arms ?? 1), 0);
   rig.panels.forEach((p, i) => {
     const g = gOf(p.uid);
     const pg = new THREE.Group();
@@ -307,7 +310,7 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
     pg.rotation.y = p.yaw;
     g.add(pg);
     monitorPanel(p.d, pg, p.w, p.h, kind);
-    if (rig.mountKind === 'base') {
+    if (rig.mountKind === 'base' || (rig.mountKind === 'brazo' && i >= armCap)) {
       // Base propia: cuello regulable y pie en V sobre el tablero o la repisa.
       const bm = aluShell(p.d) ? alu : metal;
       const neckH = p.y - rig.standY;
@@ -331,21 +334,38 @@ export function buildRig(s: AppState, rig: Rig, hostG: THREE.Object3D, _st?: Sty
   });
 
   // Brazos VESA: poste con abrazadera en el borde posterior y segmentos hasta cada pantalla.
+  // Cada brazo va en un poste en el borde de atrás, alineado con sus pantallas, y llega a cada una
+  // por detrás del arco (a un radio mayor que el de las pantallas): nunca cruza por delante de otra.
   if (rig.mountKind === 'brazo') {
-    arms.forEach((a, ai) => {
+    const e = rig.eye;
+    let next = 0;
+    arms.forEach((a) => {
       const ad = product(a.id);
       const g = gOf(a.uid);
-      const px = arms.length === 1 ? 0 : (ai ? 0.3 : -0.3);
+      const targets = rig.panels.slice(next, next + (ad.arms ?? 1));
+      next += ad.arms ?? 1;
+      if (!targets.length) return;
+      const mean = targets.reduce((t, p) => t - p.yaw, 0) / targets.length;
       const pz = -D[1] / 2 + 0.05;
+      const lim = D[0] / 2 - 0.06;
+      const px = Math.max(-lim, Math.min(lim, e.x + (e.z - pz) * Math.tan(Math.max(-1.2, Math.min(1.2, mean)))));
       const poleH = 0.45;
       cyl(0.016, 0.016, poleH, alu, px, rig.top + poleH / 2, pz, g, 24);
       rbox(0.07, 0.06, 0.09, 0.008, metal, px, rig.top - 0.02, pz, g);
-      const targets = rig.panels.slice(ai * (ad.arms ?? 1), ai * (ad.arms ?? 1) + (ad.arms ?? 1));
+      const cp = Math.atan2(px - e.x, e.z - pz);
+      const rb = Math.max(rig.dist + 0.14, Math.hypot(px - e.x, e.z - pz));
       targets.forEach((p) => {
+        const c = -p.yaw;
         const back = new THREE.Vector3(0, 0, -0.06).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw).add(new THREE.Vector3(p.x, p.y, p.z));
         const y0 = Math.min(rig.top + poleH - 0.04, p.y + 0.06);
-        const mid = new THREE.Vector3((px + back.x) / 2, y0 + 0.06, (pz + back.z) / 2);
-        tube([[px, y0, pz], [mid.x, mid.y, mid.z], [back.x, back.y, back.z]], 0.014, alu, g);
+        const pts: [number, number, number][] = [[px, y0, pz]];
+        const n = Math.max(1, Math.ceil(Math.abs(c - cp) / 0.25));
+        for (let k = 1; k <= n; k++) {
+          const ang = cp + ((c - cp) * k) / n;
+          pts.push([e.x + rb * Math.sin(ang), y0, e.z - rb * Math.cos(ang)]);
+        }
+        pts.push([back.x, back.y, back.z]);
+        tube(pts, 0.014, alu, g);
         rbox(0.1, 0.1, 0.012, 0.004, metal, back.x, back.y, back.z, g).rotation.y = p.yaw;
       });
     });

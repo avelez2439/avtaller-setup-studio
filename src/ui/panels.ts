@@ -153,7 +153,7 @@ export function renderSelection(s: AppState, a: UiActions) {
       <button class="btn" data-side="-1" aria-pressed="${(s.selSide ?? -1) < 0}">Izquierdo</button>
       <button class="btn" data-side="1" aria-pressed="${s.selSide === 1}">Derecho</button></div>
       <div class="note">Arrastra cada parlante sobre el tablero; siempre queda girado hacia el oído.</div>
-      ${it.spL || it.spR ? '<div class="row"><button class="btn" id="spReset">Volver a la posición automática</button></div>' : ''}` : ''}
+      ${it.spL || it.spR || it.spLr || it.spRr ? '<div class="row"><button class="btn" id="spReset">Volver a la posición automática</button></div>' : ''}` : ''}
     ${tonesFor(d).map((t) => `<div class="tl">${esc(t.label)} · <em>${esc(toneName(t.list, it[t.key]))}</em></div>${swatches(t.list, it[t.key], `data-k="${t.key}"`)}`).join('')}
     ${floor && g ? `<div class="posgrid">
       <div class="field"><label for="pL">A muro izq. (cm)</label><input id="pL" type="number" step="1" value="${Math.round(g.left * 100)}"></div>
@@ -163,7 +163,7 @@ export function renderSelection(s: AppState, a: UiActions) {
     <div class="note">${dims}${where}</div>`;
   el.innerHTML = `<div class="sc-head"><div class="b selbrand">${esc(d.brand)} <span class="${tierCls(d.tier)}">${d.tier}</span></div>
     <h3>${esc(d.name)}</h3><div class="sc-price">${priceText(s, { price: itemPrice(s, it), est: d.est })}</div></div>
-    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : 'Girar 90°'}</button>` : ''}
+    <div class="row">${rot ? `<button class="btn" id="sRot">${d.mount === 'wall' ? 'Cambiar de muro' : d.kind === 'speaker' ? 'Girar 15°' : 'Girar 90°'}</button>` : ''}
     ${acc && (it.lx != null || it.lrot != null) ? '<button class="btn" id="sReset">Posición ergonómica</button>' : ''}
     <button class="btn danger" id="sDel">Quitar</button></div>
     <details class="more"${moreOpen ? ' open' : ''}><summary>Medidas, posición y acabado</summary><div class="more-in">${extra}</div></details>`;
@@ -310,7 +310,7 @@ export function renderActbar(s: AppState, a: UiActions, force = false) {
       <button data-n="1,0" aria-label="Mover a la derecha" class="r">${ICON.up}</button>
       <button data-n="0,-1" aria-label="Mover abajo" class="d">${ICON.up}</button></div>` : ''}
     <div class="ab-row">
-      ${floor ? `<button data-a="ccw" aria-label="Girar 15° a la izquierda">${ICON.ccw}<span>15°</span></button>
+      ${floor || spk ? `<button data-a="ccw" aria-label="Girar 15° a la izquierda">${ICON.ccw}<span>15°</span></button>
       <button data-a="cw" aria-label="Girar 15° a la derecha">${ICON.cw}<span>15°</span></button>` : ''}
       ${wall ? `<button data-a="wall">${ICON.wall}<span>Muro</span></button>` : ''}
       ${floor || wall || spk ? `<button data-a="move" aria-pressed="${moving}">${ICON.move}<span>Mover</span></button>` : ''}

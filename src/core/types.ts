@@ -126,6 +126,9 @@ export interface Placed {
   /** Parlantes ubicados a mano: posición local sobre el tablero (m) del izquierdo y del derecho. */
   spL?: [number, number];
   spR?: [number, number];
+  /** Giro a mano de cada parlante respecto a la dirección del oído (°). */
+  spLr?: number;
+  spRr?: number;
   /** Mueble a medida: largo y fondo elegidos (m). */
   size?: [number, number];
   /** Panel de muro: se apoya sobre el zócalo (por defecto) o arranca desde el piso cortando el zócalo. */

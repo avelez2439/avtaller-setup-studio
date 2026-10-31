@@ -198,6 +198,8 @@ const actions: UiActions = {
     if (!it) return;
     delete it.spL;
     delete it.spR;
+    delete it.spLr;
+    delete it.spRr;
     refresh();
   },
   setZocalo(on) {

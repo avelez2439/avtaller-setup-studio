@@ -183,14 +183,14 @@ export const isDeskAcc = (it: Placed) => { const d = product(it.id); return d.mo
 
 export function canRotate(it: Placed): boolean {
   const d = product(it.id);
-  return d.mount === 'floor' || isDeskAcc(it) || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
+  return d.mount === 'floor' || isDeskAcc(it) || d.kind === 'speaker' || d.mount === 'ceiling' || (d.mount === 'wall' && d.kind !== 'led' && d.kind !== 'molding');
 }
 
 /** Gira 90° un objeto de piso o de escritorio, o pasa al otro muro uno de pared. */
 export function rotateItem(s: AppState, it: Placed): void {
   const d = product(it.id);
   if (d.mount === 'wall') { it.wall = it.wall === 'back' ? 'left' : 'back'; it.w = 0; }
-  else turnItem(s, it, 90);
+  else turnItem(s, it, d.kind === 'speaker' ? 15 : 90);
 }
 
 /** Gira los grados indicados un objeto de piso o un accesorio de escritorio. */
@@ -198,6 +198,12 @@ export function turnItem(s: AppState, it: Placed, deg: number): void {
   const d = product(it.id);
   if (d.mount === 'floor') setRotation(s, it, it.rot + deg);
   else if (isDeskAcc(it)) it.lrot = norm360((it.lrot ?? 0) + deg);
+  else if (d.mount === 'ceiling') it.rot = norm360(it.rot + deg);
+  else if (d.kind === 'speaker') {
+    // Giro del parlante elegido respecto a la dirección del oído (−180° a 180°).
+    const k = (s.selSide ?? -1) < 0 ? 'spLr' : 'spRr';
+    it[k] = ((norm360((it[k] ?? 0) + deg) + 180) % 360) - 180;
+  }
 }
 
 /** Devuelve el accesorio a la posición que le da la regla ergonómica. */

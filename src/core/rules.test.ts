@@ -5,7 +5,7 @@ import { addItem, collides, footprint, inside, loadPreset, newState, rotateItem 
 import { analyze, budget, fovDeg, K, reverb, screenWidth } from './rules';
 import { computeRig, ERGO } from './rig';
 import { BOISERIE_CAP, BOISERIE_H, clampBoiserie, CUSTOM_FIXED, DECOR_Y, itemPrice, panelBox, setPanelBase, SLAT_MODULE, wallBox, ZOCALO_H, zocaloRuns } from './walls';
-import { headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
+import { canRotate, headClash, outline, resetDeskAcc, setDeskSize, turnItem, wallGaps, wallToWall } from './layout';
 import { freeSpot, rectsOverlap, replaceWith, rivalsOf, wallConflicts } from './coexist';
 import { WOOD } from '../data/tones';
 import { deskLampLux, DESK_LAMP_BEAM, workLux } from './lighting';
@@ -710,5 +710,41 @@ describe('impresoras', () => {
     const before = rule(s, 'load-desk')?.value;
     addItem(s, 'prn-l8900');
     expect(rule(s, 'load-desk')?.value).not.toBe(before);
+  });
+});
+
+describe('giro de todos los objetos y soportes', () => {
+  it('se pueden girar los parlantes, las luces de techo y los objetos de piso, escritorio y muro', () => {
+    const s = newState();
+    for (const id of ['desk-avt', 'spk-edifier', 'ceil-led', 'kb-mxkeys', 'acu-tonor', 'rug']) expect(canRotate(addItem(s, id)), id).toBe(true);
+  });
+  it('cada parlante gira por separado respecto a la dirección del oído', () => {
+    const s = newState();
+    addItem(s, 'desk-avt');
+    const sp = addItem(s, 'spk-edifier');
+    const y0 = computeRig(s)!.speakers.find((x) => x.side === 1)!.yaw;
+    s.selSide = 1;
+    turnItem(s, sp, 15);
+    const r = computeRig(s)!;
+    expect(r.speakers.find((x) => x.side === 1)!.yaw - y0).toBeCloseTo((15 * Math.PI) / 180, 6);
+    expect(sp.spLr).toBeUndefined();
+  });
+  it('la luz de techo gira', () => {
+    const s = newState();
+    const c = addItem(s, 'ceil-led');
+    turnItem(s, c, 90);
+    expect(c.rot).toBe(90);
+  });
+  it('con más pantallas que brazos, las que sobran quedan sobre su base', () => {
+    const s = newState();
+    addItem(s, 'desk-uplift');
+    for (let i = 0; i < 3; i++) addItem(s, 'mon-27');
+    addItem(s, 'arm-huanuo');
+    const r = computeRig(s)!;
+    const d = product('mon-27');
+    const third = r.panels[2];
+    // La tercera arranca como mínimo en la altura de su base.
+    expect(third.y - third.h / 2 - r.top).toBeGreaterThanOrEqual((d.standMin ?? 0.08) - 1e-9);
+    expect(rule(s, 'arm-count')?.status).toBe('warn');
   });
 });

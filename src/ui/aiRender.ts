@@ -1,4 +1,4 @@
-import { buildRenderPrompt, type RenderView } from '../core/renderPrompt';
+import { buildRenderPrompt, nearestRatio, type RenderView } from '../core/renderPrompt';
 import { esc } from '../core/format';
 import type { AppState } from '../core/types';
 import { saveFile } from './save';
@@ -12,9 +12,10 @@ import { saveFile } from './save';
 let box: HTMLDivElement | null = null;
 
 const TOOLS = [
-  ['Gemini · Nano Banana', 'El más fiel a la captura: respeta distribución y encuadre. Primera opción.'],
-  ['ChatGPT · GPT Image', 'Muy bueno en materiales y luz. Pide "misma composición" si cambia algo.'],
-  ['Magnific', 'Nano Banana, GPT, Seedream o Magnific One con la captura como referencia de imagen.'],
+  ['Nano Banana 2.1', 'El más fotográfico: luz, lente y materiales de revista. Puede cambiar algún detalle (revisa techo y PC).'],
+  ['Seedream 5 Pro', 'El más fiel a los productos y a la distribución; atmósfera más oscura.'],
+  ['Nano Banana Pro', 'Equilibrado y limpio; reconoce bien productos como la silla Gesture.'],
+  ['GPT 2.5', 'Buenos materiales, pero tiende a recortar en cuadrado: fija la proporción.'],
 ] as const;
 
 /** Copia al portapapeles; si el visor lo bloquea, deja el texto seleccionado para Ctrl + C. */
@@ -27,8 +28,9 @@ async function copy(text: string, area: HTMLTextAreaElement): Promise<boolean> {
 
 const dataUrlToBlob = async (url: string) => (await fetch(url)).blob();
 
-export function openAiRender(s: AppState, view: RenderView, image: string, fileBase: string): void {
-  const { prompt, negative, resumen } = buildRenderPrompt(s, view);
+export function openAiRender(s: AppState, view: RenderView, image: string, fileBase: string, size: [number, number]): void {
+  const ratio = nearestRatio(size[0], size[1]);
+  const { prompt, negative, resumen } = buildRenderPrompt(s, view, ratio);
   const full = `${prompt}\n\nAVOID: ${negative}`;
   box?.remove();
   box = document.createElement('div');
@@ -47,7 +49,7 @@ export function openAiRender(s: AppState, view: RenderView, image: string, fileB
             <li>Antes de abrir esta ventana, encuadra: acerca la cámara hasta que el cuarto llene la imagen (la vista del usuario sirve para el puesto de trabajo).</li>
             <li>Descarga la captura y copia el prompt.</li>
             <li>En la IA, adjunta la captura como <em>imagen de referencia</em> y pega el prompt.</li>
-            <li>Formato: el mismo de la captura (o 16:9); 2K basta para revisar, 4K para entregar.</li>
+            <li>Formato ${ratio}, el mismo de la captura (en Magnific elige esa proporción; si la deja cuadrada, cambia el encuadre). 2K basta para revisar, 4K para entregar.</li>
           </ol>
           <div class="ai-tools">${TOOLS.map(([n, d]) => `<p><b>${esc(n)}</b> ${esc(d)}</p>`).join('')}</div>
         </div>

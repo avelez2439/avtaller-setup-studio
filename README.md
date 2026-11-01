@@ -125,7 +125,7 @@ docs/
 
 ## Render con IA
 
-**Guardar y compartir → Render con IA** toma una captura limpia de la vista actual (sin cotas ni selección) y arma un prompt en inglés con los datos reales del diseño: acabados de piso, muros y techo con su color, cada producto con marca y modelo, la luz del día según la hora y la ventana, la temperatura o color de cada luminaria y la cámara. La primera instrucción le pide a la IA conservar geometría, encuadre y objetos. Se usa con Gemini (Nano Banana), ChatGPT (GPT Image), Seedream o Magnific adjuntando la captura como imagen de referencia. La lógica está en `src/core/renderPrompt.ts`, con pruebas.
+**Guardar y compartir → Render con IA** toma una captura limpia de la vista actual (sin cotas ni selección) y arma un prompt en inglés con los datos reales del diseño: acabados de piso, muros y techo con su color, cada producto con marca y modelo, la luz del día según la hora y la ventana, la temperatura o color de cada luminaria y la cámara. La primera instrucción le pide a la IA conservar geometría, encuadre y objetos; la segunda, dibujar cada objeto como el producto real (marca, modelo, rasgos y medidas de `src/data/looks.ts`, que una prueba exige para todo el catálogo) y no como uno genérico. El prompt fija la proporción de la captura para que la IA no la recorte. Se usa con Gemini (Nano Banana), ChatGPT (GPT Image), Seedream o Magnific adjuntando la captura como imagen de referencia. La lógica está en `src/core/renderPrompt.ts`, con pruebas.
 
 ## Exportar a Unreal, D5, Twinmotion o Blender
 

@@ -19,7 +19,8 @@ import { product } from '../data/catalog';
 import type { Profile } from './types';
 import { exportName, inventoryCsv, itemInfo, readme, sceneInfo, uniqueNames } from './exportInfo';
 import { crc32, zip } from './zip';
-import { buildRenderPrompt, colorWord, modelOf } from './renderPrompt';
+import { buildRenderPrompt, colorWord, modelOf, nearestRatio } from './renderPrompt';
+import { LOOKS } from '../data/looks';
 
 const rule = (s: ReturnType<typeof newState>, key: string) => analyze(s).rules.find((r) => r.key === key);
 
@@ -1407,7 +1408,7 @@ describe('prompt para render con IA', () => {
       expect(r.prompt).toMatch(/\d+(\.\d+)? × \d+(\.\d+)? m/);
       // Cada producto con marca propia aparece por su modelo.
       const named = s.items.filter((i) => !['Genérico', 'Cliente'].includes(product(i.id).brand) && product(i.id).kind !== 'opening');
-      named.forEach((i) => expect(r.prompt, i.id).toContain(product(i.id).name));
+      named.forEach((i) => expect(r.prompt, i.id).toContain(LOOKS[i.id][0]));
       expect(r.resumen.length).toBeGreaterThan(2);
     }
   });
@@ -1416,5 +1417,33 @@ describe('prompt para render con IA', () => {
     loadPreset(s, 'studio');
     s.sun = { hour: 22 };
     expect(buildRenderPrompt(s, 'eye').prompt).toContain('Night scene');
+  });
+});
+
+describe('prompt con productos reales', () => {
+  it('todo producto del catálogo tiene ficha visual en inglés', () => {
+    CATALOG.forEach((p) => {
+      const l = LOOKS[p.id];
+      expect(l, p.id).toBeDefined();
+      expect(l[0].length, p.id).toBeGreaterThan(3);
+      expect(l[1].length, p.id).toBeGreaterThan(8);
+    });
+  });
+  it('pide dibujar el producto real con sus medidas y conservar la proporción', () => {
+    const s = newState();
+    loadPreset(s, 'creator');
+    addItem(s, 'dyvlinge', false);
+    const r = buildRenderPrompt(s, 'walk', '16:9');
+    expect(r.prompt).toContain('REAL PRODUCTS');
+    expect(r.prompt).toContain('IKEA DYVLINGE swivel armchair (73 × 81 × 83 cm, W × D × H)');
+    expect(r.prompt).toContain('Kanto YU4');
+    expect(r.prompt).toContain('aspect ratio 16:9');
+    expect(r.prompt).toContain('AV TALLER / DISEÑO VIVO');
+  });
+  it('elige la proporción estándar más cercana', () => {
+    expect(nearestRatio(1600, 900)).toBe('16:9');
+    expect(nearestRatio(1600, 1000)).toBe('16:10');
+    expect(nearestRatio(1000, 1000)).toBe('1:1');
+    expect(nearestRatio(1200, 900)).toBe('4:3');
   });
 });

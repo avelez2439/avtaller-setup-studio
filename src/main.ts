@@ -882,7 +882,7 @@ $('aiBtn').onclick = async () => {
   const h = Math.round(Math.min(1600, Math.max(800, (w * el.clientHeight) / Math.max(1, el.clientWidth))));
   const img = viewer.snapshot('actual', w, h);
   const [{ openAiRender }, { exportName }] = await Promise.all([import('./ui/aiRender'), import('./core/exportInfo')]);
-  openAiRender(s, viewer.view, img, exportName(s, 'jpg').replace('-setup-', '-render-').replace(/\.jpg$/, ''));
+  openAiRender(s, viewer.view, img, exportName(s, 'jpg').replace('-setup-', '-render-').replace(/\.jpg$/, ''), [w, h]);
 };
 $('glbBtn').onclick = async () => {
   const btn = $('glbBtn') as HTMLButtonElement;

@@ -41,6 +41,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 1 nov | Exportar el modelo 3D a GLB (glTF 2.0) para Unreal Engine, D5 Render, Twinmotion y Blender: texturas a escala, materiales PBR y ficha de cada objeto | Hecho |
 | 1 nov | Descargas dentro del visor de Claude (capacidad downloads): modelo en ZIP con GLB, guía e inventario CSV; PDF por el mismo canal | Hecho |
 | 1 nov | Render con IA (fase 1): captura limpia de la vista y prompt con acabados, productos, luz y cámara reales para Nano Banana, GPT Image, Seedream o Magnific | Hecho |
+| 1 nov | Prompt de render con productos reales: ficha visual en inglés de los 149 productos, medidas reales, proporción de la captura y techo plano con buña; calibrado con GPT 2.5, Nano Banana Pro, Nano Banana 2.1 y Seedream 5 Pro | Hecho |
 | — | Render con IA (fase 2): generar dentro de la app con el conector de Magnific, galería de versiones y video corto con Seedance | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |

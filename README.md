@@ -123,6 +123,10 @@ docs/
   REFERENTES.md  creadores, productos de moda, tendencias y oportunidades para AV Taller
 ```
 
+## Versión para el computador (un solo archivo)
+
+`npm run build:local` genera `dist-local/AVTaller-Estudio.html`: código, estilos, fuentes, imágenes y módulos diferidos incrustados en un solo HTML (unos 5 MB) que se abre con doble clic en Chrome o Edge, sin servidor ni internet (los navegadores no cargan módulos JS sueltos desde `file://`). Sirve para ensayar la app antes de publicarla y para llevarla en un portátil.
+
 ## Render con IA
 
 **Guardar y compartir → Render con IA** toma una captura limpia de la vista actual (sin cotas ni selección) y arma un prompt en inglés con los datos reales del diseño: acabados de piso, muros y techo con su color, cada producto con marca y modelo, la luz del día según la hora y la ventana, la temperatura o color de cada luminaria y la cámara. La primera instrucción le pide a la IA conservar geometría, encuadre y objetos; la segunda, dibujar cada objeto como el producto real (marca, modelo, rasgos y medidas de `src/data/looks.ts`, que una prueba exige para todo el catálogo) y no como uno genérico. El prompt fija la proporción de la captura para que la IA no la recorte. Se usa con Gemini (Nano Banana), ChatGPT (GPT Image), Seedream o Magnific adjuntando la captura como imagen de referencia. La lógica está en `src/core/renderPrompt.ts`, con pruebas.

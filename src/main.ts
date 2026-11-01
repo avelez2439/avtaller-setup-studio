@@ -17,6 +17,7 @@ import { PROFILE_NAMES, wallFinish } from './data/styles';
 import type { AppState, Placed, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
 import { startThumbs } from './scene/thumbs';
+import { saveFile } from './ui/save';
 import {
   $, budgetText, renderActbar, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
   renderSelection, renderStyles, renderValidation, type UiActions,
@@ -866,8 +867,8 @@ $('pdfBtn').onclick = async () => {
     refreshKeepCard();
     const [{ buildReport, reportName }, link] = await Promise.all([import('./ui/report'), shareLink()]);
     const doc = await buildReport(s, { iso, eye, link });
-    doc.save(reportName(s));
-    shareMsg('PDF listo: revisa tus descargas.');
+    const r = await saveFile(reportName(s), doc.output('blob'));
+    shareMsg(r === 'saved' ? 'PDF listo: revisa tus descargas.' : r === 'declined' ? 'Descarga cancelada.' : 'Este visor no permitió la descarga del PDF.');
   } catch (e) {
     console.error(e);
     shareMsg('No se pudo generar el PDF.');
@@ -883,17 +884,23 @@ $('glbBtn').onclick = async () => {
     const sel = s.sel;
     s.sel = null;
     viewer.build(analyze(s).rig);
-    const [{ exportGlb }, { exportName }] = await Promise.all([import('./scene/export'), import('./core/exportInfo')]);
+    const [{ exportGlb }, info, { zip }] = await Promise.all([import('./scene/export'), import('./core/exportInfo'), import('./core/zip')]);
     const { room, items } = viewer.exportGroups();
     const blob = await exportGlb(s, room, items);
     s.sel = sel;
     refreshKeepCard();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = exportName(s, 'glb');
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    shareMsg(`Modelo 3D listo (${(blob.size / 1048576).toFixed(1)} MB): revisa tus descargas.`);
+    // El visor de artefactos no deja bajar .glb suelto: va en un ZIP con la guía y el inventario.
+    const glbName = info.exportName(s, 'glb');
+    const enc = new TextEncoder();
+    const pack = zip([
+      { name: glbName, data: new Uint8Array(await blob.arrayBuffer()) },
+      { name: 'LEEME.txt', data: enc.encode(info.readme(s, glbName, __APP_VERSION__)) },
+      { name: 'objetos.csv', data: enc.encode(info.inventoryCsv(s)) },
+    ]);
+    const file = new Blob([pack], { type: 'application/zip' });
+    const r = await saveFile(info.exportName(s, 'zip'), file);
+    if (r !== 'saved') { shareMsg(r === 'declined' ? 'Descarga cancelada.' : 'Este visor no permitió la descarga del modelo.'); return; }
+    shareMsg(`Modelo 3D listo (ZIP de ${(file.size / 1048576).toFixed(1)} MB con el GLB, la guía y el inventario): revisa tus descargas.`);
   } catch (e) {
     console.error(e);
     shareMsg('No se pudo generar el modelo 3D.');

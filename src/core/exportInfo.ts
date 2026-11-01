@@ -74,3 +74,41 @@ export function exportName(s: Pick<AppState, 'profile'>, ext: string, date = new
   const slug = PROFILE_NAMES[s.profile].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '-');
   return `AVTaller-setup-${slug}-${date.toISOString().slice(0, 10)}.${ext}`;
 }
+
+/** Inventario en CSV (separado por punto y coma, como lo abre Excel en español). */
+export function inventoryCsv(s: AppState): string {
+  const cols = ['nombre', 'avtaller_id', 'marca', 'producto', 'familia', 'montaje', 'muro', 'ancho_m', 'fondo_m', 'alto_m', 'precio_usd', 'precio_estimado', 'fuente'];
+  const infos = s.items.map((it) => itemInfo(s, it));
+  const names = uniqueNames(infos.map((i) => i.name));
+  const cell = (v: unknown) => {
+    const t = v == null ? '' : typeof v === 'number' ? String(v).replace('.', ',') : typeof v === 'boolean' ? (v ? 'sí' : 'no') : String(v);
+    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const rows = infos.map((i, k) => cols.map((c) => cell(c === 'nombre' ? names[k] : i.extras[c])).join(';'));
+  return '\ufeff' + [cols.join(';'), ...rows].join('\r\n') + '\r\n';
+}
+
+/** Guía corta que acompaña el modelo dentro del ZIP. */
+export function readme(s: AppState, glbName: string, version: string, date = new Date()): string {
+  return [
+    'AV TALLER · ESTUDIO DE SETUPS',
+    `Modelo 3D del perfil ${PROFILE_NAMES[s.profile]} · ${date.toISOString().slice(0, 10)} · versión ${version}`,
+    `Cuarto: ${s.room.w} × ${s.room.l} m, altura ${s.room.h} m · ${s.items.length} objetos`,
+    '',
+    'ARCHIVOS',
+    `- ${glbName}: modelo glTF 2.0 binario (GLB). Metros, Y hacia arriba. Texturas incluidas.`,
+    '- objetos.csv: inventario con medidas, marca, precio en USD y fuente (se abre en Excel).',
+    '',
+    'CÓMO ABRIRLO',
+    '- Unreal Engine 5: arrastrar el .glb al Content Browser o File > Import Into Level.',
+    '- D5 Render: Importar modelo y elegir el .glb (versiones recientes). Si la versión no lo acepta,',
+    '  abrirlo en Blender (gratis) y exportarlo como FBX.',
+    '- Twinmotion y Blender: importar glTF/GLB directamente.',
+    '',
+    'NOTAS',
+    '- Cada objeto trae su ficha en los "extras" del nodo (Blender: propiedades personalizadas; Unreal: metadatos).',
+    '- No incluye luces: se ilumina en el motor. Las lámparas conservan su material emisivo.',
+    '- Precios marcados como estimados deben confirmarse antes de cotizar.',
+    '',
+  ].join('\r\n');
+}

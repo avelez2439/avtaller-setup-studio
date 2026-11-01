@@ -125,7 +125,7 @@ docs/
 
 ## Exportar a Unreal, D5, Twinmotion o Blender
 
-En **Guardar y compartir → Descargar modelo 3D** sale un archivo `.glb` (glTF 2.0 binario, el estándar abierto de Khronos), validado sin errores con el glTF Validator:
+En **Guardar y compartir → Descargar modelo 3D** sale un `.zip` con el modelo `.glb` (glTF 2.0 binario, el estándar abierto de Khronos, validado sin errores con el glTF Validator), `LEEME.txt` con los pasos para abrirlo y `objetos.csv` con el inventario (medidas, marca, precio y fuente). Va en ZIP porque el visor de artefactos de Claude solo deja descargar ciertos formatos; las descargas (PDF y modelo) pasan por su confirmación.
 
 - **Todo en un archivo**: geometría en metros con Y hacia arriba, materiales PBR (color, relieve, rugosidad, metal, laca y terciopelo), texturas hasta 2048 px (JPEG; PNG en las hojas con recorte) y lámparas con su brillo emisivo.
 - **Texturas a escala real**: las repeticiones se pasan a las coordenadas UV, así la duela, la espiga o el ladrillo llegan con su tamaño correcto aunque el programa no lea `KHR_texture_transform`.

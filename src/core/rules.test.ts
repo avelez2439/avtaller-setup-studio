@@ -17,7 +17,8 @@ import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lightin
 import { finishesOf, FLOORS, styleOf, wallFinish } from '../data/styles';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
-import { exportName, itemInfo, sceneInfo, uniqueNames } from './exportInfo';
+import { exportName, inventoryCsv, itemInfo, readme, sceneInfo, uniqueNames } from './exportInfo';
+import { crc32, zip } from './zip';
 
 const rule = (s: ReturnType<typeof newState>, key: string) => analyze(s).rules.find((r) => r.key === key);
 
@@ -1350,5 +1351,32 @@ describe('exportar a GLB', () => {
     s.profile = 'sim';
     expect(exportName(s, 'glb', new Date('2026-10-31T12:00:00Z'))).toBe('AVTaller-setup-simracing-2026-10-31.glb');
     expect(sceneInfo(s, '0.39.0').unidades).toContain('metros');
+  });
+});
+
+describe('paquete de descarga (ZIP)', () => {
+  const enc = new TextEncoder();
+  it('CRC-32 estándar', () => {
+    expect(crc32(enc.encode('123456789'))).toBe(0xcbf43926);
+  });
+  it('arma un ZIP válido con sus archivos y nombres en UTF-8', () => {
+    const z = zip([{ name: 'modelo.glb', data: new Uint8Array([1, 2, 3]) }, { name: 'LÉEME.txt', data: enc.encode('hola') }]);
+    const v = new DataView(z.buffer);
+    expect(v.getUint32(0, true)).toBe(0x04034b50);
+    const end = z.length - 22;
+    expect(v.getUint32(end, true)).toBe(0x06054b50);
+    expect(v.getUint16(end + 10, true)).toBe(2);
+    const cdOff = v.getUint32(end + 16, true);
+    expect(v.getUint32(cdOff, true)).toBe(0x02014b50);
+    expect(v.getUint32(cdOff + 16, true)).toBe(crc32(new Uint8Array([1, 2, 3])));
+  });
+  it('el inventario tiene una fila por objeto y decimales con coma', () => {
+    const s = newState();
+    loadPreset(s, 'studio');
+    const lines = inventoryCsv(s).trim().split('\r\n');
+    expect(lines.length).toBe(s.items.length + 1);
+    expect(lines[0]).toContain('precio_usd');
+    expect(lines.slice(1).some((l) => /;\d+,\d+;/.test(l))).toBe(true);
+    expect(readme(s, 'm.glb', '0.40.0')).toContain('m.glb');
   });
 });

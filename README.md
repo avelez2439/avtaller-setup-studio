@@ -123,9 +123,9 @@ docs/
   REFERENTES.md  creadores, productos de moda, tendencias y oportunidades para AV Taller
 ```
 
-## Música de fondo
+## Música de fondo: radio lo-fi
 
-El botón **Música** de la barra superior pone música original compuesta en vivo con Web Audio (`src/audio/music.ts`): **Lo-fi** (hip-hop suave a 76 BPM con piano eléctrico, bajo, batería con swing y vinilo), **Relajante** (colchones y campanas con reverberación) y **Enfoque** (arpegios de piano a 84 BPM). Cada compás elige acordes de progresiones jazz y la melodía improvisa, así nunca suena igual. No usa archivos, internet ni música con derechos de autor; el ambiente y el volumen quedan guardados.
+El botón **Música** de la barra superior pone una radio lo-fi original compuesta en vivo con Web Audio. El planificador (`src/core/lofi.ts`, puro y con pruebas) arma temas de 2 a 3 minutos con forma de canción (intro, A, B, quiebre con filtro "bajo el agua" y salida) y los encadena en tonalidades vecinas (quintas o relativas) y tempos cercanos (70–86 BPM), cambiando en cada tema la progresión (10 de jazz), la batería (6 con swing, notas fantasma y remates), el estilo de acordes (bloque, quebrado o golpes), el instrumento (piano eléctrico, piano de fieltro o cuerdas pulsadas) y el motivo melódico. El motor (`src/audio/music.ts`) suma vinilo, cinta, reverberación y eco. Las pruebas simulan tres horas de radio sin repetir un tema. Cada tema tiene nombre (por ejemplo, "Café de nogal · Re♭ · 73 BPM") y se puede saltar al siguiente. No usa archivos, internet ni música con derechos de autor.
 
 ## Versión para el computador (un solo archivo)
 

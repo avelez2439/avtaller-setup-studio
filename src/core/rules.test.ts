@@ -19,6 +19,7 @@ import { product } from '../data/catalog';
 import type { Profile } from './types';
 import { exportName, inventoryCsv, itemInfo, readme, sceneInfo, uniqueNames } from './exportInfo';
 import { crc32, zip } from './zip';
+import { chordAt, DRUMS, nextTrack, PROGRESSIONS, rng, sectionAt, trackBars, trackSeconds, type Track } from './lofi';
 import { buildRenderPrompt, colorWord, modelOf, nearestRatio } from './renderPrompt';
 import { LOOKS } from '../data/looks';
 
@@ -1445,5 +1446,57 @@ describe('prompt con productos reales', () => {
     expect(nearestRatio(1600, 1000)).toBe('16:10');
     expect(nearestRatio(1000, 1000)).toBe('1:1');
     expect(nearestRatio(1200, 900)).toBe('4:3');
+  });
+});
+
+describe('radio lo-fi', () => {
+  const radio = (seed: number, n: number) => {
+    const r = rng(seed);
+    const out: Track[] = [nextTrack(r)];
+    while (out.length < n) out.push(nextTrack(r, out[out.length - 1]));
+    return out;
+  };
+  it('cada tema cambia de progresión, batería e instrumento respecto al anterior', () => {
+    const ts = radio(7, 200);
+    for (let i = 1; i < ts.length; i++) {
+      expect(ts[i].prog).not.toBe(ts[i - 1].prog);
+      expect(ts[i].drums).not.toBe(ts[i - 1].drums);
+      expect(ts[i].timbre).not.toBe(ts[i - 1].timbre);
+      expect(ts[i].drumsB).not.toBe(ts[i].drums);
+    }
+  });
+  it('encadena tonalidades vecinas y tempos cercanos (sin saltos bruscos)', () => {
+    const ts = radio(11, 200);
+    for (let i = 1; i < ts.length; i++) {
+      const d = (ts[i].key - ts[i - 1].key + 12) % 12;
+      expect([7, 5, 3, 9, 2, 10]).toContain(d);
+      expect(Math.abs(ts[i].bpm - ts[i - 1].bpm)).toBeLessThanOrEqual(4);
+      expect(ts[i].bpm).toBeGreaterThanOrEqual(70);
+      expect(ts[i].bpm).toBeLessThanOrEqual(86);
+    }
+  });
+  it('tres horas de radio sin repetir un tema completo', () => {
+    const ts = radio(3, 100);
+    const secs = ts.reduce((a, t) => a + trackSeconds(t), 0);
+    expect(secs).toBeGreaterThan(3 * 3600);
+    const sig = (t: Track) => [t.key, t.bpm, t.prog, t.drums, t.drumsB, t.keysA, t.keysB, t.timbre, JSON.stringify(t.motif)].join('|');
+    expect(new Set(ts.map(sig)).size).toBe(ts.length);
+  });
+  it('acordes en registro medio, bajo grave y secciones completas', () => {
+    for (const t of radio(5, 40)) {
+      for (let b = 0; b < trackBars(t); b++) {
+        const { notes, bass } = chordAt(t, b);
+        notes.forEach((m) => { expect(m).toBeGreaterThanOrEqual(44); expect(m).toBeLessThanOrEqual(76); });
+        expect(bass).toBeGreaterThanOrEqual(36);
+        expect(bass).toBeLessThanOrEqual(47);
+        expect(sectionAt(t, b)).not.toBeNull();
+      }
+      expect(sectionAt(t, trackBars(t))).toBeNull();
+      expect(t.sections[0].kind).toBe('intro');
+      expect(t.sections[t.sections.length - 1].kind).toBe('salida');
+      expect(trackSeconds(t)).toBeGreaterThan(100);
+    }
+    expect(PROGRESSIONS.length).toBeGreaterThanOrEqual(8);
+    DRUMS.forEach((d) => { expect(d.k.length).toBe(16); expect(d.s.length).toBe(16); expect(d.h.length).toBe(16); });
   });
 });

@@ -875,51 +875,47 @@ $('pdfBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
-/* Música de fondo: el motor se carga al primer uso (el navegador solo deja sonar tras un clic). */
+/* Radio lo-fi: el motor se carga al primer uso (el navegador solo deja sonar tras un clic). */
 {
   const pop = $('musPop');
   const btn = $('musBtn');
   const play = $('musPlay') as HTMLButtonElement;
+  const skip = $('musSkip') as HTMLButtonElement;
   const vol = $('musVol') as HTMLInputElement;
   type MusicMod = typeof import('./audio/music');
-  let mod: MusicMod | null = null;
   let music: InstanceType<MusicMod['Music']> | null = null;
-  let mood = (store.get('avt-mus-mood') ?? 'lofi') as 'lofi' | 'calma' | 'enfoque';
-  const v0 = Number(store.get('avt-mus-vol'));
-  vol.value = String(Number.isFinite(v0) && store.get('avt-mus-vol') != null ? v0 : 0.5);
-  const load = async () => {
-    if (!mod) mod = await import('./audio/music');
-    if (!music) { music = new mod.Music(); music.mood = mood; music.volume = Number(vol.value); }
-    return { mod, music };
-  };
+  const v0 = store.get('avt-mus-vol');
+  if (v0 != null && Number.isFinite(Number(v0))) vol.value = v0;
   const paint = () => {
     const on = !!music?.playing;
     btn.setAttribute('aria-pressed', String(on));
     play.textContent = on ? '❚❚ Pausar' : '▶ Reproducir';
+    skip.disabled = !on;
     $('musLbl').textContent = on ? 'Sonando' : 'Música';
-    const names = { lofi: 'Lo-fi', calma: 'Relajante', enfoque: 'Enfoque' } as const;
-    $('musNow').textContent = on ? names[mood] : '';
   };
-  const moods = [['lofi', 'Lo-fi', 'Hip-hop suave con vinilo'], ['calma', 'Relajante', 'Ambiente cálido, sin batería'], ['enfoque', 'Enfoque', 'Piano para trabajar y estudiar']] as const;
-  const drawMoods = () => {
-    $('musMoods').innerHTML = moods.map(([k, n, h]) => `<button class="btn" data-m="${k}" aria-pressed="${k === mood}"><b>${n}</b><span>${h}</span></button>`).join('');
-    $('musMoods').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = async () => {
-      mood = b.dataset.m as typeof mood;
-      store.set('avt-mus-mood', mood);
-      drawMoods();
-      const { music: m } = await load();
-      if (m.playing) await m.setMood(mood); else { m.mood = mood; await m.start(); }
-      paint();
-    }));
+  const showTrack = async (t: import('./core/lofi').Track) => {
+    const { keyName } = await import('./core/lofi');
+    const inst = { rhodes: 'piano eléctrico', piano: 'piano de fieltro', pulsado: 'cuerdas pulsadas' }[t.timbre];
+    $('musTitle').textContent = t.name;
+    $('musInfo').textContent = `Tema ${t.n} · ${keyName(t.key)} · ${t.bpm} BPM · ${inst}`;
   };
-  drawMoods();
+  const load = async () => {
+    if (!music) {
+      const mod = await import('./audio/music');
+      music = new mod.Music();
+      music.volume = Number(vol.value);
+      music.onTrack = (t) => { showTrack(t); };
+    }
+    return music;
+  };
   btn.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; };
   document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#musPop,#musBtn')) pop.hidden = true; });
   play.onclick = async () => {
-    const { music: m } = await load();
+    const m = await load();
     if (m.playing) m.stop(); else await m.start();
     paint();
   };
+  skip.onclick = () => { music?.skip(); $('musInfo').textContent = 'Cambiando de tema en el próximo compás…'; };
   vol.oninput = () => { store.set('avt-mus-vol', vol.value); music?.setVolume(Number(vol.value)); };
 }
 

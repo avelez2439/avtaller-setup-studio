@@ -1,50 +1,40 @@
+import { chordAt, DRUMS, nextTrack, rng, sectionAt, type KeysStyle, type SectionKind, type Track } from '../core/lofi';
+
 /**
- * Música de fondo original, compuesta en vivo con Web Audio (sin archivos ni derechos de autor):
- * - Lo-fi: hip-hop suave a 76 BPM con piano eléctrico, bajo, batería con swing y disco de vinilo.
- * - Relajante: colchones cálidos y campanas con reverberación, sin batería.
- * - Enfoque: arpegios de piano a 84 BPM con pulso suave, para trabajar y estudiar.
- * Cada compás elige acordes de progresiones jazz (maj7, m7, 9) y la melodía improvisa sobre
- * sus notas, así nunca suena exactamente igual. Pesa unos pocos kB y funciona sin internet.
+ * Radio lo-fi original, compuesta en vivo con Web Audio (sin archivos ni derechos de autor).
+ * El planificador (src/core/lofi.ts) arma temas de 2 a 3 minutos con forma de canción; aquí se
+ * tocan con piano eléctrico, piano de fieltro o un pulsado tipo guitarra, bajo, batería con swing,
+ * vinilo, cinta, reverberación y eco. Los temas se encadenan en tonalidades vecinas, sin cortes.
  */
 
-export type Mood = 'lofi' | 'calma' | 'enfoque';
-export const MOODS: Record<Mood, { name: string; bpm: number; hint: string }> = {
-  lofi: { name: 'Lo-fi', bpm: 76, hint: 'Hip-hop suave con vinilo' },
-  calma: { name: 'Relajante', bpm: 60, hint: 'Ambiente cálido, sin batería' },
-  enfoque: { name: 'Enfoque', bpm: 84, hint: 'Piano para trabajar y estudiar' },
-};
-
-/** Progresiones (notas MIDI de cada acorde, un compás por acorde). */
-const PROGS: number[][][] = [
-  [[53, 57, 60, 64, 67], [52, 55, 59, 62], [50, 53, 57, 60, 64], [48, 52, 55, 59]], // Fmaj9 Em7 Dm9 Cmaj7
-  [[45, 48, 52, 55, 59], [50, 53, 57, 60], [43, 47, 53, 57], [48, 52, 55, 59, 62]], // Am9 Dm7 G7 Cmaj9
-  [[49, 53, 56, 60], [48, 51, 55, 58], [53, 56, 60, 63, 67], [46, 49, 53, 56]], // Dbmaj7 Cm7 Fm9 Bbm7
-  [[51, 55, 58, 62], [50, 53, 57, 60], [48, 51, 55, 58], [46, 50, 53, 57]], // Ebmaj7 Dm7 Cm7 Bbmaj7
-];
 const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Brillo del filtro general por sección (Hz): los quiebres suenan "bajo el agua". */
+const CUTOFF: Record<SectionKind, number> = { intro: 1500, a: 3600, b: 4300, quiebre: 950, salida: 2400 };
 
 export class Music {
   private ctx: BaseAudioContext | null = null;
   private out!: GainNode;
   private bus!: GainNode;
   private warm!: BiquadFilterNode;
-  private rev!: ConvolverNode;
   private revIn!: GainNode;
-  private dly!: DelayNode;
   private dlyIn!: GainNode;
-  private wow!: OscillatorNode;
-  private wowAmt!: GainNode;
+  private dly!: DelayNode;
   private noise!: AudioBuffer;
   private vinyl: AudioBufferSourceNode | null = null;
   private vinylGain!: GainNode;
   private timer = 0;
   private next = 0;
-  private step = 0;
-  private prog = PROGS[0];
+  private k = 0;
+  private bar = 0;
+  private rand = rng(Date.now());
+  private skipNext = false;
+  track: Track = nextTrack(this.rand);
   playing = false;
-  mood: Mood = 'lofi';
   volume = 0.5;
+  /** Avisa cuando empieza un tema (para mostrar su nombre). */
+  onTrack: ((t: Track) => void) | null = null;
 
   private setup(offline?: BaseAudioContext) {
     if (this.ctx && !offline) return;
@@ -57,52 +47,51 @@ export class Music {
     comp.threshold.value = -18;
     comp.ratio.value = 3;
     this.out.connect(comp).connect(c.destination);
-    // Todo pasa por un filtro de "calidez" (lo-fi: agudos recortados).
     this.warm = c.createBiquadFilter();
     this.warm.type = 'lowpass';
-    this.warm.frequency.value = 4200;
-    this.warm.Q.value = 0.5;
+    this.warm.frequency.value = 3600;
+    this.warm.Q.value = 0.6;
     this.warm.connect(this.out);
     this.bus = c.createGain();
     // "Wow" de cinta: un retardo muy corto que oscila lento desafina apenas toda la mezcla.
     const wob = c.createDelay(0.05);
     wob.delayTime.value = 0.006;
     this.bus.connect(wob).connect(this.warm);
-    // Reverberación generada (cola de ruido que decae, 2,8 s).
-    this.rev = c.createConvolver();
-    const len = Math.floor(c.sampleRate * 2.8);
+    const wow = c.createOscillator();
+    wow.frequency.value = 0.33;
+    const wowAmt = c.createGain();
+    wowAmt.gain.value = 0.0011;
+    wow.connect(wowAmt).connect(wob.delayTime);
+    wow.start();
+    // Reverberación generada (cola de ruido que decae, 2,4 s).
+    const rev = c.createConvolver();
+    const len = Math.floor(c.sampleRate * 2.4);
     const ir = c.createBuffer(2, len, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = ir.getChannelData(ch);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4);
     }
-    this.rev.buffer = ir;
+    rev.buffer = ir;
     this.revIn = c.createGain();
-    this.revIn.gain.value = 0.35;
-    this.revIn.connect(this.rev).connect(this.warm);
-    // Eco suave para la melodía.
+    this.revIn.gain.value = 0.3;
+    this.revIn.connect(rev).connect(this.warm);
+    // Eco para la melodía (el tiempo se ajusta al tempo de cada tema).
     this.dly = c.createDelay(2);
     const fb = c.createGain();
-    fb.gain.value = 0.32;
+    fb.gain.value = 0.3;
     const dlp = c.createBiquadFilter();
     dlp.type = 'lowpass';
     dlp.frequency.value = 1800;
     this.dlyIn = c.createGain();
-    this.dlyIn.gain.value = 0.3;
+    this.dlyIn.gain.value = 0.32;
     this.dlyIn.connect(this.dly);
     this.dly.connect(dlp).connect(fb).connect(this.dly);
     dlp.connect(this.bus);
-    this.wow = c.createOscillator();
-    this.wow.frequency.value = 0.35;
-    this.wowAmt = c.createGain();
-    this.wowAmt.gain.value = 0.0011;
-    this.wow.connect(this.wowAmt).connect(wob.delayTime);
-    this.wow.start();
-    // Ruido blanco de 2 s para batería y vinilo.
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     this.vinylGain = c.createGain();
+    this.vinylGain.gain.value = 0.22;
     this.vinylGain.connect(this.out);
   }
 
@@ -110,11 +99,11 @@ export class Music {
   private startVinyl() {
     const c = this.ctx as BaseAudioContext;
     this.vinyl?.stop();
-    const b = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
+    const b = c.createBuffer(1, c.sampleRate * 5, c.sampleRate);
     const d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) {
       d[i] = (Math.random() * 2 - 1) * 0.06;
-      if (Math.random() < 0.00018) { const amp = rnd(0.3, 0.9); for (let k = 0; k < 40 && i + k < d.length; k++) d[i + k] += amp * Math.exp(-k / 6) * (Math.random() * 2 - 1); }
+      if (Math.random() < 0.00016) { const amp = rnd(0.3, 0.9); for (let j = 0; j < 40 && i + j < d.length; j++) d[i + j] += amp * Math.exp(-j / 6) * (Math.random() * 2 - 1); }
     }
     const s = c.createBufferSource();
     s.buffer = b;
@@ -125,107 +114,73 @@ export class Music {
     s.connect(lp).connect(this.vinylGain);
     s.start();
     this.vinyl = s;
-    this.vinylGain.gain.value = this.mood === 'lofi' ? 0.22 : this.mood === 'calma' ? 0.08 : 0.06;
   }
 
   /* ------------------------------ Instrumentos ------------------------------ */
 
-  /** Piano eléctrico: seno + armónico de octava, ataque corto y caída larga. */
-  private keys(m: number, t: number, vel: number, dur: number, send = 0, bright = 1) {
+  /** Una nota del instrumento del tema: piano eléctrico, piano de fieltro o pulsado. */
+  private voice(m: number, t: number, vel: number, dur: number, send = 0, bright = 1) {
     const c = this.ctx as BaseAudioContext;
+    const timbre = this.track.timbre;
     const g = c.createGain();
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1500 + 900 * bright;
-    const o1 = c.createOscillator();
-    const o2 = c.createOscillator();
-    o1.type = 'sine';
-    o2.type = 'triangle';
-    o1.frequency.value = hz(m);
-    o2.frequency.value = hz(m) * 2;
-    o1.detune.value = rnd(-5, 5);
-    o2.detune.value = rnd(-5, 5);
-    const g2 = c.createGain();
-    g2.gain.value = 0.12 * bright;
-    o1.connect(g);
-    o2.connect(g2).connect(g);
-    g.connect(lp).connect(this.bus);
-    if (send) { const sg = c.createGain(); sg.gain.value = send; lp.connect(sg).connect(this.dlyIn); }
-    lp.connect(this.revIn);
-    const a = 0.2 * vel;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(a, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(a * 0.35, t + 0.5);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    o1.start(t);
-    o2.start(t);
-    o1.stop(t + dur + 0.05);
-    o2.stop(t + dur + 0.05);
-  }
-
-  /** Colchón: dos sierras desafinadas por nota, filtradas y con ataque lento. */
-  private pad(m: number, t: number, dur: number) {
-    const c = this.ctx as BaseAudioContext;
-    const g = c.createGain();
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(500, t);
-    lp.frequency.linearRampToValueAtTime(950, t + dur / 2);
-    lp.frequency.linearRampToValueAtTime(600, t + dur);
-    for (const det of [-9, 8]) {
+    const osc = (type: OscillatorType, mul: number, amp: number) => {
       const o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = hz(m);
-      o.detune.value = det;
-      o.connect(g);
-      o.start(t);
-      o.stop(t + dur + 2.6);
-    }
-    g.connect(lp);
-    lp.connect(this.bus);
-    lp.connect(this.revIn);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.032, t + 1.6);
-    g.gain.setValueAtTime(0.032, t + dur);
-    g.gain.linearRampToValueAtTime(0, t + dur + 2.5);
-  }
-
-  /** Campana suave (relajante): seno con un parcial inarmónico. */
-  private bell(m: number, t: number) {
-    const c = this.ctx as BaseAudioContext;
-    const g = c.createGain();
-    for (const [mul, amp] of [[1, 1], [2.76, 0.25]] as const) {
-      const o = c.createOscillator();
+      o.type = type;
       o.frequency.value = hz(m) * mul;
+      o.detune.value = rnd(-5, 5);
       const og = c.createGain();
       og.gain.value = amp;
       o.connect(og).connect(g);
       o.start(t);
-      o.stop(t + 4);
+      o.stop(t + dur + 0.1);
+    };
+    let a = 0.2 * vel;
+    let decay = dur;
+    if (timbre === 'rhodes') {
+      osc('sine', 1, 1);
+      osc('triangle', 2, 0.12 * bright);
+      lp.frequency.value = 1500 + 900 * bright;
+    } else if (timbre === 'piano') {
+      // Piano de fieltro: ataque blando, parciales que se apagan rápido.
+      osc('triangle', 1, 1);
+      osc('sine', 2, 0.25);
+      osc('sine', 3, 0.08 * bright);
+      lp.frequency.value = 1100 + 700 * bright;
+      decay = Math.min(dur, 2.2);
+      a *= 0.9;
+    } else {
+      // Pulsado (guitarra o kalimba apagada): el filtro se cierra justo después del ataque.
+      osc('sawtooth', 1, 0.5);
+      osc('sine', 1, 0.8);
+      lp.frequency.setValueAtTime(2600 * bright, t);
+      lp.frequency.exponentialRampToValueAtTime(500, t + 0.25);
+      decay = Math.min(dur, 0.9);
+      a *= 0.85;
     }
-    g.connect(this.revIn);
-    g.connect(this.bus);
-    const sg = c.createGain();
-    sg.gain.value = 0.5;
-    g.connect(sg).connect(this.dlyIn);
+    g.connect(lp).connect(this.bus);
+    if (send) { const sg = c.createGain(); sg.gain.value = send; lp.connect(sg).connect(this.dlyIn); }
+    lp.connect(this.revIn);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.05, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0005, t + 3.8);
+    g.gain.linearRampToValueAtTime(a, t + (timbre === 'piano' ? 0.015 : 0.006));
+    g.gain.exponentialRampToValueAtTime(a * 0.35, t + Math.min(0.5, decay * 0.4));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
   }
 
   private bass(m: number, t: number, dur: number, vel = 1) {
     const c = this.ctx as BaseAudioContext;
-    const o = c.createOscillator();
-    o.type = 'sine';
-    o.frequency.value = hz(m);
-    const o2 = c.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.value = hz(m);
     const g = c.createGain();
-    const g2 = c.createGain();
-    g2.gain.value = 0.25;
-    o.connect(g);
-    o2.connect(g2).connect(g);
+    for (const [type, amp] of [['sine', 1], ['triangle', 0.25]] as const) {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.value = hz(m);
+      const og = c.createGain();
+      og.gain.value = amp;
+      o.connect(og).connect(g);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 320;
@@ -234,10 +189,6 @@ export class Music {
     g.gain.linearRampToValueAtTime(0.16 * vel, t + 0.015);
     g.gain.setValueAtTime(0.15 * vel, t + dur * 0.8);
     g.gain.linearRampToValueAtTime(0, t + dur);
-    o.start(t);
-    o2.start(t);
-    o.stop(t + dur + 0.05);
-    o2.stop(t + dur + 0.05);
   }
 
   private kick(t: number, vel = 1) {
@@ -284,55 +235,104 @@ export class Music {
     o.stop(t + 0.1);
   }
 
-  private hat(t: number, vel = 1, open = false) {
-    this.noiseHit(t, 'highpass', 7200, 0.7, 0.07 * vel, open ? 0.22 : 0.045);
-  }
+  /** Golpe de aro (rim): seco y corto. */
+  private rim(t: number, vel = 1) { this.noiseHit(t, 'bandpass', 3200, 3, 0.22 * vel, 0.06, 0.2); }
+
+  private hat(t: number, vel = 1, open = false) { this.noiseHit(t, 'highpass', 7200, 0.7, 0.07 * vel, open ? 0.22 : 0.045); }
 
   /* ------------------------------ Compositor ------------------------------ */
 
-  /** Programa una semicorchea (16 por compás). */
-  private play16(n: number, t: number) {
-    const mood = this.mood;
-    const spb = 60 / MOODS[mood].bpm;
+  private s16() { return 60 / this.track.bpm / 4; }
+
+  /** Programa una semicorchea del tema en curso; al terminar el tema, encadena el siguiente. */
+  private play16(t: number) {
+    const k = this.k;
+    if (k === 0) {
+      let sec = sectionAt(this.track, this.bar);
+      if (!sec || this.skipNext) {
+        this.skipNext = false;
+        this.track = nextTrack(this.rand, this.track);
+        this.bar = 0;
+        sec = sectionAt(this.track, 0);
+        const tr = this.track;
+        const c = this.ctx as BaseAudioContext;
+        if (this.onTrack && typeof AudioContext !== 'undefined' && c instanceof AudioContext) setTimeout(() => this.onTrack?.(tr), Math.max(0, (t - c.currentTime) * 1000));
+      }
+      // Filtro y eco según la sección (los quiebres se cierran, la salida se apaga).
+      if (sec) {
+        const f = CUTOFF[sec.s.kind];
+        this.warm.frequency.cancelScheduledValues(t);
+        this.warm.frequency.setTargetAtTime(sec.s.kind === 'salida' ? f * Math.pow(0.7, sec.i) : f, t, 0.8);
+        this.dly.delayTime.setValueAtTime((60 / this.track.bpm) * 0.75, t);
+      }
+    }
+    const sec = sectionAt(this.track, this.bar);
+    if (!sec) return;
+    const tr = this.track;
+    const spb = 60 / tr.bpm;
     const s16 = spb / 4;
-    const bar = Math.floor(n / 16);
-    const k = n % 16;
-    const barsPerChord = mood === 'calma' ? 2 : 1;
-    if (k === 0 && bar % (4 * barsPerChord) === 0) this.prog = PROGS[Math.floor(Math.random() * PROGS.length)];
-    const chord = this.prog[Math.floor(bar / barsPerChord) % 4];
-    const root = chord[0];
-    const bassNote = 36 + ((root - 36) % 12);
-    const tones = chord.map((m) => m + 12);
-    // Swing: las semicorcheas "de atrás" llegan un poco tarde.
-    const sw = k % 2 === 1 ? s16 * (mood === 'enfoque' ? 0.12 : 0.22) : 0;
+    const kind = sec.s.kind;
+    const { notes, bass } = chordAt(tr, this.bar);
+    const tones = notes.map((m) => m + 12);
+    const sw = k % 2 === 1 ? s16 * tr.swing : 0;
     const tt = t + sw;
 
-    if (mood === 'lofi') {
-      if (k === 0) chord.forEach((m, i) => this.keys(m, t + i * 0.014, 0.9, spb * 3.6));
-      if (k === 10 && Math.random() < 0.6) chord.slice(1).forEach((m, i) => this.keys(m, tt + i * 0.012, 0.45, spb * 1.6));
-      if (k === 0) this.bass(bassNote, t, spb * 1.6);
-      if (k === 10) this.bass(bassNote + (Math.random() < 0.5 ? 7 : 0), tt, spb * 1.2, 0.8);
-      if (k === 0 || (k === 10 && Math.random() < 0.7) || (k === 7 && Math.random() < 0.25)) this.kick(tt, k === 0 ? 1 : 0.75);
-      if (k === 4 || k === 12) this.snare(tt, rnd(0.85, 1));
-      if (k % 2 === 0) this.hat(tt, rnd(0.45, 0.8), k === 14 && Math.random() < 0.3);
-      else if (Math.random() < 0.15) this.hat(tt, 0.3);
-      // Melodía suelta sobre las notas del acorde, con eco.
-      if (bar % 2 === 1 && [2, 6, 9, 13].includes(k) && Math.random() < 0.45) this.keys(tones[Math.floor(Math.random() * tones.length)], tt, 0.6, spb * 1.8, 0.6, 1.3);
-    } else if (mood === 'calma') {
-      if (k === 0 && bar % 2 === 0) chord.forEach((m) => this.pad(m, t, spb * 8));
-      if (k === 0 && bar % 2 === 0) this.bass(bassNote, t, spb * 7.5, 0.5);
-      if ((k === 0 || k === 8) && Math.random() < 0.35) this.bell(tones[Math.floor(Math.random() * tones.length)] + 12, t + rnd(0, s16));
-    } else {
-      // Enfoque: arpegio en corcheas que sube y baja por el acorde.
-      if (k % 2 === 0) {
-        const seq = [...chord, ...chord.slice(1, -1).reverse()].map((m) => m + 12);
-        const note = seq[(k / 2 + bar * 8) % seq.length];
-        this.keys(note, tt, k % 8 === 0 ? 0.75 : 0.5, spb * 1.4, 0.25, 1.15);
+    // Batería: patrón de la parte (A o B); en la intro solo platillos al final, en el quiebre casi nada.
+    const full = kind === 'a' || kind === 'b' || (kind === 'salida' && sec.i < 2);
+    const pat = DRUMS[kind === 'b' ? tr.drumsB : tr.drums];
+    const hum = () => rnd(0.75, 1);
+    if (full) {
+      const kc = pat.k[k];
+      const sc = pat.s[k];
+      const hc = pat.h[k];
+      if (kc !== '.') this.kick(tt, (kc === 'x' ? 1 : 0.6) * hum());
+      if (sc !== '.') { if (pat.name === 'aro') this.rim(tt, hum()); else this.snare(tt, (sc === 'x' ? 1 : 0.45) * hum()); }
+      if (hc !== '.') this.hat(tt, hc === 'x' ? rnd(0.5, 0.8) : rnd(0.25, 0.4), k === 14 && Math.random() < 0.25);
+      // Notas fantasma y remate al final de cada frase.
+      if (sc === '.' && Math.random() < 0.06) this.snare(tt, 0.25);
+      if (sec.last && (kind === 'a' || kind === 'b') && k >= 13) { this.snare(tt, 0.35 + (k - 13) * 0.15); if (k === 14) this.hat(tt, 0.6, true); }
+    } else if ((kind === 'quiebre' || (kind === 'intro' && sec.last)) && k % 4 === 2 && Math.random() < 0.7) this.hat(tt, 0.25);
+
+    // Bajo: desde la A; en el quiebre, notas largas.
+    if (kind !== 'intro') {
+      if (kind === 'quiebre') { if (k === 0) this.bass(bass, t, spb * 3.8, 0.8); }
+      else if (!(kind === 'salida' && sec.i >= 2)) {
+        if (k === 0) this.bass(bass, t, spb * 1.6);
+        if (k === 10) this.bass(bass + (Math.random() < 0.4 ? 7 : 0), tt, spb * 1.2, 0.8);
       }
-      if (k === 0) this.bass(bassNote, t, spb * 3.5, 0.7);
-      if (k === 0 || k === 8) this.kick(t, 0.45);
-      if (k % 4 === 2) this.hat(tt, 0.35);
     }
+
+    // Acordes: el estilo de la parte A o B; en intro, quiebre y salida, acordes largos.
+    const style: KeysStyle = kind === 'b' ? tr.keysB : kind === 'a' ? tr.keysA : 'bloque';
+    if (style === 'bloque') {
+      if (k === 0) notes.forEach((m, i) => this.voice(m, t + i * 0.014, kind === 'quiebre' ? 0.75 : 0.9, spb * 3.6));
+      if (k === 10 && (kind === 'a' || kind === 'b') && Math.random() < 0.55) notes.slice(1).forEach((m, i) => this.voice(m, tt + i * 0.012, 0.45, spb * 1.6));
+    } else if (style === 'quebrado') {
+      if (k % 2 === 0) {
+        const seq = [...notes, ...notes.slice(1, -1).reverse()];
+        this.voice(seq[(k / 2 + this.bar * 8) % seq.length], tt, k % 8 === 0 ? 0.7 : 0.45, spb * 1.3, 0.15);
+      }
+    } else {
+      if (k === 0) this.voice(notes[0], t, 0.6, spb * 3.5);
+      if (k === 3 || k === 6 || k === 11) notes.slice(1).forEach((m, i) => this.voice(m, tt + i * 0.008, k === 6 ? 0.4 : 0.6, spb * 0.45));
+    }
+
+    // Melodía: el motivo del tema, ajustado a cada acorde; cada cuatro compases varía su última nota.
+    const melodyOn = kind === 'b' || (kind === 'a' && sec.i >= 4) || (kind === 'quiebre' && sec.i % 2 === 1);
+    if (melodyOn) {
+      const slot = (this.bar % 2) * 16 + k;
+      const lastSlot = tr.motif[tr.motif.length - 1][0];
+      for (const [s, idx] of tr.motif) {
+        if (s !== slot) continue;
+        const shift = this.bar % 4 === 3 && s === lastSlot ? 1 : 0;
+        this.voice(tones[(idx + shift) % tones.length], tt, 0.55, spb * 1.6, 0.6, 1.3);
+      }
+    }
+  }
+
+  private advance() {
+    this.k++;
+    if (this.k === 16) { this.k = 0; this.bar++; }
   }
 
   private schedule = () => {
@@ -340,11 +340,10 @@ export class Music {
     if (!c || !this.playing) return;
     // En segundo plano los temporizadores se frenan: se programa más adelante para no cortar.
     const ahead = document.hidden ? 1.6 : 0.2;
-    const s16 = 60 / MOODS[this.mood].bpm / 4;
     while (this.next < c.currentTime + ahead) {
-      this.play16(this.step, this.next);
-      this.next += s16;
-      this.step++;
+      this.play16(this.next);
+      this.next += this.s16();
+      this.advance();
     }
   };
 
@@ -356,9 +355,12 @@ export class Music {
     if (c.state === 'suspended') await c.resume();
     if (this.playing) return;
     this.playing = true;
-    this.warm.frequency.value = this.mood === 'lofi' ? 3600 : 6500;
     this.startVinyl();
-    this.step = 0;
+    // Cada vez que se pone a sonar, arranca un tema nuevo desde su intro.
+    this.track = nextTrack(this.rand, this.track);
+    this.bar = 0;
+    this.k = 0;
+    this.onTrack?.(this.track);
     this.next = c.currentTime + 0.08;
     this.out.gain.cancelScheduledValues(c.currentTime);
     this.out.gain.setValueAtTime(this.out.gain.value, c.currentTime);
@@ -368,19 +370,30 @@ export class Music {
     this.schedule();
   }
 
-  /** Muestra sin tiempo real (para probar o escuchar un ambiente): devuelve el audio de `seconds` s. */
-  async render(mood: Mood, seconds: number): Promise<AudioBuffer> {
+  /** Pasa al tema siguiente en el próximo compás. */
+  skip() { this.skipNext = true; }
+
+  /** Audio sin tiempo real (pruebas y muestras): `seconds` s de la radio, desde un tema nuevo. */
+  async render(seconds: number, seed = 1): Promise<{ buffer: AudioBuffer; tracks: Track[] }> {
     const off = new OfflineAudioContext(2, Math.ceil(44100 * seconds), 44100);
-    this.mood = mood;
+    this.rand = rng(seed);
+    this.track = nextTrack(this.rand);
+    this.bar = 0;
+    this.k = 0;
     this.setup(off);
     this.out.gain.value = this.level();
-    this.warm.frequency.value = mood === 'lofi' ? 3600 : 6500;
     this.startVinyl();
-    const s16 = 60 / MOODS[mood].bpm / 4;
-    for (let n = 0, t = 0.05; t < seconds - 0.5; n++, t += s16) this.play16(n, t);
-    const buf = await off.startRendering();
+    const tracks = [this.track];
+    for (let t = 0.05; t < seconds - 0.5; ) {
+      const before = this.track;
+      this.play16(t);
+      if (this.track !== before) tracks.push(this.track);
+      t += this.s16();
+      this.advance();
+    }
+    const buffer = await off.startRendering();
     this.ctx = null;
-    return buf;
+    return { buffer, tracks };
   }
 
   stop() {
@@ -392,17 +405,6 @@ export class Music {
     this.out.gain.setValueAtTime(this.out.gain.value, c.currentTime);
     this.out.gain.linearRampToValueAtTime(0, c.currentTime + 0.6);
     window.setTimeout(() => { if (!this.playing) { this.vinyl?.stop(); this.vinyl = null; (c as AudioContext).suspend(); } }, 800);
-  }
-
-  async setMood(m: Mood) {
-    if (m === this.mood) return;
-    this.mood = m;
-    if (this.playing) {
-      // Fundido corto al cambiar de ambiente.
-      this.stop();
-      await new Promise((r) => setTimeout(r, 850));
-      await this.start();
-    }
   }
 
   setVolume(v: number) {

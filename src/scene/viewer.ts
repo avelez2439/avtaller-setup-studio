@@ -104,6 +104,12 @@ export class Viewer {
   /** Mientras los shaders nuevos se compilan en paralelo no se dibuja (el navegador no se congela). */
   private compiling = false;
   private compileTk = 0;
+  /** La escena cambió (objetos, luces, sol, muros visibles): hay que recalcular las sombras. */
+  private shadowsDirty = true;
+  private wallSig = '';
+  /** Mientras se orbita, desplaza o acerca, se dibuja sin GTAO ni SMAA para ir fluido. */
+  private lqUntil = 0;
+  private lastLq = false;
   /** Tope de resolución que baja solo si el equipo no alcanza a dibujar con fluidez. */
   private prCap = 2;
   private slow = { ema: 0, n: 0, prev: 0 };
@@ -125,6 +131,8 @@ export class Viewer {
     this.renderer.toneMappingExposure = 1.25;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Las sombras solo se recalculan cuando cambia la escena, no al mover la cámara.
+    this.renderer.shadowMap.autoUpdate = false;
     el.appendChild(this.renderer.domElement);
     this.labels.domElement.className = 'labels';
     el.appendChild(this.labels.domElement);
@@ -193,12 +201,17 @@ export class Viewer {
         if (!this.gesture && now > this.markUntil) this.pivotMark.visible = false;
         this.dirty = true;
       }
+      // En movimiento (fuera de Recorrer) va la versión liviana; al soltar, un cuadro con toda la calidad.
+      const lq = this.view !== 'walk' && (now < this.lqUntil || !!this.gesture || !!this.pinch || !!this.drag || !!this.tween || this.fly);
+      if (this.lastLq && !lq) this.dirty = true;
       if (this.dirty && !this.compiling) {
         this.dirty = false;
+        this.lastLq = lq;
         // Las matrices del mundo deben estar al día antes de medir la caja de selección.
         this.updateWalls();
         if (this.selHelper) { this.scene.updateMatrixWorld(); this.selHelper.update(); }
-        if (this.s.quality === 'alta') this.composer.render();
+        if (this.shadowsDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowsDirty = false; }
+        if (this.s.quality === 'alta' && !lq) this.composer.render();
         else this.renderer.render(this.scene, this.camera);
         this.watchSpeed(now);
         this.labels.render(this.scene, this.camera);
@@ -233,6 +246,9 @@ export class Viewer {
     const onWall = new Map(this.s.items.filter((i) => i.wall).map((i) => [i.uid, i.wall as string]));
     // El paisaje detrás del vidrio solo se ve desde adentro; desde afuera flotaría sobre los muros.
     const inRoom = Math.abs(c.x) < R.w / 2 && Math.abs(c.z) < R.l / 2;
+    // Si cambia qué muros se ven, cambian sus sombras.
+    const sig = `${[...hidden].join()}|${inRoom}|${ceil?.visible}|${mode}`;
+    if (sig !== this.wallSig) { this.wallSig = sig; this.shadowsDirty = true; }
     for (const o of this.itemG.children) {
       const w = onWall.get(o.userData.uid);
       if (!w) continue;
@@ -277,6 +293,7 @@ export class Viewer {
    * llamar mientras se arrastra la hora, sin reconstruir la escena.
    */
   applySun() {
+    this.shadowsDirty = true;
     const s = this.s;
     const st = styleOf(s.style);
     const win = s.items.some((i) => { const d = product(i.id); return isOpening(d) && (d.style !== 'door' || i.id === 'op-puerta-v'); });
@@ -303,7 +320,10 @@ export class Viewer {
   }
 
   /** Pide volver a dibujar (por ejemplo, al cambiar cómo se ven los muros). */
-  redraw() { this.dirty = true; }
+  redraw() { this.dirty = true; this.shadowsDirty = true; }
+
+  /** Hay una edición o un movimiento de cámara en curso (las miniaturas esperan). */
+  busy(): boolean { return !!this.gesture || !!this.pinch || !!this.drag || !!this.tween || this.fly || !!this.walk.look || this.keys.size > 0 || performance.now() < this.lqUntil + 600; }
 
   /** Cuarto y objetos tal como están construidos (para exportar a GLB). */
   exportGroups(): { room: THREE.Object3D; items: THREE.Object3D } { return { room: this.roomG, items: this.itemG }; }
@@ -545,6 +565,7 @@ export class Viewer {
   }
 
   build(rig: Rig | null) {
+    this.shadowsDirty = true;
     const s = this.s;
     this.rig = rig;
     const st = styleOf(s.style);
@@ -714,7 +735,7 @@ export class Viewer {
   placeGizmo() {
     if (this.gizmo) { this.scene.remove(this.gizmo); this.gizmo = null; }
     const it = this.s.items.find((i) => i.uid === this.s.sel);
-    if (!it || this.view === 'walk') return;
+    if (!it) return;
     const d = product(it.id);
     const R = this.s.room;
     const size = (c: THREE.Vector3) => THREE.MathUtils.clamp(this.camera.position.distanceTo(c) / 3.2, 0.45, 2.4);
@@ -889,6 +910,7 @@ export class Viewer {
 
   /** Aplica el arrastre de la agarradera con imán (5 cm y 15°, o 1 cm y 1° sin imán; 1 cm sobre el escritorio). */
   private moveHandle(e: PointerEvent) {
+    this.shadowsDirty = true;
     const dr = this.drag;
     if (!dr) return;
     this.setPtr(e);
@@ -1109,8 +1131,22 @@ export class Viewer {
 
     cv.addEventListener('pointerdown', (e) => {
       if (this.view === 'walk') {
-        // Mirar alrededor arrastrando; un toque sin arrastre selecciona.
-        if (!this.walk.look) { this.walk.look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; capture(e.pointerId); }
+        // Recorrer con edición (como D5): el manipulador y el objeto bajo el puntero se arrastran;
+        // en vacío o con clic derecho se mira alrededor; un clic sin arrastre selecciona.
+        const startLook = () => { if (!this.walk.look) { this.walk.look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; capture(e.pointerId); } };
+        if (e.pointerType === 'mouse' && e.button === 2) { startLook(); return; }
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (startGizmo(e)) return;
+        this.setPtr(e);
+        this.downAt = [e.clientX, e.clientY];
+        const uid = this.pick();
+        // Con el dedo solo se arrastra lo que ya está seleccionado (así mirar no mueve muebles).
+        const grab = uid != null && (e.pointerType === 'mouse' || uid === this.s.sel);
+        if (grab) {
+          if (uid !== this.s.sel) { this.ev.select(uid); buzz(); }
+          if (startObjectDrag(e, uid)) return;
+        }
+        startLook();
         return;
       }
       this.tween = null;
@@ -1196,6 +1232,7 @@ export class Viewer {
         if (kind === 'orbit') orbit(this.camera, g.pivot, -dx * K(), -dy * K());
         else if (kind === 'look') look(this.camera, -dx * K() * 0.6, -dy * K() * 0.6);
         else pan(this.camera, dx, dy, g.depth, H());
+        this.lqUntil = performance.now() + 120;
         this.dirty = true;
         return;
       }
@@ -1215,11 +1252,13 @@ export class Viewer {
       const lk = this.walk.look;
       if (this.view === 'walk' && lk && lk.id === e.pointerId) {
         this.walk.look = null;
+        this.downAt = null;
         if (!lk.moved) {
           this.setPtr(e);
           const uid = this.pick();
-          this.ev.select(uid);
-          if (uid != null) buzz();
+          if (uid != null) { if (uid !== this.s.sel) { this.ev.select(uid); buzz(); } }
+          // Clic en el piso, un muro o el techo: su ficha de acabados, igual que en 3D.
+          else this.ev.surface(this.pickSurface());
         }
         return;
       }
@@ -1266,6 +1305,8 @@ export class Viewer {
       const steps = THREE.MathUtils.clamp(-e.deltaY / (e.deltaMode === 1 ? 3 : 100), -3, 3);
       dolly(this.camera, this.ray.ray.direction.clone(), hit.d, steps);
       if (this.view === 'eye') this.view = 'iso';
+      // La rueda llega en ráfagas: se sigue en modo liviano hasta que pare.
+      this.lqUntil = performance.now() + 220;
       this.dirty = true;
     }, { passive: false });
 

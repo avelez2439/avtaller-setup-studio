@@ -9,7 +9,7 @@ import { accentTones, floorTones, PAINT, STONE, tonesFor, WOOD, type Tone } from
 import { esc, money, n0, n1, priceText } from '../core/format';
 import type { TrackMod, AccentKind, AppState, CeilingKind, CoverKind, FamKey, Metrics, Product, Rule, Tier, Wall } from '../core/types';
 import { texSet, type TexKind } from '../scene/materials';
-import { fillThumbs } from '../scene/thumbs';
+import { fillThumbs, prewarmThumbs } from '../scene/thumbs';
 import { WALLPAPER_URL } from '../scene/art';
 import { WALLPAPERS, wallpaperOf } from '../data/wallpapers';
 import { TRACK_DEFAULT, TRACK_MODS } from '../data/track';
@@ -150,6 +150,15 @@ export function renderFams(s: AppState, a: UiActions) {
   requestAnimationFrame(upd);
 }
 
+/** Una vez por estilo: primero los mosaicos de familia y luego el resto del catálogo, en segundo plano. */
+const warmed = new Set<string>();
+function prewarm(style: string, reps: string[]) {
+  if (warmed.has(style)) return;
+  warmed.add(style);
+  const rest = CATALOG.map((c) => c.id).filter((id) => !reps.includes(id) && !hidden.has(id));
+  prewarmThumbs([...reps.filter(Boolean), ...rest], style);
+}
+
 /** Producto que representa cada familia en su mosaico. */
 const FAM_REP: Partial<Record<FamKey, string>> = {
   mob: 'desk-med-acero', sil: 'ch-aeron', pan: 'mon-lg45', sop: 'arm-ergotron', per: 'kb-mode', esc: 'riser-balolo',
@@ -181,6 +190,7 @@ export function renderCatalog(s: AppState, a: UiActions) {
     }).join('')}</div>`;
     el.querySelectorAll<HTMLButtonElement>('.ftile').forEach((b) => (b.onclick = () => { openId = null; a.setFam(b.dataset.f as AppState['fam']); }));
     fillThumbs(el, s.style);
+    prewarm(s.style, fams.map(rep));
     return;
   }
   const inFam = CATALOG.filter((c) => (q ? `${c.name} ${c.brand}`.toLowerCase().includes(q) : c.fam === s.fam));

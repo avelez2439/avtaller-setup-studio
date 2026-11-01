@@ -16,7 +16,7 @@ import { TRACK_DEFAULT } from './data/track';
 import { PROFILE_NAMES, wallFinish } from './data/styles';
 import type { AppState, Placed, Profile, WallView } from './core/types';
 import { buzz, Viewer, type ViewMode } from './scene/viewer';
-import { startThumbs } from './scene/thumbs';
+import { setThumbGate, startThumbs } from './scene/thumbs';
 import { saveFile } from './ui/save';
 import {
   $, budgetText, renderActbar, renderBudget, renderCatalog, renderFams, renderKpis, renderSceneList,
@@ -936,6 +936,7 @@ const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();
 // Las miniaturas del catálogo esperan a que la escena ya esté en pantalla.
+setThumbGate(() => !viewer.busy());
 requestAnimationFrame(() => setTimeout(startThumbs, 1200));
 
 // Solo en desarrollo: acceso para pruebas automáticas del manipulador.

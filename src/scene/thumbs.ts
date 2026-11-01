@@ -123,11 +123,20 @@ let started = false;
 /** Pide tiempo libre al navegador; si no hay requestIdleCallback (Safari), espera un poco. */
 const idle = (f: () => void) => {
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number }).requestIdleCallback;
-  if (ric) ric(f, { timeout: 400 }); else setTimeout(f, 60);
+  if (ric) ric(f, { timeout: 200 }); else setTimeout(f, 40);
 };
 
 /** Miniaturas guardadas en el navegador (IndexedDB), marcadas con la versión de la app. */
-const VER = `v${__APP_VERSION__}|`;
+/**
+ * Revisión de las miniaturas guardadas: subirla solo cuando cambien los modelos 3D del catálogo
+ * (así no se regeneran todas con cada versión de la app).
+ */
+const THUMBS_REV = 2;
+const VER = `r${THUMBS_REV}|`;
+
+/** Mientras el usuario mueve la cámara o edita, las miniaturas esperan (no roban cuadros al 3D). */
+let gate: () => boolean = () => true;
+export function setThumbGate(f: () => boolean): void { gate = f; }
 let dbP: Promise<IDBDatabase | null> | null = null;
 function db(): Promise<IDBDatabase | null> {
   if (!dbP) dbP = new Promise((res) => {
@@ -189,6 +198,13 @@ function pump() {
   const ready = product(j.id).style === 'poster' || product(j.id).kind === 'monitor' ? preloadArt() : Promise.resolve();
   // Una miniatura por momento libre: la escena y la interfaz siguen respondiendo.
   ready.then(() => idle(() => {
+    if (!gate()) {
+      // Ocupado: la tarea vuelve a la cola en su mismo turno y se reintenta en un momento.
+      queue.push(j);
+      busy = false;
+      setTimeout(pump, 350);
+      return;
+    }
     let url = '';
     try { url = shoot(j.id, j.style); } catch { url = ''; }
     cache.set(key, url);
@@ -222,6 +238,23 @@ export function thumb(id: string, style: string, done: (url: string) => void, al
   const w = waiters.get(key);
   if (w) w.push({ done, alive }); else waiters.set(key, [{ done, alive }]);
   queue.push({ id, style });
+  pump();
+}
+
+/**
+ * Prepara miniaturas por adelantado con la prioridad más baja (las que están en pantalla van primero):
+ * así, al abrir el catálogo, ya están listas. Quedan guardadas en el navegador.
+ */
+export function prewarmThumbs(ids: string[], style: string): void {
+  const todo = ids.filter((id) => !cache.has(`${id}|${style}`));
+  // La cola se atiende desde el final: lo primero de la lista queda más cerca del final.
+  for (const id of [...todo].reverse()) {
+    const key = `${id}|${style}`;
+    const w = waiters.get(key);
+    const keep = { done: () => undefined, alive: () => true };
+    if (w) w.push(keep); else waiters.set(key, [keep]);
+    queue.unshift({ id, style });
+  }
   pump();
 }
 

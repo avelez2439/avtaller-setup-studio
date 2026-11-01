@@ -519,6 +519,7 @@ img[data-thumb]:not(.ok){background:linear-gradient(90deg,var(--chip-bg),color-m
 .share-blk{display:flex;flex-direction:column;gap:8px}
 .row2{display:flex;gap:8px;align-items:center}
 .row2 .btn{white-space:nowrap}
+.btn.wide{width:100%;white-space:normal;line-height:1.3}
 .txt{flex:1;min-width:0;border:1px solid var(--line);background:var(--raise);color:var(--fg);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .saved:empty{display:none}

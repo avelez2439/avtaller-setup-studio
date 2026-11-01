@@ -305,6 +305,9 @@ export class Viewer {
   /** Pide volver a dibujar (por ejemplo, al cambiar cómo se ven los muros). */
   redraw() { this.dirty = true; }
 
+  /** Cuarto y objetos tal como están construidos (para exportar a GLB). */
+  exportGroups(): { room: THREE.Object3D; items: THREE.Object3D } { return { room: this.roomG, items: this.itemG }; }
+
   /**
    * Resolución adaptable: si al mover la cámara los cuadros seguidos tardan más de ~45 ms
    * (menos de 22 por segundo), baja un escalón la resolución interna. Nunca por debajo de 1×.

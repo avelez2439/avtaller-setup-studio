@@ -874,6 +874,32 @@ $('pdfBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
+$('glbBtn').onclick = async () => {
+  const btn = $('glbBtn') as HTMLButtonElement;
+  btn.disabled = true;
+  shareMsg('Preparando el modelo 3D con texturas…');
+  try {
+    // Sin selección ni cotas: se exporta lo construido.
+    const sel = s.sel;
+    s.sel = null;
+    viewer.build(analyze(s).rig);
+    const [{ exportGlb }, { exportName }] = await Promise.all([import('./scene/export'), import('./core/exportInfo')]);
+    const { room, items } = viewer.exportGroups();
+    const blob = await exportGlb(s, room, items);
+    s.sel = sel;
+    refreshKeepCard();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = exportName(s, 'glb');
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    shareMsg(`Modelo 3D listo (${(blob.size / 1048576).toFixed(1)} MB): revisa tus descargas.`);
+  } catch (e) {
+    console.error(e);
+    shareMsg('No se pudo generar el modelo 3D.');
+  } finally { btn.disabled = false; }
+};
+
 // Arranque
 themeBg();
 syncInputs();

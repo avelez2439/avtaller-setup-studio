@@ -17,6 +17,7 @@ import { deskLampLux, DESK_LAMP_BEAM, roomReflectance, workLux } from './lightin
 import { finishesOf, FLOORS, styleOf, wallFinish } from '../data/styles';
 import { product } from '../data/catalog';
 import type { Profile } from './types';
+import { exportName, itemInfo, sceneInfo, uniqueNames } from './exportInfo';
 
 const rule = (s: ReturnType<typeof newState>, key: string) => analyze(s).rules.find((r) => r.key === key);
 
@@ -1311,5 +1312,43 @@ describe('objetos en cualquier mueble, escala de cuadros e iluminación empotrad
     expect(itemProduct(t).lm).toBeGreaterThan(lm0);
     const d1 = addItem(s, 'dl-fijo', false);
     expect(Math.hypot(d1.x - t.x, d1.z - t.z)).toBeGreaterThan(0.5);
+  });
+});
+
+describe('exportar a GLB', () => {
+  it('cada objeto lleva nombre, medidas en metros y precio', () => {
+    const s = newState();
+    loadPreset(s, 'studio');
+    for (const it of s.items) {
+      const { name, extras } = itemInfo(s, it);
+      expect(name.length, it.id).toBeGreaterThan(0);
+      expect(extras.avtaller_id).toBe(it.id);
+      if ('ancho_m' in extras) expect(extras.ancho_m as number, it.id).toBeGreaterThan(0);
+      if ('alto_m' in extras) expect(extras.alto_m as number, it.id).toBeGreaterThan(0);
+      expect(extras.precio_usd as number, it.id).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it('las pantallas llevan su medida real por la diagonal', () => {
+    const s = newState();
+    addItem(s, 'desk-avt', false);
+    const it = addItem(s, 'mon-27', false);
+    const { extras } = itemInfo(s, it);
+    expect(extras.ancho_m as number).toBeGreaterThan(0.55);
+    expect(extras.ancho_m as number).toBeLessThan(0.65);
+  });
+  it('la fuente solo aparece si el producto la tiene', () => {
+    const s = newState();
+    const it = addItem(s, 'desk-avt', false);
+    const { extras } = itemInfo(s, it);
+    expect('fuente' in extras).toBe(!!product('desk-avt').source);
+  });
+  it('los nombres repetidos se numeran', () => {
+    expect(uniqueNames(['Planta', 'Silla', 'Planta', 'Planta'])).toEqual(['Planta', 'Silla', 'Planta 2', 'Planta 3']);
+  });
+  it('el archivo se nombra con el perfil y la fecha, sin tildes', () => {
+    const s = newState();
+    s.profile = 'sim';
+    expect(exportName(s, 'glb', new Date('2026-10-31T12:00:00Z'))).toBe('AVTaller-setup-simracing-2026-10-31.glb');
+    expect(sceneInfo(s, '0.39.0').unidades).toContain('metros');
   });
 });

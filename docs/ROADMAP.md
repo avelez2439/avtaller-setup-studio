@@ -38,6 +38,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 31 oct | Altura del escritorio a mano (sentado / de pie) con ergonomía de pie | Hecho |
 | 31 oct | Copiar y pegar objetos con Ctrl + C / V y duplicar con Ctrl + D o el botón Duplicar | Hecho |
 | 31 oct | Carga rápida y sin congelarse: miniaturas solo en pantalla y guardadas en el navegador, texturas en dos pasadas, shaders en paralelo, memoria de video liberada en cada cambio y resolución adaptable | Hecho |
+| 1 nov | Exportar el modelo 3D a GLB (glTF 2.0) para Unreal Engine, D5 Render, Twinmotion y Blender: texturas a escala, materiales PBR y ficha de cada objeto | Hecho |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |
 | 1 nov | Botón "Solicitar cotización": el cliente envía su setup y llega a AV Taller como cliente potencial | Pendiente |

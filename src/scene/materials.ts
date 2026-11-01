@@ -596,6 +596,26 @@ export interface MatOpts {
   side?: THREE.Side;
 }
 
+/** Nombre en español de cada textura, para los materiales exportados. */
+const TEX_NAMES: Record<TexKind, string> = {
+  wood: 'Madera', veneer: 'Chapa de madera', planks: 'Duela de roble', chevron: 'Espiga de roble', brick: 'Ladrillo', stone: 'Piedra',
+  ledge: 'Laja', formwork: 'Concreto a la vista', oakslat: 'Listón de roble', wpc: 'Listón WPC', foam: 'Espuma acústica',
+  porc120: 'Porcelanato 120', porc60: 'Porcelanato 60x120', concrete: 'Concreto', microcement: 'Microcemento', travertine: 'Travertino',
+  limewash: 'Pintura a la cal', plaster: 'Pañete', fabric: 'Tela', corduroy: 'Pana', carpet: 'Alfombra', felt: 'Fieltro',
+  leather: 'Cuero', brushed: 'Aluminio cepillado', rubber: 'Caucho', panel: 'Panel ranurado',
+};
+
+/** Termina de una vez las texturas definitivas pendientes (antes de exportar). */
+export function finishTextures(): void {
+  for (const [key, list] of [...upgrades]) {
+    const [kind, color] = key.split('|') as [TexKind, string];
+    const t = texSet(kind, color, TEX_SIZE[kind] ?? 512);
+    list.forEach(({ m, o }) => applyTex(m, t, o));
+    upgrades.delete(key);
+  }
+  texEvents.dispatchEvent(new Event('upgrade'));
+}
+
 /** Resolución de la primera pasada: rápida de calcular, para que la escena aparezca enseguida. */
 const PREVIEW = 512;
 
@@ -671,6 +691,8 @@ export function pbr(kind: TexKind | 'plain', color: string, o: MatOpts = {}): TH
     m.normalScale.set(o.normal ?? 1, o.normal ?? 1);
     if (!ready && full > PREVIEW) wantFull(m, kind, color, o);
   }
+  // Nombre legible al exportar (Unreal y D5 lo muestran en su lista de materiales).
+  m.name = `${kind === 'plain' ? 'Color' : TEX_NAMES[kind]} ${color}`;
   if (o.opacity != null && o.opacity < 1) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; }
   if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; }
   matCache.set(key, m);

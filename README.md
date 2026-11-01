@@ -123,6 +123,20 @@ docs/
   REFERENTES.md  creadores, productos de moda, tendencias y oportunidades para AV Taller
 ```
 
+## Exportar a Unreal, D5, Twinmotion o Blender
+
+En **Guardar y compartir → Descargar modelo 3D** sale un archivo `.glb` (glTF 2.0 binario, el estándar abierto de Khronos), validado sin errores con el glTF Validator:
+
+- **Todo en un archivo**: geometría en metros con Y hacia arriba, materiales PBR (color, relieve, rugosidad, metal, laca y terciopelo), texturas hasta 2048 px (JPEG; PNG en las hojas con recorte) y lámparas con su brillo emisivo.
+- **Texturas a escala real**: las repeticiones se pasan a las coordenadas UV, así la duela, la espiga o el ladrillo llegan con su tamaño correcto aunque el programa no lea `KHR_texture_transform`.
+- **Ficha de cada objeto** en los *extras* del nodo (Blender: propiedades personalizadas; Unreal: metadatos): `avtaller_id`, producto, marca, familia, montaje, medidas en m, precio en USD, si es estimado y la fuente. La raíz lleva perfil, fecha, versión y medidas del cuarto.
+- **Nombres legibles**: "Muro de fondo", "Piso", "Logitech MX Keys S", "Duela de roble #b08a62"…
+- Se exporta solo lo construido: sin cotas, retícula, cortes de muro, paisaje de ventana ni luces (cada motor ilumina a su manera).
+
+**Unreal Engine 5**: arrastrar el `.glb` al Content Browser o *File → Import Into Level* (Interchange). Crea instancias de material glTF que se pueden reemplazar por materiales propios.
+**D5 Render**: *Importar modelo* con glTF/GLB en las versiones recientes. Si la versión instalada no lo acepta, abrirlo en Blender (gratis) y exportar FBX.
+**Twinmotion / Blender**: importar glTF directamente.
+
 ## Datos y advertencias
 
 - Precios: referencia de Amazon EE. UU. o de la tienda del fabricante (fuente en cada producto) o estimados (≈). Los productos AV Taller están por costear con el esquema de costeo de AV Taller.

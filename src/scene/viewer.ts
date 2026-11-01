@@ -482,6 +482,24 @@ export class Viewer {
 
   private walkEyeY() { return Math.min(this.s.room.h - 0.15, ANTHRO.eyeStanding * this.s.stature / 100 + this.walkLift); }
   private walkLift = 0;
+  /** Velocidad de Recorrer (rueda del mouse), como en D5: ×0,25 a ×4. */
+  private walkSpeed = 1;
+  private speedTip: HTMLDivElement | null = null;
+  private speedT = 0;
+
+  /** Muestra un momento la velocidad elegida con la rueda. */
+  private showSpeed() {
+    if (!this.speedTip) {
+      this.speedTip = document.createElement('div');
+      this.speedTip.className = 'gtip speedtip';
+      this.el.appendChild(this.speedTip);
+    }
+    const t = this.speedTip;
+    t.textContent = `Velocidad ×${this.walkSpeed.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+    t.hidden = false;
+    clearTimeout(this.speedT);
+    this.speedT = window.setTimeout(() => (t.hidden = true), 900);
+  }
 
   frame() { this.setView(this.view === 'eye' && !this.rig ? 'iso' : this.view); }
 
@@ -502,13 +520,21 @@ export class Viewer {
     if (k.has('s') || k.has('arrowdown')) fy -= 1;
     if (k.has('d') || k.has('arrowright')) fx += 1;
     if (k.has('a') || k.has('arrowleft')) fx -= 1;
-    // Q / E bajan y suben la altura de ojo (como en D5).
+    // Q / E bajan y suben la cámara (como en D5): de 30 cm del piso hasta casi el techo.
+    const fast = k.has('shift') ? 2 : 1;
     const lift = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0);
-    if (lift) { this.walkLift = Math.max(-0.8, Math.min(0.4, this.walkLift + lift * 0.6 * dt)); this.placeWalkCam(); }
+    if (lift) {
+      const base = ANTHRO.eyeStanding * this.s.stature / 100;
+      const lo = 0.3 - base;
+      const hi = this.s.room.h - 0.15 - base;
+      this.walkLift = Math.max(lo, Math.min(hi, this.walkLift + lift * 0.9 * this.walkSpeed * fast * dt));
+      this.placeWalkCam();
+    }
     const mag = Math.hypot(fx, fy);
     if (mag < 0.05) return;
     if (mag > 1) { fx /= mag; fy /= mag; }
-    const speed = 1.3 * dt;
+    // Mayús: el doble de rápido.
+    const speed = 1.3 * this.walkSpeed * fast * dt;
     const w = this.walk;
     // Adelante es −z girado por yaw; derecha es +x girado por yaw.
     const dx = (Math.cos(w.yaw) * fx - Math.sin(w.yaw) * fy) * speed;
@@ -1297,7 +1323,13 @@ export class Viewer {
     // Rueda: acerca hacia el cursor; con clic derecho sostenido cambia la velocidad de vuelo.
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (this.view === 'walk') return;
+      if (this.view === 'walk') {
+        // Rueda en Recorrer: velocidad de desplazamiento (como en D5).
+        const steps = THREE.MathUtils.clamp(-e.deltaY / (e.deltaMode === 1 ? 3 : 100), -3, 3);
+        this.walkSpeed = Math.round(Math.max(0.25, Math.min(4, this.walkSpeed * Math.pow(1.25, steps))) * 100) / 100;
+        this.showSpeed();
+        return;
+      }
       if (this.rightDown) { this.flySpeed = Math.max(0.3, Math.min(8, this.flySpeed * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); return; }
       this.tween = null;
       this.setPtr(e as unknown as PointerEvent);

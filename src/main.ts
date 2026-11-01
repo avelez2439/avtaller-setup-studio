@@ -875,6 +875,54 @@ $('pdfBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
+/* Música de fondo: el motor se carga al primer uso (el navegador solo deja sonar tras un clic). */
+{
+  const pop = $('musPop');
+  const btn = $('musBtn');
+  const play = $('musPlay') as HTMLButtonElement;
+  const vol = $('musVol') as HTMLInputElement;
+  type MusicMod = typeof import('./audio/music');
+  let mod: MusicMod | null = null;
+  let music: InstanceType<MusicMod['Music']> | null = null;
+  let mood = (store.get('avt-mus-mood') ?? 'lofi') as 'lofi' | 'calma' | 'enfoque';
+  const v0 = Number(store.get('avt-mus-vol'));
+  vol.value = String(Number.isFinite(v0) && store.get('avt-mus-vol') != null ? v0 : 0.5);
+  const load = async () => {
+    if (!mod) mod = await import('./audio/music');
+    if (!music) { music = new mod.Music(); music.mood = mood; music.volume = Number(vol.value); }
+    return { mod, music };
+  };
+  const paint = () => {
+    const on = !!music?.playing;
+    btn.setAttribute('aria-pressed', String(on));
+    play.textContent = on ? '❚❚ Pausar' : '▶ Reproducir';
+    $('musLbl').textContent = on ? 'Sonando' : 'Música';
+    const names = { lofi: 'Lo-fi', calma: 'Relajante', enfoque: 'Enfoque' } as const;
+    $('musNow').textContent = on ? names[mood] : '';
+  };
+  const moods = [['lofi', 'Lo-fi', 'Hip-hop suave con vinilo'], ['calma', 'Relajante', 'Ambiente cálido, sin batería'], ['enfoque', 'Enfoque', 'Piano para trabajar y estudiar']] as const;
+  const drawMoods = () => {
+    $('musMoods').innerHTML = moods.map(([k, n, h]) => `<button class="btn" data-m="${k}" aria-pressed="${k === mood}"><b>${n}</b><span>${h}</span></button>`).join('');
+    $('musMoods').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = async () => {
+      mood = b.dataset.m as typeof mood;
+      store.set('avt-mus-mood', mood);
+      drawMoods();
+      const { music: m } = await load();
+      if (m.playing) await m.setMood(mood); else { m.mood = mood; await m.start(); }
+      paint();
+    }));
+  };
+  drawMoods();
+  btn.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; };
+  document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#musPop,#musBtn')) pop.hidden = true; });
+  play.onclick = async () => {
+    const { music: m } = await load();
+    if (m.playing) m.stop(); else await m.start();
+    paint();
+  };
+  vol.oninput = () => { store.set('avt-mus-vol', vol.value); music?.setVolume(Number(vol.value)); };
+}
+
 $('aiBtn').onclick = async () => {
   // Captura de la vista actual (sin cotas ni selección), del tamaño de la ventana en proporción.
   const el = $('view');

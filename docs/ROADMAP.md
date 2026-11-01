@@ -43,6 +43,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 1 nov | Render con IA (fase 1): captura limpia de la vista y prompt con acabados, productos, luz y cámara reales para Nano Banana, GPT Image, Seedream o Magnific | Hecho |
 | 1 nov | Prompt de render con productos reales: ficha visual en inglés de los 149 productos, medidas reales, proporción de la captura y techo plano con buña; calibrado con GPT 2.5, Nano Banana Pro, Nano Banana 2.1 y Seedream 5 Pro | Hecho |
 | 1 nov | Versión para el computador en un solo archivo y edición en Recorrer (como D5): seleccionar, arrastrar, manipulador y acabados sin salir del recorrido; sombras que solo se recalculan al cambiar la escena, 3D liviano mientras se orbita y miniaturas que esperan a que la cámara se detenga | Hecho |
+| 1 nov | Recorrer: Q / E de 30 cm del piso al techo, rueda para la velocidad y Mayús para correr. Música de fondo original compuesta en vivo (Lo-fi, Relajante, Enfoque) | Hecho |
 | — | Render con IA (fase 2): generar dentro de la app con el conector de Magnific, galería de versiones y video corto con Seedance | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |

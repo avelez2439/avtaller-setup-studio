@@ -578,3 +578,14 @@ img[data-thumb]:not(.ok){background:linear-gradient(90deg,var(--chip-bg),color-m
 .ai-msg{min-height:1.2em;margin:0;font-size:13px}
 .ai-note{margin:0;font-size:12px;color:var(--muted)}
 @media (max-width:900px){.ai-body{grid-template-columns:1fr}.ai-prompt{min-height:220px}}
+.speedtip{left:50%;bottom:88px;transform:translateX(-50%)}
+.speedtip[hidden]{display:none}
+.musq svg{fill:none;stroke-width:1.7}
+.musq[aria-pressed="true"] svg{animation:muspulse 1.6s ease-in-out infinite}
+@keyframes muspulse{50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.musq[aria-pressed="true"] svg{animation:none}}
+.musmoods{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.musmoods .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;text-align:left;white-space:normal}
+.musmoods .btn b{font-family:var(--f-head);font-weight:600;font-size:13px}
+.musmoods .btn span{font-size:11px;color:var(--muted);line-height:1.25}
+.musmoods .btn[aria-pressed="true"]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}

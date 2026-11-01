@@ -46,6 +46,7 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 1 nov | Recorrer: Q / E de 30 cm del piso al techo, rueda para la velocidad y Mayús para correr. Música de fondo original compuesta en vivo (Lo-fi, Relajante, Enfoque) | Hecho |
 | 1 nov | Radio lo-fi: temas con forma de canción que se encadenan en tonalidades vecinas, con 10 progresiones, 6 baterías, 3 instrumentos y motivos propios; horas sin repetirse | Hecho |
 | 1 nov | Sin pausas mientras se diseña: miniaturas solo con el catálogo abierto y tras 2,5 s de calma (codificación asíncrona), texturas definitivas que esperan a que la cámara pare, arrastres que no redibujan paneles y música con 1,2 s de margen | Hecho |
+| 1 nov | Reconstrucción por objeto (como LiveSync de D5): cada cambio rehace solo el objeto afectado (o el escritorio con lo que tiene encima, o el cuarto si cambian sus acabados); imagen idéntica a la reconstrucción completa | Hecho |
 | — | Render con IA (fase 2): generar dentro de la app con el conector de Magnific, galería de versiones y video corto con Seedance | Pendiente |
 | 30 oct | Catálogo editable: importar desde hoja de cálculo (CSV), 30 productos por perfil con ficha completa | Pendiente |
 | 31 oct | Guardar y compartir un diseño por enlace, *Mis diseños* y recuperación al recargar; presupuesto en PDF con la marca | Hecho |

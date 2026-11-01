@@ -19,6 +19,7 @@ import { deg, norm360, onWall, snapTo, toWorld, wallFrame } from '../core/geomet
 import type { Acc, Rig } from '../core/rig';
 import type { AppState, Placed } from '../core/types';
 import { buildRoom } from './room';
+import { itemKeys, roomKey } from '../core/sceneKeys';
 import { buildFloorItem, group } from './models';
 import { buildCeilingItem, buildRig, buildWallItem, PHOT } from './fixtures';
 import { buildDims } from './dims';
@@ -262,10 +263,10 @@ export class Viewer {
    * Luz elegida por el usuario: tiñe las luces y las partes que brillan de cada luminaria con su
    * temperatura de blanco o su color, y escala su intensidad con el brillo.
    */
-  private tintLights() {
+  private tintLights(only?: Set<number>) {
     const done = new Set<THREE.Object3D>();
     for (const it of this.s.items) {
-      if (!it.light) continue;
+      if (!it.light || (only && !only.has(it.uid))) continue;
       const hex = lightHex(it);
       const dim = Math.max(0.05, it.light.dim ?? 1);
       this.itemG.traverse((o) => {
@@ -591,16 +592,35 @@ export class Viewer {
     return { up, right: { x: -up.z, z: up.x } };
   }
 
+  /** Lo construido por objeto: ficha (ver core/sceneKeys) y piezas 3D que le pertenecen. */
+  private built = new Map<number, { key: string; objs: THREE.Object3D[] }>();
+  private roomSig = '';
+
+  /** Olvida lo construido: la próxima construcción rehace todo (preset nuevo, pruebas). */
+  resetBuild() {
+    const all: THREE.Object3D[] = [];
+    for (const b of this.built.values()) b.objs.forEach((o) => { this.itemG.remove(o); all.push(o); });
+    this.built.clear();
+    this.roomSig = '';
+    this.release(all);
+  }
+
   build(rig: Rig | null) {
     this.shadowsDirty = true;
     const s = this.s;
     this.rig = rig;
     const st = styleOf(s.style);
-    const oldG = [this.roomG, this.itemG];
-    this.scene.remove(this.roomG, this.itemG);
-    this.roomG = buildRoom(s, st);
-    this.itemG = new THREE.Group();
-    this.scene.add(this.roomG, this.itemG);
+    const removed: THREE.Object3D[] = [];
+    // Cuarto: solo se rehace si cambian sus medidas, acabados o lo que perfora sus muros.
+    const rk = roomKey(s);
+    if (rk !== this.roomSig || !this.roomG.parent) {
+      this.roomSig = rk;
+      this.scene.remove(this.roomG);
+      removed.push(this.roomG);
+      this.roomG = buildRoom(s, st);
+      this.scene.add(this.roomG);
+    }
+    if (!this.itemG.parent) this.scene.add(this.itemG);
     const R = s.room;
     // La sombra cubre justo el cuarto: más resolución donde importa.
     const ext = Math.hypot(R.w, R.l) / 2 + 0.6;
@@ -609,11 +629,24 @@ export class Viewer {
     const sizeShadow = s.quality === 'alta' ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== sizeShadow) { this.sun.shadow.mapSize.set(sizeShadow, sizeShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
 
+    // Objetos: se compara la ficha de cada uno con la anterior y solo se rehace lo que cambió.
+    const keys = itemKeys(s, rig);
+    for (const [uid, b] of [...this.built]) {
+      if (keys.get(uid) === b.key) continue;
+      b.objs.forEach((o) => { this.itemG.remove(o); removed.push(o); });
+      this.built.delete(uid);
+    }
+    const fresh = new Set<number>();
+    let noRig = 0;
     for (const it of s.items) {
+      const key = keys.get(it.uid);
       const d = product(it.id);
+      if (key == null) continue;
+      if (this.built.has(it.uid)) { if (d.mount === 'desk' && !rig && !it.free) noRig++; continue; }
+      const tmp = new THREE.Group();
       if (it.free && d.mount === 'desk') {
         // Accesorio sacado del escritorio: sobre el mueble que lo sostiene o en el piso.
-        const g = group(it.uid, this.itemG);
+        const g = group(it.uid, tmp);
         g.position.set(it.x, elevOf(s, it), it.z);
         g.rotation.y = THREE.MathUtils.degToRad(it.rot);
         const [w, dp, h] = dimsOf(it);
@@ -621,29 +654,36 @@ export class Viewer {
         buildDeskAcc(acc, g, rig ?? ({ acc: [], panels: [] } as unknown as Rig), st);
       } else if (d.mount === 'floor') {
         const isHost = rig?.host === it;
-        const g = buildFloorItem(it, this.itemG, { st, tone: it.tone, deskTop: isHost && rig?.isDesk ? rig.top : undefined, seatH: d.kind === 'chair' && rig?.isDesk ? rig.seatH : undefined });
+        const g = buildFloorItem(it, tmp, { st, tone: it.tone, deskTop: isHost && rig?.isDesk ? rig.top : undefined, seatH: d.kind === 'chair' && rig?.isDesk ? rig.seatH : undefined });
         // Apoyado sobre otro mueble (el PC sobre el escritorio, una planta sobre la cajonera…).
         g.position.set(it.x, isHost ? 0 : elevOf(s, it), it.z);
         g.rotation.y = THREE.MathUtils.degToRad(it.rot);
         if (isHost && rig) buildRig(s, rig, g, st);
-      } else if (d.mount === 'wall') buildWallItem(s, it, this.itemG, st);
-      else if (d.mount === 'ceiling') buildCeilingItem(s, it, this.itemG);
+      } else if (d.mount === 'wall') buildWallItem(s, it, tmp, st);
+      else if (d.mount === 'ceiling') buildCeilingItem(s, it, tmp);
+      else if (d.mount === 'desk' && !rig) {
+        // Sin escritorio: los accesorios esperan como cajas en el piso.
+        const g = group(it.uid, tmp);
+        box(0.3, 0.2, 0.3, plain('#c9c3b5'), -0.6 + noRig++ * 0.35, 0.1, R.l / 2 - 0.4, g);
+      }
+      const objs = [...tmp.children];
+      objs.forEach((o) => this.itemG.add(o));
+      this.built.set(it.uid, { key, objs });
+      fresh.add(it.uid);
     }
-    this.tintLights();
+    // El color y brillo elegidos solo se aplican a lo recién construido (sobre lo reutilizado ya están).
+    this.tintLights(fresh);
     this.applySun();
-    if (!rig) {
-      s.items.filter((i) => product(i.id).mount === 'desk' && !i.free).forEach((it, k) => {
-        const g = group(it.uid, this.itemG);
-        box(0.3, 0.2, 0.3, plain('#c9c3b5'), -0.6 + k * 0.35, 0.1, R.l / 2 - 0.4, g);
-      });
-    }
     this.updateDims();
     this.updateSelection();
     // La cámara se queda donde el usuario la dejó; solo sale de la vista del usuario si ya no hay escritorio.
     if (this.view === 'eye' && !rig) this.setView('iso');
     if (this.view === 'walk') this.placeWalkCam();
-    this.release(oldG);
+    // Liberar y compilar recorren toda la escena: solo cuando algo se quitó o se construyó.
+    // Lo quitado ya no está en escena: su memoria se libera un instante después, sin demorar la respuesta.
+    if (removed.length) setTimeout(() => this.release(removed), 250);
     this.dirty = true;
+    if (!fresh.size && !removed.length) return;
     // Los materiales nuevos se compilan en paralelo (KHR_parallel_shader_compile) antes de dibujarlos.
     const tk = ++this.compileTk;
     this.compiling = true;

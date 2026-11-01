@@ -19,6 +19,7 @@ import { product } from '../data/catalog';
 import type { Profile } from './types';
 import { exportName, inventoryCsv, itemInfo, readme, sceneInfo, uniqueNames } from './exportInfo';
 import { crc32, zip } from './zip';
+import { itemKeys, roomKey } from './sceneKeys';
 import { chordAt, DRUMS, nextTrack, PROGRESSIONS, rng, sectionAt, trackBars, trackSeconds, type Track } from './lofi';
 import { buildRenderPrompt, colorWord, modelOf, nearestRatio } from './renderPrompt';
 import { LOOKS } from '../data/looks';
@@ -1498,5 +1499,52 @@ describe('radio lo-fi', () => {
     }
     expect(PROGRESSIONS.length).toBeGreaterThanOrEqual(8);
     DRUMS.forEach((d) => { expect(d.k.length).toBe(16); expect(d.s.length).toBe(16); expect(d.h.length).toBe(16); });
+  });
+});
+
+describe('reconstrucción por objeto (fichas de la escena)', () => {
+  const setup = () => { const s = newState(); loadPreset(s, 'studio'); return s; };
+  const changed = (a: Map<number, string>, b: Map<number, string>) => [...b].filter(([k, v]) => a.get(k) !== v).map(([k]) => k);
+  it('mover la silla solo cambia la silla', () => {
+    const s = setup();
+    const k0 = itemKeys(s, computeRig(s));
+    const r0 = roomKey(s);
+    const chair = s.items.find((i) => product(i.id).kind === 'chair')!;
+    chair.x += 0.3;
+    const k1 = itemKeys(s, computeRig(s));
+    // La silla se mueve sola; el rig (y con él el escritorio) solo cambia si la silla influye en él.
+    expect(changed(k0, k1)).toContain(chair.uid);
+    expect(changed(k0, k1).filter((u) => product(s.items.find((i) => i.uid === u)!.id).mount !== 'floor')).toEqual([]);
+    expect(roomKey(s)).toBe(r0);
+  });
+  it('cambiar el tono de una planta no toca nada más', () => {
+    const s = setup();
+    const plant = s.items.find((i) => product(i.id).mount === 'floor' && product(i.id).kind !== 'desk' && product(i.id).kind !== 'chair')!;
+    const k0 = itemKeys(s, computeRig(s));
+    plant.tone = '#123456';
+    expect(changed(k0, itemKeys(s, computeRig(s)))).toEqual([plant.uid]);
+  });
+  it('un accesorio del escritorio cambia solo el escritorio', () => {
+    const s = setup();
+    const k0 = itemKeys(s, computeRig(s));
+    const acc = s.items.find((i) => product(i.id).kind === 'keyboard')!;
+    acc.tone = '#222222';
+    const rig = computeRig(s)!;
+    expect(changed(k0, itemKeys(s, rig))).toEqual([rig.host.uid]);
+    expect(itemKeys(s, rig).has(acc.uid)).toBe(false);
+  });
+  it('cambiar el piso cambia el cuarto pero no los objetos', () => {
+    const s = setup();
+    const k0 = itemKeys(s, computeRig(s));
+    const r0 = roomKey(s);
+    s.floor = 'porc120';
+    expect(roomKey(s)).not.toBe(r0);
+    expect(changed(k0, itemKeys(s, computeRig(s)))).toEqual([]);
+  });
+  it('cambiar de estilo rehace todo', () => {
+    const s = setup();
+    const k0 = itemKeys(s, computeRig(s));
+    s.style = s.style === 'nordico' ? 'roble' : 'nordico';
+    expect(changed(k0, itemKeys(s, computeRig(s))).length).toBe(k0.size);
   });
 });

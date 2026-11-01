@@ -85,7 +85,7 @@ function buildOne(id: string, style: string): THREE.Object3D | null {
   return holder;
 }
 
-function shoot(id: string, style: string): string {
+async function shoot(id: string, style: string): Promise<string> {
   setup();
   const r = renderer as THREE.WebGLRenderer;
   const sc = scene as THREE.Scene;
@@ -107,11 +107,13 @@ function shoot(id: string, style: string): string {
   camera.lookAt(c);
   r.setClearColor(0x000000, 0);
   r.render(sc, camera);
-  // WebP pesa y tarda menos que PNG (Safari no lo codifica y devuelve PNG).
-  const url = r.domElement.toDataURL('image/webp', 0.9);
   sc.remove(obj);
   obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
-  return url;
+  // Codificación asíncrona (toBlob) y no toDataURL, que congelaba la escena en cada miniatura.
+  // WebP pesa y tarda menos que PNG (Safari no lo codifica y devuelve PNG).
+  const blob = await new Promise<Blob | null>((res) => r.domElement.toBlob(res, 'image/webp', 0.9));
+  if (!blob) return '';
+  return new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(''); fr.readAsDataURL(blob); });
 }
 
 /* ------------------------------------------------------------------ *
@@ -205,14 +207,16 @@ function pump() {
       setTimeout(pump, 350);
       return;
     }
-    let url = '';
-    try { url = shoot(j.id, j.style); } catch { url = ''; }
-    cache.set(key, url);
-    save(key, url);
-    (waiters.get(key) ?? []).forEach((w) => w.done(url));
-    waiters.delete(key);
-    busy = false;
-    setTimeout(pump, 30);
+    const finish = (url: string) => {
+      cache.set(key, url);
+      save(key, url);
+      (waiters.get(key) ?? []).forEach((w) => w.done(url));
+      waiters.delete(key);
+      busy = false;
+      // Una por vez, con respiro entre una y otra.
+      setTimeout(pump, 250);
+    };
+    try { shoot(j.id, j.style).then(finish, () => finish('')); } catch { finish(''); }
   }));
 }
 

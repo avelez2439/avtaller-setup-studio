@@ -636,6 +636,9 @@ function applyTex(m: THREE.MeshPhysicalMaterial, t: TexSet, o: MatOpts) {
  */
 const upgrades = new Map<string, { m: THREE.MeshPhysicalMaterial; o: MatOpts }[]>();
 let upgrading = false;
+let upgradeGate: () => boolean = () => true;
+/** La escena dice cuándo hay calma para seguir calculando texturas definitivas. */
+export function setUpgradeGate(f: () => boolean): void { upgradeGate = f; }
 /** Avisa cuando una textura definitiva reemplazó a la liviana (la escena se redibuja). */
 export const texEvents = new EventTarget();
 
@@ -653,6 +656,8 @@ function nextUpgrade() {
   const [kind, color] = key.split('|') as [TexKind, string];
   const gen = texSetGen(kind, color, TEX_SIZE[kind] ?? 512);
   const step = () => {
+    // Mientras el usuario mueve la cámara o edita, la mejora de texturas espera.
+    if (!upgradeGate()) { setTimeout(step, 300); return; }
     const t0 = performance.now();
     let r = gen.next();
     while (!r.done && performance.now() - t0 < 12) r = gen.next();

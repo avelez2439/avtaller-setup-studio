@@ -339,7 +339,8 @@ export class Music {
     const c = this.ctx;
     if (!c || !this.playing) return;
     // En segundo plano los temporizadores se frenan: se programa más adelante para no cortar.
-    const ahead = document.hidden ? 1.6 : 0.2;
+    // Con 1,2 s programados por adelantado, una pausa del 3D no corta la música.
+    const ahead = document.hidden ? 2 : 1.2;
     while (this.next < c.currentTime + ahead) {
       this.play16(this.next);
       this.next += this.s16();

@@ -150,13 +150,15 @@ export function renderFams(s: AppState, a: UiActions) {
   requestAnimationFrame(upd);
 }
 
-/** Una vez por estilo: primero los mosaicos de familia y luego el resto del catálogo, en segundo plano. */
+/**
+ * Una vez por estilo, solo los mosaicos de familia (16) se preparan en segundo plano. El resto se
+ * genera al verse en el catálogo: preparar los 149 productos producía pausas mientras se diseñaba.
+ */
 const warmed = new Set<string>();
 function prewarm(style: string, reps: string[]) {
   if (warmed.has(style)) return;
   warmed.add(style);
-  const rest = CATALOG.map((c) => c.id).filter((id) => !reps.includes(id) && !hidden.has(id));
-  prewarmThumbs([...reps.filter(Boolean), ...rest], style);
+  prewarmThumbs(reps.filter(Boolean), style);
 }
 
 /** Producto que representa cada familia en su mosaico. */

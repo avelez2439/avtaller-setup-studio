@@ -25,7 +25,7 @@ import { buildDims } from './dims';
 import { kelvinToHex, lightHex } from '../core/color';
 import { dayFactor, sunKelvin, sunOf, sunVector } from '../core/sun';
 import { moveChain, setHinge, startChain } from '../core/screens';
-import { box, plain, texEvents } from './materials';
+import { box, plain, setUpgradeGate, texEvents } from './materials';
 import { dolly, frameDistance, look, lookQuat, orbit, pan, stepTween, type Tween } from './nav';
 
 export type ViewMode = 'iso' | 'plan' | 'eye' | 'walk';
@@ -183,6 +183,7 @@ export class Viewer {
     artLoaded.addEventListener('load', () => this.redraw());
     // Las texturas definitivas reemplazan a las livianas del arranque.
     texEvents.addEventListener('upgrade', () => this.redraw());
+    setUpgradeGate(() => !this.busy());
     this.bindPointer();
     const loop = () => {
       const now = performance.now();
@@ -1050,7 +1051,7 @@ export class Viewer {
       this.dirty = true;
     } else {
       const now = performance.now();
-      if (now - this.liveT > 60) { this.liveT = now; this.ev.live(); }
+      if (now - this.liveT > 120) { this.liveT = now; this.ev.live(); }
     }
   }
 

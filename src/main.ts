@@ -461,7 +461,8 @@ const viewer = new Viewer($('view'), s, {
     viewer.updateSelection(); renderSelection(s, actions); renderSceneList(s, actions); renderActbar(s, actions);
   },
   moved() { refresh(); },
-  live() { refresh(); },
+  // Durante un arrastre solo se reconstruye la escena (sin paneles ni guardado); al soltar, todo.
+  live() { viewer.build(computeRig(s)); },
 });
 
 function themeBg() {
@@ -980,7 +981,11 @@ const t0 = store.get('avt-tab') as AppState['tab'] | null;
 if (t0 && ['cat', 'val', 'bud'].includes(t0)) actions.setTab(t0);
 viewer.resize();
 // Las miniaturas del catálogo esperan a que la escena ya esté en pantalla.
-setThumbGate(() => !viewer.busy());
+// Las miniaturas solo se generan con el catálogo abierto y tras 2,5 s sin tocar la escena.
+let lastTouch = performance.now();
+for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(ev, () => { lastTouch = performance.now(); }, { passive: true, capture: true });
+const catOpen = () => { const c = $('cat'); return c.offsetParent !== null && c.getClientRects().length > 0; };
+setThumbGate(() => !viewer.busy() && performance.now() - lastTouch > 2500 && catOpen());
 requestAnimationFrame(() => setTimeout(startThumbs, 1200));
 
 // Solo en desarrollo: acceso para pruebas automáticas del manipulador.

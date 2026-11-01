@@ -19,6 +19,7 @@ import { product } from '../data/catalog';
 import type { Profile } from './types';
 import { exportName, inventoryCsv, itemInfo, readme, sceneInfo, uniqueNames } from './exportInfo';
 import { crc32, zip } from './zip';
+import { buildRenderPrompt, colorWord, modelOf } from './renderPrompt';
 
 const rule = (s: ReturnType<typeof newState>, key: string) => analyze(s).rules.find((r) => r.key === key);
 
@@ -1378,5 +1379,42 @@ describe('paquete de descarga (ZIP)', () => {
     expect(lines[0]).toContain('precio_usd');
     expect(lines.slice(1).some((l) => /;\d+,\d+;/.test(l))).toBe(true);
     expect(readme(s, 'm.glb', '0.40.0')).toContain('m.glb');
+  });
+});
+
+describe('prompt para render con IA', () => {
+  it('nombra colores en inglés con su hex', () => {
+    expect(colorWord('#000000')).toBe('black (#000000)');
+    expect(colorWord('#ffffff')).toBe('white (#ffffff)');
+    expect(colorWord('#6b5340')).toContain('brown');
+    expect(colorWord('#2f3a33')).toContain('green');
+  });
+  it('no repite la marca ni nombra marcas genéricas', () => {
+    const s = newState();
+    const hue = CATALOG.find((p) => p.brand === 'Philips Hue');
+    if (hue) expect(modelOf(addItem(s, hue.id, false))).not.toMatch(/Hue Hue/);
+    const gen = CATALOG.find((p) => p.brand === 'Genérico');
+    if (gen) expect(modelOf(addItem(s, gen.id, false))).not.toContain('Genérico');
+  });
+  it('describe acabados, objetos, luz y la orden de conservar la geometría', () => {
+    for (const p of ['studio', 'creator', 'sim'] as Profile[]) {
+      const s = newState();
+      loadPreset(s, p);
+      const r = buildRenderPrompt(s, 'iso');
+      expect(r.prompt).toContain('STRICT REFERENCE');
+      expect(r.prompt).toContain('FINISHES: floor in');
+      expect(r.prompt).toContain('LIGHT:');
+      expect(r.prompt).toMatch(/\d+(\.\d+)? × \d+(\.\d+)? m/);
+      // Cada producto con marca propia aparece por su modelo.
+      const named = s.items.filter((i) => !['Genérico', 'Cliente'].includes(product(i.id).brand) && product(i.id).kind !== 'opening');
+      named.forEach((i) => expect(r.prompt, i.id).toContain(product(i.id).name));
+      expect(r.resumen.length).toBeGreaterThan(2);
+    }
+  });
+  it('de noche no pide luz de sol', () => {
+    const s = newState();
+    loadPreset(s, 'studio');
+    s.sun = { hour: 22 };
+    expect(buildRenderPrompt(s, 'eye').prompt).toContain('Night scene');
   });
 });

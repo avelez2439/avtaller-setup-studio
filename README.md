@@ -123,6 +123,10 @@ docs/
   REFERENTES.md  creadores, productos de moda, tendencias y oportunidades para AV Taller
 ```
 
+## Render con IA
+
+**Guardar y compartir → Render con IA** toma una captura limpia de la vista actual (sin cotas ni selección) y arma un prompt en inglés con los datos reales del diseño: acabados de piso, muros y techo con su color, cada producto con marca y modelo, la luz del día según la hora y la ventana, la temperatura o color de cada luminaria y la cámara. La primera instrucción le pide a la IA conservar geometría, encuadre y objetos. Se usa con Gemini (Nano Banana), ChatGPT (GPT Image), Seedream o Magnific adjuntando la captura como imagen de referencia. La lógica está en `src/core/renderPrompt.ts`, con pruebas.
+
 ## Exportar a Unreal, D5, Twinmotion o Blender
 
 En **Guardar y compartir → Descargar modelo 3D** sale un `.zip` con el modelo `.glb` (glTF 2.0 binario, el estándar abierto de Khronos, validado sin errores con el glTF Validator), `LEEME.txt` con los pasos para abrirlo y `objetos.csv` con el inventario (medidas, marca, precio y fuente). Va en ZIP porque el visor de artefactos de Claude solo deja descargar ciertos formatos; las descargas (PDF y modelo) pasan por su confirmación.

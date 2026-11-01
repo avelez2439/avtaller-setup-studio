@@ -331,7 +331,8 @@ export class Viewer {
    * Foto de una vista para el PDF: se dibuja a w × h px sin cotas, selección ni marca de giro
    * (JPEG en data URL) y la cámara vuelve a donde estaba.
    */
-  snapshot(v: 'iso' | 'eye', w = 1400, h = 900): string {
+  /** Captura sin cotas ni selección: vista 3D, del usuario o la actual ('actual' respeta la cámara). */
+  snapshot(v: 'iso' | 'eye' | 'actual', w = 1400, h = 900): string {
     const c = this.camera;
     const keep = { pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov, view: this.view, fly: this.fly, aspect: c.aspect };
     const hidden = ([this.dimsG, this.selHelper, this.pivotMark] as (THREE.Object3D | null)[]).filter((o): o is THREE.Object3D => !!o && o.visible);
@@ -343,7 +344,7 @@ export class Viewer {
     this.composer.setSize(w, h);
     c.aspect = w / h;
     c.updateProjectionMatrix();
-    this.setView(v === 'eye' && this.rig ? 'eye' : 'iso', false);
+    if (v === 'actual') { c.position.copy(keep.pos); c.quaternion.copy(keep.quat); } else this.setView(v === 'eye' && this.rig ? 'eye' : 'iso', false);
     this.updateWalls();
     this.scene.updateMatrixWorld();
     this.composer.render();

@@ -875,6 +875,15 @@ $('pdfBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
+$('aiBtn').onclick = async () => {
+  // Captura de la vista actual (sin cotas ni selección), del tamaño de la ventana en proporción.
+  const el = $('view');
+  const w = 1600;
+  const h = Math.round(Math.min(1600, Math.max(800, (w * el.clientHeight) / Math.max(1, el.clientWidth))));
+  const img = viewer.snapshot('actual', w, h);
+  const [{ openAiRender }, { exportName }] = await Promise.all([import('./ui/aiRender'), import('./core/exportInfo')]);
+  openAiRender(s, viewer.view, img, exportName(s, 'jpg').replace('-setup-', '-render-').replace(/\.jpg$/, ''));
+};
 $('glbBtn').onclick = async () => {
   const btn = $('glbBtn') as HTMLButtonElement;
   btn.disabled = true;

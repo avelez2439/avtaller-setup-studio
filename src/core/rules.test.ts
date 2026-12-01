@@ -441,7 +441,7 @@ describe('convivencia de objetos', () => {
 });
 
 
-describe('equipo de @matdilisio', () => {
+describe('decoración de muro y equipo de los perfiles Urbano oscuro y Creador', () => {
   it('la decoración de muro queda centrada a la altura por defecto y dentro del muro', () => {
     const s = newState();
     const v = addItem(s, 'wd-vestaboard');

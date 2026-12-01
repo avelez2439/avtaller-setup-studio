@@ -96,8 +96,8 @@ export const PRESETS: Record<Profile, Preset> = {
     items: ['desk-uplift', 'ch-aeron', 'mon-27', 'mon-27', 'arm-huanuo', 'kb-mxkeys', 'ms-mx3s', 'mat-orbit', 'cam-logi', 'bar-benq', 'spk-kef', 'org-avt', 'ceil-led', 'lamp-floor', 'lib-avt', 'rug', 'molding', 'ac-split'],
   },
   /**
-   * Setup "Moody Urban Jungle" de Mattia Di Lisio (@matdilisio) en Tenerife, según el caso
-   * publicado por BALOLO y las fichas de matdilisio.com: cuarto de 1,9 × 3 m con muros oscuros,
+   * Perfil "Urbano oscuro", inspirado en los setups de escritorio en nogal con muros oscuros que
+   * publican las marcas (caso de estudio de BALOLO): cuarto de 1,9 × 3 m con muros oscuros,
    * KARLBY en nogal sobre base UPPSPEL, Steelcase Gesture, LG UltraGear 45" curvo y Studio Display
    * sobre el Setup Cockpit, desk pad de cuero, Mode SixtyFive, MX Master 3S, ScreenBar Halo,
    * Edifier QR65 sobre soportes de nogal, Stream Deck, soporte de audífonos en nogal, paneles de
@@ -113,10 +113,10 @@ export const PRESETS: Record<Profile, Preset> = {
     ],
   },
   /**
-   * Setup actual de @matdilisio según matdilisio.com: escritorio Grovemade en nogal macizo,
+   * Perfil "Creador": escritorio Grovemade en nogal macizo,
    * Meirro 32" 6K en brazo BenQ, Lofree Hyzen, ScreenBar Halo 2, parlantes Kanto, Vestaboard
    * sobre la pantalla, repisa con libros, lámpara dona VARMBLIXT y FADO. Los muros y el tamaño
-   * del cuarto no están publicados: se usa la paleta oscura del perfil anterior.
+   * del cuarto son de referencia: se usa la paleta oscura del perfil anterior.
    */
   creator: {
     style: 'moody', room: { w: 3.2, l: 2.8, h: 2.5 },

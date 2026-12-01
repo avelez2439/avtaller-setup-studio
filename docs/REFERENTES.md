@@ -95,15 +95,15 @@ Siguiente paso: costear la repisa y la bandeja con el esquema de costeo de AV Ta
 - **Tres estilos nuevos**: Nórdico cálido, Travertino y nogal, y Cal y roble ahumado.
 - **Render más fotográfico**: mapeo tonal AgX, que respeta el color de maderas y piedras con luz cálida.
 
-## 6. Perfil "Urbano oscuro" — equipo verificado de @matdilisio
+## 6. Perfiles "Urbano oscuro" y "Creador" — equipo verificado
 
-[Mattia Di Lisio (@matdilisio)](https://www.instagram.com/matdilisio/) hace videos de setups de escritorio ([YouTube](https://www.youtube.com/@matdilisio)). Su setup más documentado es el *Moody Urban Jungle* de Tenerife, que [BALOLO publicó como caso](https://www.balolo.de/en/blogs/news/moody-urban-jungle-creator-setup-auf-teneriffa-spanien): un cuarto de 1,9 × 3 m con muros oscuros, nogal americano y muchas plantas.
+Dos perfiles armados con la estética que más se repite en los referentes: muros oscuros, nogal americano, luz cálida y muchas plantas. El punto de partida para "Urbano oscuro" es un caso de estudio que [BALOLO publicó](https://www.balolo.de/en/blogs/news/moody-urban-jungle-creator-setup-auf-teneriffa-spanien): un cuarto de 1,9 × 3 m con muros oscuros, nogal y plantas.
 
-**Cómo se armó (v0.9).** Instagram no deja leer perfiles ajenos por API, así que el equipo se tomó de las fuentes que él mismo publica: las páginas de productos de [matdilisio.com](https://matdilisio.com/products/home-office/my-current-setup) (setup actual, [iluminación](https://matdilisio.com/products/home-office/lighting) y [decoración](https://matdilisio.com/products/home-office/decor)) y el caso de BALOLO. Las medidas vienen de las fichas de los fabricantes; donde no hay ficha, el producto queda marcado como estimado (≈). Las **posiciones** siguen siendo una interpretación de las fotos públicas.
+**Cómo se armó (v0.9).** Las medidas vienen de las fichas de los fabricantes; donde no hay ficha, el producto queda marcado como estimado (≈). Las **posiciones** son una interpretación de fotos públicas, no una copia de un setup concreto.
 
 ### 6.1 Moody Urban Jungle (perfil "Urbano oscuro")
 
-| Elemento | En su setup | En el estudio |
+| Elemento | Referencia | En el estudio |
 | --- | --- | --- |
 | Muros | Oscuros, para que las pantallas no reflejen | Pintura mate verde carbón `#2f3a33` |
 | Escritorio | IKEA KARLBY en nogal (186 × 63,5 cm) sobre base eléctrica UPPSPEL | `desk-karlby`, 76–124 cm con el tablero (precio ≈) |
@@ -117,7 +117,7 @@ Siguiente paso: costear la repisa y la bandeja con el esquema de costeo de AV Ta
 | Acústica | Paneles de listones *Acupanel Luxe* en nogal (The Wood Veneer Hub) detrás del escritorio | `acu-wvh` recortado a 200 × 240 cm (NRC y precio ≈) |
 | Plantas | "Urban jungle" | Monstera y ficus en los rincones, planta en el escritorio |
 
-### 6.2 Setup actual (matdilisio.com) — perfil "Creador"
+### 6.2 Perfil "Creador"
 
 El perfil **Creador** arma este setup: Grovemade sobre su base, Gesture, Meirro en brazo BenQ, Lofree Hyzen, MX Master 3S, desk pad de cuero, Halo 2, Kanto YU4, soporte de audífonos, FADO y planta sobre el escritorio; Vestaboard centrado sobre la pantalla, repisa a la derecha y dona VARMBLIXT a la izquierda; paneles de nogal desde el piso en el muro lateral, monstera y tapete. Ni el color de los muros ni el tamaño del cuarto están publicados: se usa la paleta oscura del perfil anterior y un cuarto de 3,2 × 2,8 m. La validación marca la reverberación en 0,6 s (meta 0,4 s): un segundo panel o más textiles lo resuelven.
 
@@ -130,7 +130,7 @@ El perfil **Creador** arma este setup: Grovemade sobre su base, Gesture, Meirro 
 | BenQ Ergo Monitor Arm | `arm-benq` | 2–20 kg |
 | Vestaboard Note | `wd-vestaboard` | tablero split-flap 15 × 3; en el estudio muestra "AV TALLER" |
 | Repisa de pared en madera con libros y planta | `wd-shelf` | genérica (precio ≈) |
-| IKEA VARMBLIXT (dona de pared) | `wd-donut` | luz de acento (lúmenes ≈) |
+| IKEA VARMBLIXT (dona de pared) | `wd-donut` | luz de acento, 85 lm y 1,5 W según IKEA |
 | IKEA FADO | `lamp-fado` | esfera opal, luz de acento |
 
 **Decoración de muro.** Los objetos de tipo `walldecor` se mueven a lo largo del muro y en altura (no se recortan), quedan centrados a 1,60 m por defecto —sobre el borde de las pantallas— y se pueden colgar sobre los paneles de listones (van por delante); dos decoraciones no pueden ocupar el mismo sitio.

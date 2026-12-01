@@ -11,9 +11,9 @@ Objetivo: tener una versión pública en un subdominio de avtaller.com antes del
 | 29 oct | Fase 1 de control: navegación tipo D5 en computador y celular | Hecho |
 | 29 oct | Fase 2: manipulador tipo D5 (piso, muro y escritorio), paneles recortables con acústica y precio por área, tonos por objeto y por acabado | Hecho |
 | 29 oct | Fase 3: convivencia de objetos (reemplazar o conservar, tapetes apilados, accesorios que no se pisan, paneles que no quedan tapados, lámpara de pie sobre pantallas) | Hecho |
-| 29 oct | Perfil "Urbano oscuro" inspirado en @matdilisio: estilo de muros oscuros y nogal, BALOLO, Mode, Stream Deck, Edifier, Hue, plantas de piso | Hecho |
-| 29 oct | Equipo verificado de @matdilisio (v0.9): 15 productos con ficha (LG 45" OLED, KARLBY, QR65, Mode, Lofree, Meirro, Vestaboard…), decoración de muro, soportes de parlante, pantalla dominante centrada, pantalla curva opaca | Hecho |
-| 30 oct | Fase 4: muros por capas (zócalo de 8 cm opcional, paneles sobre el zócalo o desde el piso cortándolo, boiserie de 90 cm por defecto que recorta los paneles del mismo muro) y perfil "Creador" con el setup actual de @matdilisio | Hecho |
+| 29 oct | Perfil "Urbano oscuro": estilo de muros oscuros y nogal, BALOLO, Mode, Stream Deck, Edifier, Hue, plantas de piso | Hecho |
+| 29 oct | Equipo verificado de los perfiles Urbano oscuro y Creador (v0.9): 15 productos con ficha (LG 45" OLED, KARLBY, QR65, Mode, Lofree, Meirro, Vestaboard…), decoración de muro, soportes de parlante, pantalla dominante centrada, pantalla curva opaca | Hecho |
+| 30 oct | Fase 4: muros por capas (zócalo de 8 cm opcional, paneles sobre el zócalo o desde el piso cortándolo, boiserie de 90 cm por defecto que recorta los paneles del mismo muro) y perfil "Creador" (escritorio de nogal y pantalla 6K) | Hecho |
 | 30 oct | Escritorios largos: 2 de línea (UPLIFT 203 cm, KARLBY 246 cm + ALEX) y 5 a medida AV Taller con largo y fondo editables, de muro a muro y precio por área | Hecho |
 | 30 oct | Fase 5 (parte 1): sillas por referencia, plantas con hojas reales, impresoras con medidas de fábrica y parlantes independientes | Hecho |
 | 31 oct | Interfaz con el espacio primero: 3D a pantalla completa, riel y paneles flotantes, perfil en menú, ficha compacta y catálogo con botón + | Hecho |

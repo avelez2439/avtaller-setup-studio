@@ -165,6 +165,6 @@ En **Guardar y compartir → Descargar modelo 3D** sale un `.zip` con el modelo 
 
 ## Licencia
 
-Código bajo licencia [MIT](LICENSE). Las fuentes Poppins y Lora van con su licencia SIL OFL 1.1. El nombre y la marca AV Taller no se licencian: quien haga un fork no puede presentarse como AV Taller.
+Código bajo licencia [MIT](LICENSE). Las fuentes Poppins y Lora van con su licencia SIL OFL 1.1 (ver [NOTICE.md](NOTICE.md)). El nombre y la marca AV Taller no se licencian: quien haga un fork no puede presentarse como AV Taller.
 
 © AV Taller · Arquitectura, Diseño y Construcción · Medellín

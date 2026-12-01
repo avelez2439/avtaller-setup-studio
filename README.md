@@ -6,6 +6,13 @@ El configurador es también un embudo comercial: muestra en cada setup qué part
 
 ![Perfil Estudio: escritorio AV Taller en roble, muro de listones y piso en espiga](docs/img/estudio.png)
 
+> **In English.** An open-source, browser-based 3D configurator for simracing, gaming, home-office and studio setups. Unlike brand configurators (Corsair, BuildCores, Fanatec), it models the whole room — furniture, screens, audio, lighting, acoustics, climate and finishes — and validates the design with real engineering: ergonomics from the user's height, simracing field of view, stereo triangle, octave-band acoustics (Sabine/Eyring), illuminance from real lumens, desk load and electrical capacity. It runs entirely client-side (Vite + TypeScript + Three.js), exports glTF/GLB to Unreal, D5, Twinmotion and Blender, generates PDF quotes, and keeps its business logic pure and unit-tested in `src/core/`. The catalog is plain data (`src/data/catalog.ts`), so any maker, retailer or small studio can plug in their own products. Licensed under MIT; the documentation below is in Spanish.
+>
+> ```bash
+> npm install && npm run dev   # http://localhost:5173
+> npm test                     # rules, layout, acoustics, lighting, navigation
+> ```
+
 | Vista del usuario (Estudio) | Oficina |
 | --- | --- |
 | ![Vista del usuario en el perfil Estudio](docs/img/estudio-usuario.png) | ![Perfil oficina](docs/img/oficina.png) |
@@ -156,4 +163,8 @@ En **Guardar y compartir → Descargar modelo 3D** sale un `.zip` con el modelo 
 - Las reglas usan valores de diseño de referencia (circuito de 15 A a 120 V, Sabine, lúmenes, BTU). Deben validarse con RETIE, la norma de iluminación de puestos de trabajo y un cálculo térmico antes de usarse con clientes.
 - Las constantes viven en `src/core/rules.ts` (objeto `K`) para ajustarlas en un solo lugar.
 
-© AV Taller · Arquitectura, Diseño y Fabricación · Medellín
+## Licencia
+
+Código bajo licencia [MIT](LICENSE). Las fuentes Poppins y Lora van con su licencia SIL OFL 1.1. El nombre y la marca AV Taller no se licencian: quien haga un fork no puede presentarse como AV Taller.
+
+© AV Taller · Arquitectura, Diseño y Construcción · Medellín

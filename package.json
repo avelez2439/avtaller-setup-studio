@@ -3,6 +3,11 @@
   "version": "0.47.0",
   "private": true,
   "description": "Configurador 3D de setups de simracing, gamer, oficina y estudio de AV Taller",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/avelez2439/avtaller-setup-studio"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

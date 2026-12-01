@@ -1,5 +1,7 @@
 # Estudio de Setups AV Taller
 
+**Demo en vivo: [avelez2439.github.io/avtaller-setup-studio](https://avelez2439.github.io/avtaller-setup-studio/)**
+
 Configurador 3D en el navegador para diseñar espacios de **simracing**, **gamer**, **oficina** y **estudio**: el cuarto, el mobiliario, las pantallas, el audio, la iluminación, la acústica y el clima, con validación técnica y presupuesto en vivo.
 
 El configurador es también un embudo comercial: muestra en cada setup qué parte del presupuesto es producto fabricado por AV Taller (escritorios, cockpits, repisas de monitores, bandejas, muros de listones, bibliotecas, boiserie).
